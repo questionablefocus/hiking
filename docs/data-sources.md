@@ -322,7 +322,7 @@ scotlandsgreattrails.com is a brand site ("Site content © Rucksack Readers & li
 - The 2026-12-28 build is 140,628,144,500 bytes (about 141 GB), z0–z15. The docs' "roughly 120 gigabytes" is out of date.
 - "hotlinking to these downloads are discouraged. Instead, you should copy the tileset to your own Cloud Storage."
 - Extract a region with `pmtiles extract <planet-url> gb.pmtiles --bbox=… --maxzoom=15`, or `--region=gb.geojson`. The source "may be local or remote".
-- **⚠ Unverified:** the size of a GB extract. Measure it in A5.
+- **Measured (A5):** the UK and Ireland (bbox `-11.0,49.8,2.0,61.0`), z0–z15, from the 2026-12-28 build is 3,161,480,644 bytes (about 3.2 GB, 980,575 tile entries). `pmtiles extract` took under 2 minutes and transferred 3.3 GB. `scripts/basemap/refresh-basemap.ts` rebuilds it monthly.
 
 **Hosted API:** api.protomaps.com "requires an API key" and "is free for non-commercial use. For commercial use, become a GitHub Sponsor". It has a "soft limit of 1,000,000 tile requests per month". It isn't suitable for us.
 
@@ -731,7 +731,7 @@ If OS Terrain 50 supplies the elevation, replace the Copernicus sentences in `<d
 - **R2 ranged GETs:** that each counts as one Class B operation.
 - **Access free plan:** the 50-user figure appears on the marketing page only.
 - **Workers Previews:** naming rules aren't documented.
-- **Protomaps:** the hosted API's full terms (the terms and FAQ pages return 404), and the size of a GB extract.
+- **Protomaps:** the hosted API's full terms (the terms and FAQ pages return 404).
 - **Open-Meteo:** the prices, and whether the Met Office's CC-BY-SA terms carry through to its output.
 - **NatureScot:** pages blocked automated access (403), so a Great Trails dataset may exist that we couldn't see. The John Muir Way's licence is inconsistent between its two records.
 - **MBA:** its policy on publishing locations, and any stance on apps.
