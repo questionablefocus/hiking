@@ -17,7 +17,7 @@ test("searching for a route and opening it shows its stats and its line on the m
   await expect(page).toHaveURL(/\/routes\/hadrians-wall-path$/);
   await expect(page.getByRole("heading", { level: 2, name: "Hadrian's Wall Path" })).toBeVisible();
   await expect(routeStats(page)).toContainText("138.1 km");
-  await expect(routeStats(page)).toContainText("2,013 m");
+  await expect(routeStats(page)).toContainText("2,009 m");
   await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "1", { timeout: 20_000 });
 });
 
@@ -39,7 +39,7 @@ test("the units toggle changes distances and heights", async ({ page }) => {
   await page.getByRole("group", { name: "Distance units" }).getByText("mi", { exact: true }).click();
 
   await expect(routeStats(page)).toContainText("101.6 mi");
-  await expect(routeStats(page)).toContainText("13,005 ft");
+  await expect(routeStats(page)).toContainText("12,890 ft");
 });
 
 test("downloads the route as GPX, with the licence notices", async ({ page }) => {
@@ -54,4 +54,27 @@ test("downloads the route as GPX, with the licence notices", async ({ page }) =>
   expect(gpx).toContain("<name>South Downs Way</name>");
   expect(gpx).toContain("© OpenStreetMap contributors, available under the Open Database License (ODbL) 1.0");
   expect(gpx).toContain("Elevation produced using Copernicus WorldDEM-30");
+});
+
+test("a route's page lists its stages, and a stage's page links back to the route", async ({ page }) => {
+  await page.goto("/routes/west-highland-way");
+
+  const stages = page.getByRole("list", { name: "Stages" });
+  await expect(stages.getByRole("link")).toHaveCount(8);
+  await stages.getByRole("link", { name: /Milngavie to Drymen/ }).click();
+
+  await expect(page).toHaveURL(/\/routes\/west-highland-way-milngavie-to-drymen$/);
+  await expect(page.getByText("A stage of West Highland Way")).toBeVisible();
+  await page.getByRole("link", { name: "West Highland Way", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "West Highland Way" })).toBeVisible();
+});
+
+test("the difficulty and surface of the route are broken down by share of its length", async ({ page }) => {
+  await page.goto("/routes/hadrians-wall-path");
+
+  const surface = page.getByRole("region", { name: "Surface" });
+  await expect(surface.getByRole("listitem")).toHaveCount(6);
+  await expect(surface.getByRole("listitem").first()).toHaveText("Asphalt28%");
+  await expect(surface.getByRole("listitem").last()).toHaveText("Other8%");
+  await expect(page.getByRole("region", { name: "Difficulty" })).toContainText("Not recorded100%");
 });

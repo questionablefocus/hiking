@@ -3,10 +3,9 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 
-import seedRoutes from "../../data-spike/output/seed/routes.json";
-import { insertRoutes } from "./routes";
+import { insertRoutes, SEED_ROUTES } from "./routes";
 
-const seedObjectsByPath = import.meta.glob<string>("../../data-spike/output/seed/r2/**/*", {
+const seedObjectsByPath = import.meta.glob<string>("../../fixtures/seed/routes/r2/**/*", {
   query: "?raw",
   import: "default",
   eager: true,
@@ -15,10 +14,10 @@ const seedObjectsByPath = import.meta.glob<string>("../../data-spike/output/seed
 async function uploadSeedObjects() {
   await Promise.all(
     Object.entries(seedObjectsByPath).map(([objectPath, body]) =>
-      env.ASSETS_BUCKET.put(objectPath.split("/seed/r2/")[1], body),
+      env.ASSETS_BUCKET.put(objectPath.split("/routes/r2/")[1], body),
     ),
   );
 }
 
 await applyD1Migrations(env.CORE_DB, env.CORE_DB_MIGRATIONS);
-await Promise.all([insertRoutes(seedRoutes), uploadSeedObjects()]);
+await Promise.all([insertRoutes(SEED_ROUTES), uploadSeedObjects()]);

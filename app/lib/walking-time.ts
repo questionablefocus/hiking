@@ -1,6 +1,6 @@
 /**
  * Walking time and climb along a route's elevation profile (PLAN 1.4 and 1.8).
- * The profile format is documented in data-spike/output/seed/README.md.
+ * The profile format is documented in fixtures/seed/routes/README.md.
  */
 
 export interface ElevationProfile {

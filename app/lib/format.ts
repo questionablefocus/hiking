@@ -21,7 +21,7 @@ export function formatDistance(metres: number, units: DistanceUnits): string {
   return `${formatNumber(distance, distance >= 1000 ? 0 : 1)} ${DISTANCE_UNITS[units].abbreviation}`;
 }
 
-/** "3,964 m" or "13,005 ft". */
+/** "3,929 m" or "12,890 ft". */
 export function formatHeight(metres: number, units: DistanceUnits): string {
   return `${formatNumber(heightInUnits(metres, units), 0)} ${DISTANCE_UNITS[units].heightAbbreviation}`;
 }

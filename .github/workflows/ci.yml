@@ -86,7 +86,6 @@ jobs:
       - uses: ./.github/actions/require-cloudflare-token
       - uses: ./.github/actions/setup
       - run: pnpm db:migrate:preview
-      - run: pnpm db:seed:preview
       - run: pnpm build
         env:
           APP_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}

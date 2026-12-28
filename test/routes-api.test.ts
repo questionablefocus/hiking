@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { RouteDetail, RouteSummary } from "~/lib/route-data";
 
-import { fixtureRoute, insertRoutes, seedRoute } from "./support/routes";
+import { fixtureRoute, insertRoutes } from "./support/routes";
 
 const SUSSEX = "-1.4,50.7,0.4,51.1";
 
@@ -18,38 +18,6 @@ async function fetchRoute(slug: string) {
   return { response, body: await response.json<{ route: RouteDetail; error?: string }>() };
 }
 
-async function insertWestHighlandWayStagesAndVariant() {
-  const westHighlandWay = seedRoute("west-highland-way");
-  await insertRoutes([
-    fixtureRoute({
-      id: "osm:relation:900002",
-      slug: "west-highland-way-drymen-to-rowardennan",
-      name: "West Highland Way: Drymen to Rowardennan",
-      kind: "stage",
-      parent_id: westHighlandWay.id,
-      position: 1,
-      distance_m: 24000,
-    }),
-    fixtureRoute({
-      id: "osm:relation:900001",
-      slug: "west-highland-way-milngavie-to-drymen",
-      name: "West Highland Way: Milngavie to Drymen",
-      kind: "stage",
-      parent_id: westHighlandWay.id,
-      position: 0,
-      distance_m: 19000,
-    }),
-    fixtureRoute({
-      id: "osm:relation:900003",
-      slug: "west-highland-way-glen-nevis-alternative",
-      name: "West Highland Way: Glen Nevis alternative",
-      kind: "variant",
-      parent_id: westHighlandWay.id,
-      distance_m: 6000,
-    }),
-  ]);
-}
-
 describe("GET /api/routes", () => {
   it("finds the South Downs Way by name, with its distance, ascent and walking time", async () => {
     const { response, body } = await listRoutes("q=south downs");
@@ -61,7 +29,7 @@ describe("GET /api/routes", () => {
       name: "South Downs Way",
       kind: "route",
       distanceM: 163575,
-      ascentM: 3964,
+      ascentM: 3929,
       roundtrip: false,
     });
     expect(body.routes[0].walkingSeconds! / 3600).toBeCloseTo(35.8, 0);
@@ -95,20 +63,16 @@ describe("GET /api/routes", () => {
   });
 
   it("filters loops from linear routes", async () => {
-    await insertRoutes([fixtureRoute({ id: "osm:relation:900010", slug: "a-loop", name: "A Loop", roundtrip: true })]);
+    await insertRoutes([fixtureRoute({ id: "osm:relation:900010", slug: "a-loop", name: "A Loop", roundtrip: 1 })]);
 
     expect((await listRoutes("loop=true")).slugs).toEqual(["a-loop"]);
     expect((await listRoutes("loop=false")).slugs).not.toContain("a-loop");
   });
 
   it("lists main routes only, unless stages or variants are asked for", async () => {
-    await insertWestHighlandWayStagesAndVariant();
-
     expect((await listRoutes("q=west highland")).slugs).toEqual(["west-highland-way"]);
-    expect((await listRoutes("q=west highland&kind=stage")).slugs).toHaveLength(2);
-    expect((await listRoutes("q=west highland&kind=variant")).slugs).toEqual([
-      "west-highland-way-glen-nevis-alternative",
-    ]);
+    expect((await listRoutes("q=west highland&kind=stage")).slugs).toHaveLength(8);
+    expect((await listRoutes("q=west highland&kind=variant")).slugs).toHaveLength(2);
   });
 
   it("lets browsers reuse the list for a few minutes", async () => {
@@ -138,32 +102,37 @@ describe("GET /api/routes/:slug", () => {
       slug: "south-downs-way",
       name: "South Downs Way",
       distanceM: 163575,
-      ascentM: 3964,
-      descentM: 3940,
+      ascentM: 3929,
+      descentM: 3908,
+      distanceOfficialM: 160000,
       minEleM: 0,
       maxEleM: 246,
       countries: ["gb"],
       parent: null,
       stages: [],
-      variants: [],
     });
   });
 
   it("lists a route's stages in walking order and its variants", async () => {
-    await insertWestHighlandWayStagesAndVariant();
-
     const { route } = (await fetchRoute("west-highland-way")).body;
 
-    expect(route.stages.map((stage) => stage.name)).toEqual([
-      "West Highland Way: Milngavie to Drymen",
-      "West Highland Way: Drymen to Rowardennan",
+    expect(route.stages.map((stage) => stage.slug)).toEqual([
+      "west-highland-way-milngavie-to-drymen",
+      "west-highland-way-drymen-to-rowardennan",
+      "west-highland-way-rowardennan-to-inverarnan",
+      "west-highland-way-inverarnan-to-tyndrum",
+      "west-highland-way-tyndrum-to-inveroran",
+      "west-highland-way-inveroran-to-kingshouse",
+      "west-highland-way-kingshouse-to-kinlochleven",
+      "west-highland-way-kinlochleven-to-fort-william",
     ]);
-    expect(route.variants.map((variant) => variant.slug)).toEqual(["west-highland-way-glen-nevis-alternative"]);
+    expect(route.variants.map((variant) => variant.slug)).toEqual([
+      "west-highland-way-altenatives",
+      "west-highland-way-high-route-to-fort-william",
+    ]);
   });
 
   it("links a stage back to its route", async () => {
-    await insertWestHighlandWayStagesAndVariant();
-
     const { route } = (await fetchRoute("west-highland-way-milngavie-to-drymen")).body;
 
     expect(route.kind).toBe("stage");

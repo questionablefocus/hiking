@@ -1,5 +1,5 @@
 /**
- * Loads the seed routes (data-spike/output/seed/) into D1 and R2, for local development, tests and PR previews.
+ * Loads the seed routes (fixtures/seed/routes/) into D1 and R2, for local development, tests and PR previews.
  * Never production: production data comes from the routes import job.
  *
  *   node scripts/seed-routes.ts local|preview
@@ -14,13 +14,7 @@ import { promisify } from "node:util";
 import { getPlatformProxy } from "wrangler";
 
 import { readWranglerConfig, writePreviewD1Config } from "./lib/preview-wrangler-config.ts";
-import {
-  routeRowFromSeed,
-  SEED_DIRECTORY,
-  type SeedRoute,
-  upsertRouteSql,
-  upsertRouteStatement,
-} from "./lib/seed-routes.ts";
+import { type RouteRow, SEED_DIRECTORY, upsertRouteSql, upsertRouteStatement } from "./lib/seed-routes.ts";
 
 type SeedTarget = "local" | "preview";
 
@@ -44,11 +38,11 @@ function parseTarget(argument: string | undefined): SeedTarget {
   throw new Error(`Usage: node scripts/seed-routes.ts local|preview (got "${argument}")`);
 }
 
-function readSeedRoutes(): SeedRoute[] {
+function readSeedRoutes(): RouteRow[] {
   return JSON.parse(readFileSync(path.join(SEED_DIRECTORY, "routes.json"), "utf8"));
 }
 
-function routeObjectsOf(seedRoutes: SeedRoute[]): { key: string; file: string; contentType: string }[] {
+function routeObjectsOf(seedRoutes: RouteRow[]): { key: string; file: string; contentType: string }[] {
   return seedRoutes
     .flatMap((seed) => [seed.geometry_key, seed.profile_key])
     .map((key) => ({
@@ -62,12 +56,12 @@ function routeObjectsOf(seedRoutes: SeedRoute[]): { key: string; file: string; c
  * Local: one in-process Miniflare with the same persisted state as `pnpm dev` and `pnpm preview`.
  * (Separate `wrangler` processes writing local state at once fail with SQLITE_BUSY.)
  */
-async function seedLocal(seedRoutes: SeedRoute[]) {
+async function seedLocal(seedRoutes: RouteRow[]) {
   const { env, dispose } = await getPlatformProxy<LocalBindings>({ persist: true });
   try {
     await env.CORE_DB.batch(
       seedRoutes.map((seed) => {
-        const { sql, values } = upsertRouteStatement(routeRowFromSeed(seed));
+        const { sql, values } = upsertRouteStatement(seed);
         return env.CORE_DB.prepare(sql).bind(...values);
       }),
     );
@@ -86,13 +80,13 @@ function wrangler(args: string[]) {
 }
 
 /** Preview: the remote `hiking-preview-*` resources, through Wrangler. */
-async function seedPreview(seedRoutes: SeedRoute[]) {
+async function seedPreview(seedRoutes: RouteRow[]) {
   const config = readWranglerConfig();
   const bucketName = config.previews?.r2_buckets?.find(({ binding }) => binding === "ASSETS_BUCKET")?.bucket_name;
   if (!bucketName) throw new Error("No ASSETS_BUCKET R2 bucket in the previews block of wrangler.jsonc");
 
   mkdirSync(path.dirname(SEED_SQL_PATH), { recursive: true });
-  writeFileSync(SEED_SQL_PATH, seedRoutes.map((seed) => upsertRouteSql(routeRowFromSeed(seed))).join("\n"));
+  writeFileSync(SEED_SQL_PATH, seedRoutes.map((seed) => upsertRouteSql(seed)).join("\n"));
   const previewConfigPath = writePreviewD1Config(config);
   const upsertRows = wrangler([
     "d1",
