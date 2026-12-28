@@ -22,6 +22,21 @@ export const PLACE_CATEGORY_LABELS: Record<PlaceCategory, string> = {
   station: "Station",
 };
 
+/** Marker colours on the map, repeated as dots in the list so the two read together. */
+export const PLACE_CATEGORY_COLOURS: Record<PlaceCategory, string> = {
+  campsite: "#15803d",
+  bothy: "#6d28d9",
+  hut: "#6d28d9",
+  hostel: "#1d4ed8",
+  guesthouse: "#be185d",
+  hotel: "#be185d",
+  water: "#0e7490",
+  shop: "#a16207",
+  pub: "#7c2d12",
+  cafe: "#9a3412",
+  station: "#334155",
+};
+
 export const DEFAULT_PLACES_RADIUS_M = 2000;
 export const MAX_PLACES_RADIUS_M = 5000;
 

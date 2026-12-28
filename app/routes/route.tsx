@@ -8,6 +8,7 @@ import { HikingMap } from "~/components/HikingMap";
 import { DataFreshness } from "~/components/route-page/DataFreshness";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
 import { LengthShareBreakdown } from "~/components/route-page/LengthShareBreakdown";
+import { PlacesAlongRouteSection } from "~/components/route-page/PlacesAlongRoute";
 import { RouteLinks } from "~/components/route-page/RouteLinks";
 import { RouteStats } from "~/components/route-page/RouteStats";
 import { RouteList, type WalkingEstimate } from "~/components/RouteList";
@@ -19,6 +20,7 @@ import { difficultyLabel, surfaceLabel } from "~/lib/osm-tag-labels";
 import type { RouteDetail, RouteSummary } from "~/lib/route-data";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { findRouteBySlug } from "~/lib/routes.server";
+import { usePlacesAlongRoute } from "~/lib/use-places-along-route";
 import { useRouteLines } from "~/lib/use-route-lines";
 import { type RouteProfile, useRouteProfile } from "~/lib/use-route-profile";
 import { isMultiDay, recommendedDays } from "~/lib/walking-time";
@@ -164,6 +166,8 @@ export default function RoutePage() {
   const highlightAt = (distanceM: number | null) =>
     setHighlight(distanceM === null ? null : { slug: route.slug, distanceM });
   const locator = routeProfile?.locator ?? null;
+  const placesAlongRoute = usePlacesAlongRoute(route.slug);
+  const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
 
   return (
     <div className="flex h-dvh flex-col">
@@ -182,6 +186,11 @@ export default function RoutePage() {
             <LengthShareBreakdown title="Surface" shares={route.surfaceShare} labelFor={surfaceLabel} />
             <ChildRoutes title="Stages" routes={route.stages} walkingEstimate="hours" />
             <ChildRoutes title="Variants" routes={route.variants} walkingEstimate="days-or-hours" />
+            <PlacesAlongRouteSection
+              state={placesAlongRoute}
+              selectedPlaceId={selectedPlaceId}
+              onSelectPlace={setSelectedPlaceId}
+            />
             <RouteLinks route={route} />
             <DataFreshness route={route} routesImport={routesImport} />
           </article>
@@ -193,6 +202,9 @@ export default function RoutePage() {
             routeLines={routeLines}
             highlightedPosition={locator && highlightDistanceM !== null ? locator.positionAt(highlightDistanceM) : null}
             onRoutePointed={(position) => highlightAt(locator && position ? locator.distanceNearest(position) : null)}
+            places={placesAlongRoute.places}
+            selectedPlaceId={selectedPlaceId}
+            onPlaceSelect={setSelectedPlaceId}
           />
         </main>
       </div>
