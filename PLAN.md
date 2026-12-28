@@ -31,7 +31,7 @@ The general public: occasional and day hikers, and experienced long-distance hik
 
 ### 1.3 Routes: OpenStreetMap
 
-Source: OSM hiking route relations (`type=route` + `route=hiking`/`route=foot`), extracted from [Geofabrik](https://download.geofabrik.de/) country extracts. The UK comes from `great-britain-latest.osm.pbf`, plus Northern Ireland cut out of the `ireland-and-northern-ireland` extract.
+Source: OSM hiking route relations (`type=route` + `route=hiking`/`route=foot`), extracted from [Geofabrik](https://download.geofabrik.de/) country extracts. The UK comes from `europe/united-kingdom-latest.osm.pbf`, which covers Great Britain and Northern Ireland (~2.3 GB).
 
 Useful tags: `name`, `ref`, `network` (`nwn` for national, `rwn` for regional, `lwn` for local), `operator`, `website`, `distance`, `roundtrip`, `osmc:symbol` (waymark), and per-way `sac_scale`, `surface`, `trail_visibility`.
 
@@ -51,9 +51,11 @@ Useful tags: `name`, `ref`, `network` (`nwn` for national, `rwn` for regional, `
 
 Expansion after the pilot: all `nwn` + `rwn` routes in the UK, then `lwn` local routes (many more, mostly shorter day walks), then other countries.
 
-**UK cross-check sources** (for checking our geometry and distances, not as main data):
-- National Trails route data from Natural England's open data portal (England and Wales National Trails). Licence to confirm, expected to be the Open Government Licence (OGL).
-- Scotland's Great Trails (NatureScot). Licence to confirm.
+**UK cross-check sources** (for checking our geometry and distances, not as main data). Details are in [docs/data-sources.md](docs/data-sources.md).
+- England: Natural England "National Trails (England)", under the Open Government Licence (OGL). Covers 14 trails, including Offa's Dyke and the Coast to Coast.
+- Wales: Natural Resources Wales "National Trails" (OGL, 3 trails).
+- Scotland: no open geometry dataset, so we compare against published distances only.
+- Not the nationaltrail.co.uk GPX files: their terms allow non-commercial use only and forbid data mining.
 
 **Hard parts the route importer must handle:** OSM stores a route as an unordered set of path segments, so we have to join them into a continuous line in the right order. It also has to cope with gaps, alternative and variant sections, and routes split into a parent relation with stage relations under it.
 
@@ -81,7 +83,7 @@ A separate dataset from routes. Main source: OSM, imported from the same country
 | Food and drink | `amenity=pub\|cafe` |
 | Transport | railway stations, bus stops |
 
-UK supplements to look into (licences to confirm): the Mountain Bothies Association bothy list. Wild-camping guidance is deferred (see the decisions log).
+Bothies come from OSM `tourism=wilderness_hut` only. The Mountain Bothies Association publishes no open dataset or reuse terms. Wild-camping guidance is deferred (see the decisions log).
 
 Booking and live availability are out of scope. We link to each place's own website (from the OSM `website` and `url` tags).
 
@@ -121,7 +123,7 @@ Booking and live availability are out of scope. We link to each place's own webs
 | Large blobs | **R2** | Route geometry and elevation profiles, one object per route. Map tiles later. |
 | Cache and share links | **KV** + Cache API | |
 | Import jobs | **GitHub Actions on a schedule** | Uses osmium and TypeScript import scripts, writing to D1 and R2. Workers can't process PBF files (128 MB memory limit). Moving to Cloudflare Containers + Workflows is an option later. |
-| Admin | **Cloudflare Access** in front of `/admin` | Protects the route-books admin without building accounts. Free for small teams. |
+| Admin | **Cloudflare Access** in front of `/admin` | Protects the route-books admin without building accounts. Free for up to 50 users. The Worker must validate the Access JWT itself, because `ctx.access` isn't passed to Workers that serve static assets. |
 
 **Spatial queries ("places near this route") are deferred** until we build that feature (A3). Options then: a grid-cell index in D1 with exact distances worked out in the Worker, or PostGIS through Hyperdrive. For now the places tables just store latitude and longitude.
 
@@ -183,8 +185,10 @@ No branding yet, so a clean outdoor look:
 ### 1.10 Environments and deploys
 
 - **Production only.** Merging to `main` deploys straight to production.
-- **Per-PR previews:** each PR uploads a Worker version with a preview alias (e.g. `pr-42-hiking…workers.dev`).
-- **Gotcha:** preview versions of a Worker share *production's* bindings, so a preview would read and write production D1, R2 and KV. To avoid that, PR previews deploy to a separate `hiking-preview` Worker with its own D1, R2 and KV, seeded with the pilot data. Database migrations run against the preview database in the PR first, then against production on merge.
+- **Per-PR previews:** a preview deploy for each PR, isolated from production data.
+- Plain Worker version preview URLs (`--preview-alias`) share *production's* bindings, so we don't use them for PRs.
+- Instead, **Workers Previews** (`wrangler preview`, Wrangler 4.135 or later) gives previews their own bindings through a `previews` block in the wrangler config. These point at shared `hiking-preview-*` D1, R2 and KV resources seeded with pilot data. A separate `hiking-preview` Worker is the fallback if Workers Previews doesn't work out in CI.
+- Database migrations run against the preview databases on the PR, and against production on merge.
 
 ### 1.11 Testing
 
@@ -193,7 +197,16 @@ Outside-in and behaviour-focused:
 - **End-to-end tests** (Playwright, mobile and desktop viewports) for key journeys: search, view a route, see places to stay, plan stages, export GPX, save offline.
 - **Import tests** against small checked-in OSM fixtures, checking the outputs: the joined line is continuous, the distance is within tolerance of the official figure, and variants are handled.
 
-### 1.12 Cycling suitability (bonus, later)
+### 1.12 Licences and attribution
+
+Full research is in [docs/data-sources.md](docs/data-sources.md), including ready-to-use attribution snippets. Our obligations:
+- **"© OpenStreetMap" on every map**, linked to the copyright page. It must be visible without the user interacting, and it applies offline too. Attach it to our own route and places layers as well as the basemap.
+- **Elevation credit wherever a profile or ascent figure appears.** Use Copernicus's "produced using…" notice, or the OS credit if we choose OS Terrain 50.
+- **A `/data` licences page**, linked from the footer, with every source's full notice. It also states that our routes and places data is an ODbL *derivative database*, and either links to the import method or offers the data on request (ODbL 4.6; see Q31).
+- **Licence notices inside every GPX file**, which we treat as ODbL database extracts.
+- **Don't mix sources** within a property. For example, never fill elevation gaps from OSM `ele` tags.
+
+### 1.13 Cycling suitability (bonus, later)
 
 Derived from the per-way OSM tags along a route (`bicycle`, `mtb:scale`, `surface`, `smoothness`, `highway`) and shown as a breakdown, e.g. "60% gravel-bike friendly". It's intrinsic route data, so it gets calculated by the route import job.
 
@@ -210,7 +223,7 @@ After Phase 1, the **Data** and **App** tracks run in parallel. App work uses wh
 - [ ] Join each route into a line. Record gaps, variants, and the calculated distance against the official distance.
 - [ ] Elevation profiles from Copernicus GLO-30 and OS Terrain 50. Compare total ascent with published figures and choose the height data and smoothing.
 - [ ] Count places to stay within 1, 2 and 5 km of each pilot route, by category. Produce a South Downs Way list for you to check against what you know.
-- [ ] Check the licences on the Natural England, NatureScot and Mountain Bothies Association datasets.
+- [x] Check the licences on the Natural England, NatureScot and Mountain Bothies Association datasets. See [docs/data-sources.md](docs/data-sources.md).
 - **Output:** a findings section in this file.
 
 ### Phase 1: Skeleton and deploy
@@ -232,7 +245,7 @@ After Phase 1, the **Data** and **App** tracks run in parallel. App work uses wh
 - [ ] Fixture-based tests.
 
 **D2. Places import v1 (UK)**
-- [ ] A separate job: PBF (GB + Northern Ireland) → cut to the country boundary → filter by POI tags → `places-gb`.
+- [ ] A separate job: `united-kingdom-latest.osm.pbf` → cut to the country boundary → filter by POI tags → `places-gb`.
 - [ ] Its own schedule (weekly).
 - [ ] Tests on fixtures.
 
@@ -243,10 +256,7 @@ After Phase 1, the **Data** and **App** tracks run in parallel. App work uses wh
 **D4. UK local routes**
 - [ ] Add `lwn` routes, checking data quality, since local routes vary a lot.
 
-**D5. UK supplements**
-- [ ] Mountain Bothies Association bothies (if the licence allows).
-
-**D6. More countries**
+**D5. More countries**
 - [ ] Ireland next (an obvious neighbour), then others. Each new country is a new `places-<cc>` database plus routes added to `core`.
 
 ### App track
@@ -262,7 +272,8 @@ After Phase 1, the **Data** and **App** tracks run in parallel. App work uses wh
 - [ ] Walking time with a pace setting.
 - [ ] Stage sub-routes, where they exist.
 - [ ] GPX download.
-- [ ] Attribution and how fresh the data is.
+- [ ] Attribution (1.12) and how fresh the data is.
+- [ ] `/data` licences page.
 - [ ] Meta tags and a link-preview image for sharing.
 
 **A3. Places to stay along a route**
@@ -283,7 +294,7 @@ After Phase 1, the **Data** and **App** tracks run in parallel. App work uses wh
 - [ ] GPX export (track plus overnight waypoints, or one track per day). Printable view.
 
 **A5. Offline**
-- [ ] Self-hosted Protomaps basemap (PMTiles on R2, served by the Worker).
+- [ ] Self-hosted Protomaps basemap: a UK extract down to zoom 15 as PMTiles on R2, served by the Worker on the custom domain, with fonts and sprites in the same bucket. This can be done earlier, so the map style only has to be built once.
 - [ ] PWA: installable, with a service worker.
 - [ ] "Save for offline" on a plan: stores the plan, route geometry, profile, places, and map tiles for a corridor along the route (e.g. ±3 km, up to zoom 15). Shows the download size first.
 - [ ] Manage saved trips and storage. Ask the browser for persistent storage so iOS doesn't clear it.
@@ -300,7 +311,7 @@ After Phase 1, the **Data** and **App** tracks run in parallel. App work uses wh
 - **Wild-camping guidance** per area.
 - **Map performance:** a route overlay as PMTiles once GeoJSON gets too heavy. Hillshade and terrain.
 - **Precompute and cache** places-near-route and other slow queries, once the UX settles.
-- **Cycling suitability** (1.12).
+- **Cycling suitability** (1.13).
 - **Analytics** (to decide then).
 - **Extras:** weather per stage (Open-Meteo), sunrise and sunset, public transport to trailheads, natural-language search (Workers AI).
 
@@ -310,7 +321,16 @@ After Phase 1, the **Data** and **App** tracks run in parallel. App work uses wh
 
 Answered questions have moved to the decisions log. Numbers are kept stable.
 
-None right now. New questions get added here as they come up.
+**Q31. ODbL "offer the data" obligation:** our route and places data counts as an ODbL derivative database. Because we use it publicly, we must offer either the data itself or the method used to build it (licence clause 4.6). The repo is private. Options:
+- **(a)** publish just the import scripts in a small public repo (simplest and standard)
+- **(b)** make the whole repo public
+- **(c)** keep everything private and send a database dump to anyone who asks
+
+My recommendation is (a).
+> Answer:
+
+**Q32. Ads or paid features, ever?** Open-Meteo's free tier (for the later weather feature) is for non-commercial use. Ads or paid features would mean paying for it, roughly tens of euros a month.
+> Answer:
 
 ---
 
@@ -350,3 +370,4 @@ None right now. New questions get added here as they come up.
 | Q28 | **Places: one D1 database per country. Routes, plans and route books: one global `core` database.** | 2026-12-28 |
 | Q29 | Code in the `questionablefocus/hiking` GitHub repo (private, owned by the questionablefocus org). | 2026-12-28 |
 | Q30 | App name: **Hiking**. | 2026-12-28 |
+| — | Research: UK extract includes Northern Ireland. Bothies from OSM only. Cross-check against Natural England and NRW (OGL). Previews use Workers Previews. Licence obligations in 1.12. | 2026-12-28 |

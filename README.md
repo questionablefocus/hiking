@@ -65,15 +65,17 @@ Routes and places to stay are **independent datasets**, each with its own source
 
 | Data | Source |
 |---|---|
-| Trails and routes | [OpenStreetMap](https://www.openstreetmap.org) hiking route relations, from [Geofabrik](https://download.geofabrik.de/) extracts. Cross-checked against Natural England National Trails and NatureScot Scotland's Great Trails data. |
+| Trails and routes | [OpenStreetMap](https://www.openstreetmap.org) hiking route relations, from [Geofabrik](https://download.geofabrik.de/) extracts. Cross-checked against Natural England and Natural Resources Wales National Trails data (OGL). |
 | Elevation | [Copernicus GLO-30 DEM](https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model) (30 m, global, free). OS Terrain 50 is being evaluated for the UK. |
-| Campsites, bothies, huts, hostels, B&Bs, water, shops, pubs, transport | OpenStreetMap, plus UK supplements such as the Mountain Bothies Association (see PLAN.md) |
+| Campsites, bothies, huts, hostels, B&Bs, water, shops, pubs, transport | OpenStreetMap |
 | Cycling suitability | OpenStreetMap tags (`bicycle`, `mtb:scale`, `surface`, cycle route relations) |
 | Basemap | OpenStreetMap-derived vector tiles |
 
 ## Attribution
 
-Map and trail data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright). Elevation data from the Copernicus DEM, © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA.
+Map and trail data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright). Elevation profiles produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+Full licence details and attribution snippets are in [docs/data-sources.md](docs/data-sources.md).
 
 ## Development
 
