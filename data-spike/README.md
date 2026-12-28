@@ -1,6 +1,6 @@
 # Phase 0 data spike
 
-Proves the data approach in [PLAN.md](../PLAN.md) (sections 1.3–1.5 and 1.7, Phase 0) on the 9 pilot routes, using real data. The write-up will be in `FINDINGS.md` (the last PR in this series). This is throwaway spike code: the production import jobs (Data track D1/D2) should be rebuilt from what it learned, not grown from it.
+Proves the data approach in [PLAN.md](../PLAN.md) (sections 1.3–1.5 and 1.7, Phase 0) on the 9 pilot routes, using real data. The write-up is in [FINDINGS.md](./FINDINGS.md). This is throwaway spike code: the production import jobs (Data track D1/D2) should be rebuilt from what it learned, not grown from it.
 
 ## What's here
 
@@ -10,6 +10,8 @@ Proves the data approach in [PLAN.md](../PLAN.md) (sections 1.3–1.5 and 1.7, P
 | `published-figures.json` | Official distances and published ascent figures, with sources, used for comparison. |
 | `src/hiking_spike/` | The spike code. One module per step, run by `cli.py`. |
 | `tests/` | Outside-in tests: stitching on small OSM fixtures, climb totals, place categories and distance along the route, and a check that the seed data matches its documented format. |
+| `output/results/*.json` | Raw results from each step. |
+| `output/report-tables.md` | The tables in FINDINGS.md, generated from the results. |
 | `output/south-downs-way-places.md` | Places to stay within 2 km of the South Downs Way, for checking against what you know. |
 | `output/seed/` | Seed data for the app track. Its format is documented in [`output/seed/README.md`](./output/seed/README.md). |
 
@@ -42,5 +44,7 @@ The steps can also be run one at a time with `uv run spike <step>`:
 | `elevation` | Samples every stitched line every 25 m from both DEMs and totals the climb with each smoothing method. | 9 s |
 | `places` | Counts places within 1, 2 and 5 km of each route, writes the South Downs Way list and the places seed sample. | 35 s |
 | `seed` | Writes `output/seed/`. | 2 s |
+| `volumes` | UK-wide counts, stitches every UK route relation, and measures real SQLite databases for `places-gb` and the route rows. | 30 s |
+| `report` | Regenerates `output/report-tables.md`. | 3 s |
 
 Data © OpenStreetMap contributors (ODbL). Copernicus DEM GLO-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA. OS Terrain 50 contains OS data © Crown copyright and database right 2026 (Open Government Licence).
