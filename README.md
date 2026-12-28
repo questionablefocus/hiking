@@ -97,9 +97,10 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 | `pnpm e2e` | Playwright tests, mobile and desktop, against a production build. Run `pnpm exec playwright install chromium` once first. |
 | `pnpm preview` | Build and serve the production build locally |
 | `pnpm db:migrate:local` | Apply D1 migrations to the local databases (also `db:migrate:preview` and `db:migrate:production`, which CI runs) |
+| `pnpm db:seed:local` | Load the seed routes (`data-spike/output/seed/`) into local D1 and R2. Run it once after `db:migrate:local` so `pnpm dev` has routes to show. `db:seed:preview` does the same for the PR preview resources (CI runs it). Never production. |
 | `pnpm deploy:production` | Build and deploy to production by hand, tagged with the current commit. Normally CI does this. |
 
-Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`), `workers/app.ts` is the Worker entry, `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests and `e2e/` the Playwright tests.
+Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`), `workers/app.ts` is the Worker entry, `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests.
 
 Stack notes:
 - React Router v8 in framework mode with server rendering. v8 is the current release of the v7 framework-mode line.
