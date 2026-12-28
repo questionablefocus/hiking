@@ -60,7 +60,7 @@ Everything runs on Cloudflare:
 | Places to stay and other points of interest | D1: one database per country |
 | Route geometry, elevation profiles, map tiles (PMTiles) | R2 |
 | Admin tool (route books) | Cloudflare Access |
-| Response caching and share links | KV and the Cache API |
+| Response caching | The Cache API (free on the Workers Free plan, unlike KV writes) |
 
 Data import jobs run on a schedule in GitHub Actions to start with. They may move to Cloudflare Containers and Workflows later.
 
@@ -104,7 +104,7 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 | Command | What it does |
 |---|---|
 | `pnpm install` | Install dependencies |
-| `pnpm dev` | Dev server with hot reload, running in the Workers runtime (local D1, R2 and KV) |
+| `pnpm dev` | Dev server with hot reload, running in the Workers runtime (local D1, R2 and cache) |
 | `pnpm lint` / `pnpm lint:fix` | Lint with [oxlint](https://oxc.rs/docs/guide/usage/linter) |
 | `pnpm format` / `pnpm format:check` | Format with [oxfmt](https://oxc.rs/docs/guide/usage/formatter) |
 | `pnpm typecheck` | Generate Worker and route types, then type-check |
@@ -199,7 +199,6 @@ All in the **Questionable Focus** account (`0ac8324553f5b1429dcffdb31b30a309`), 
 | `CORE_DB` | D1 (`migrations/core`) | `hiking-core` | `hiking-preview-core` |
 | `PLACES_GB_DB` | D1 (`migrations/places-gb`) | `hiking-places-gb` | `hiking-preview-places-gb` |
 | `ASSETS_BUCKET` | R2 | `hiking-assets` | `hiking-preview-assets` |
-| `CACHE` | KV | `hiking-cache` | `hiking-preview-cache` |
 
 The D1 databases live in Western Europe (`weur`). Add a migration with `pnpm exec wrangler d1 migrations create CORE_DB <name>` (or `PLACES_GB_DB`).
 
@@ -212,7 +211,6 @@ CI deploys need one repository secret, `CLOUDFLARE_API_TOKEN`. Deploy jobs fail 
 | Account | Workers Scripts: Edit | Deploys and Workers Previews |
 | Account | D1: Edit | Migrations |
 | Account | Workers R2 Storage: Edit | R2 bindings |
-| Account | Workers KV Storage: Edit | KV bindings |
 | Zone (`questionablefocus.com`) | Workers Routes: Edit | The `hiking.questionablefocus.com` custom domain |
 
 The account ID is set in `wrangler.jsonc`, so no account ID secret is needed.

@@ -33,7 +33,6 @@
     },
   ],
   "r2_buckets": [{ "binding": "ASSETS_BUCKET", "bucket_name": "hiking-assets" }],
-  "kv_namespaces": [{ "binding": "CACHE", "id": "7b91c5ac70e44103b0ef632173ddf6d3" }],
 
   // PR previews (Workers Previews). Previews don't inherit production bindings,
   // so every binding is redeclared here against the hiking-preview-* resources.
@@ -53,6 +52,5 @@
       },
     ],
     "r2_buckets": [{ "binding": "ASSETS_BUCKET", "bucket_name": "hiking-preview-assets" }],
-    "kv_namespaces": [{ "binding": "CACHE", "id": "2c9f61a5650f4b689f91d218bd41fa41" }],
   },
 }

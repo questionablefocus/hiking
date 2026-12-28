@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 
+import { readCachedText, writeCachedText } from "./edge-cache.server";
 import { latestImportRun } from "./import-runs.server";
 import type { PlaceAlongRoute, PlaceCategory } from "./place-data";
 import { profileDistancesOfPoints } from "./route-measure";
@@ -83,7 +84,31 @@ function placesInChunk(database: D1Database, chunk: RouteChunk, { radiusM, categ
     .bind(...categories, south, north, west, east);
 }
 
-/** Every place within the radius of the line, each placed at its nearest point on the route, in walking order. */
+interface NearestPlace {
+  row: PlaceRow;
+  offRouteM: number;
+  alongRouteM: number;
+}
+
+function placeAlongRouteFrom({ row, offRouteM, alongRouteM }: NearestPlace): PlaceAlongRoute {
+  return {
+    id: row.id,
+    category: row.category,
+    name: row.name,
+    lat: row.lat,
+    lon: row.lon,
+    website: row.website,
+    attributes: shownAttributesOf(row.attributes),
+    distanceOffRouteM: Math.round(offRouteM),
+    kmAlongRoute: Math.round(alongRouteM / 100) / 10,
+    osmUrl: osmUrlOf(row.id),
+  };
+}
+
+/**
+ * Every place within the radius of the line, each placed at its nearest point on the route, in walking order.
+ * A place near a chunk boundary comes back from both chunks; the nearer measurement wins.
+ */
 async function queryPlacesAlongRoute(
   route: RouteFiles,
   chunks: RouteChunk[],
@@ -94,58 +119,53 @@ async function queryPlacesAlongRoute(
     databases.map((database) => database.batch<PlaceRow>(chunks.map((chunk) => placesInChunk(database, chunk, query)))),
   );
 
-  const nearestById = new Map<string, PlaceAlongRoute>();
+  const nearestById = new Map<string, NearestPlace>();
   for (const results of resultsByDatabase) {
     results.forEach(({ results: rows }, chunkIndex) => {
       for (const row of rows) {
         const { offRouteM, alongRouteM } = nearestPointOnChunk(chunks[chunkIndex], [row.lon, row.lat]);
         const known = nearestById.get(row.id);
-        if (offRouteM > query.radiusM || (known && known.distanceOffRouteM <= offRouteM)) continue;
-        nearestById.set(row.id, {
-          id: row.id,
-          category: row.category,
-          name: row.name,
-          lat: row.lat,
-          lon: row.lon,
-          website: row.website,
-          attributes: shownAttributesOf(row.attributes),
-          distanceOffRouteM: Math.round(offRouteM),
-          kmAlongRoute: Math.round(alongRouteM / 100) / 10,
-          osmUrl: osmUrlOf(row.id),
-        });
+        if (offRouteM <= query.radiusM && (!known || offRouteM < known.offRouteM)) {
+          nearestById.set(row.id, { row, offRouteM, alongRouteM });
+        }
       }
     });
   }
-  return [...nearestById.values()].toSorted((a, b) => a.kmAlongRoute - b.kmAlongRoute);
+  return [...nearestById.values()].toSorted((a, b) => a.alongRouteM - b.alongRouteM).map(placeAlongRouteFrom);
 }
 
 /** Changes whenever either dataset is re-imported, so cached answers never outlive their data. */
 async function cacheKeyFor(route: RouteFiles, { radiusM, categories }: PlacesQuery): Promise<string> {
   const [routesImport, placesImport] = await Promise.all([latestImportRun("routes"), latestImportRun("places")]);
   return [
-    "places-along-route:v1",
+    "places-along-route/v2",
     route.id,
     routesImport?.finishedAt ?? "no-routes-import",
     placesImport?.finishedAt ?? "no-places-import",
     radiusM,
     categories.toSorted().join(","),
-  ].join(":");
+  ].join("/");
 }
 
 /**
- * Places within `radiusM` of the route, nearest point first along the route. Worked out from the route's line and
- * the places databases of the countries it passes through, and cached in KV. Null if the route's line is missing.
+ * Places within `radiusM` of the route, as the JSON text of an array, nearest point first along the route. Worked
+ * out from the route's line and the places databases of the countries it passes through, and kept in the data
+ * centre's cache as text, so a cached answer is sent on without being parsed. Null if the route's line is missing.
  */
-export async function findPlacesAlongRoute(route: RouteFiles, query: PlacesQuery): Promise<PlaceAlongRoute[] | null> {
+export async function placesAlongRouteJson(route: RouteFiles, query: PlacesQuery): Promise<string | null> {
   const cacheKey = await cacheKeyFor(route, query);
-  const cached = await env.CACHE.get<PlaceAlongRoute[]>(cacheKey, "json");
-  if (cached) return cached;
+  const cached = await readCachedText(cacheKey);
+  if (cached !== null) return cached;
 
   const chunks = await loadRouteChunks(route);
   if (!chunks) return null;
-  const places = await queryPlacesAlongRoute(route, chunks, query);
-  await env.CACHE.put(cacheKey, JSON.stringify(places), { expirationTtl: CACHE_TTL_SECONDS }).catch((error) =>
-    console.warn(`Couldn't cache the places along ${route.slug}`, error),
-  );
-  return places;
+  const json = JSON.stringify(await queryPlacesAlongRoute(route, chunks, query));
+  await writeCachedText(cacheKey, json, CACHE_TTL_SECONDS);
+  return json;
+}
+
+/** The same places, parsed, for working with on the server (rendering a saved plan, say). */
+export async function findPlacesAlongRoute(route: RouteFiles, query: PlacesQuery): Promise<PlaceAlongRoute[] | null> {
+  const json = await placesAlongRouteJson(route, query);
+  return json === null ? null : (JSON.parse(json) as PlaceAlongRoute[]);
 }

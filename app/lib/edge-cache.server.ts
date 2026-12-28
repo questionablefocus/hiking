@@ -1,0 +1,32 @@
+/**
+ * Values kept in Cloudflare's cache in the data centre serving the request (the Cache API): free, unlike KV's
+ * 1,000 writes a day on the Free plan, but per data centre and evictable, so only for things that can be worked out
+ * again. Each read or write counts towards the Free plan's 50 subrequests a request, so keep them to a few.
+ */
+
+/** A named cache of our own, apart from the default one that responses from the network go into. */
+const CACHE_NAME = "hiking-internal";
+/** Cache keys are URLs; these never reach the network. */
+const CACHE_KEY_ORIGIN = "https://hiking.questionablefocus.com/_internal-cache/";
+
+function cacheKeyRequest(key: string): Request {
+  return new Request(`${CACHE_KEY_ORIGIN}${encodeURIComponent(key)}`);
+}
+
+/** The cached text for `key`, or null if this data centre doesn't have it. */
+export async function readCachedText(key: string): Promise<string | null> {
+  const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match(cacheKeyRequest(key));
+  return cached ? cached.text() : null;
+}
+
+/** Keeps `text` under `key` for up to `ttlSeconds`. A failure only means working it out again next time. */
+export async function writeCachedText(key: string, text: string, ttlSeconds: number): Promise<void> {
+  const response = new Response(text, {
+    headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${ttlSeconds}` },
+  });
+  const cache = await caches.open(CACHE_NAME);
+  await cache.put(cacheKeyRequest(key), response).catch((error: unknown) => {
+    console.warn(`Couldn't cache ${key}`, error);
+  });
+}

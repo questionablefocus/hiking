@@ -1,5 +1,5 @@
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
-import { findPlacesAlongRoute } from "~/lib/places-along-route.server";
+import { placesAlongRouteJson } from "~/lib/places-along-route.server";
 import { InvalidPlacesQuery, placesQueryFromSearchParams } from "~/lib/places-query";
 import { routeNotFoundResponse } from "~/lib/route-not-found.server";
 import { findRouteFiles } from "~/lib/routes.server";
@@ -18,10 +18,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
   const route = await findRouteFiles(params.slug);
   if (!route) return routeNotFoundResponse(request, params.slug);
-  const places = await findPlacesAlongRoute(route, query);
-  if (!places) return Response.json({ error: `The line of ${params.slug} is missing` }, { status: 404 });
-  return Response.json(
-    { radiusM: query.radiusM, categories: query.categories, places },
-    { headers: { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
-  );
+  const placesJson = await placesAlongRouteJson(route, query);
+  if (placesJson === null) return Response.json({ error: `The line of ${params.slug} is missing` }, { status: 404 });
+  // The places arrive as JSON text and go out as they are, rather than being parsed and serialised again.
+  const body = `{"radiusM":${query.radiusM},"categories":${JSON.stringify(query.categories)},"places":${placesJson}}`;
+  return new Response(body, {
+    headers: { "Content-Type": "application/json", "Cache-Control": ROUTE_DATA_CACHE_CONTROL },
+  });
 }
