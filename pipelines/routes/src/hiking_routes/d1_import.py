@@ -3,11 +3,13 @@
 Rows go into routes_staging one INSERT at a time, then a few set-based statements bring routes in line:
 
 1. record an alias when a route that's leaving hands its slug to a new ID (OSM recreated the relation);
-2. delete routes the run didn't see;
-3. park the slugs of rows whose slug is changing, so two rows can swap slugs without a unique-key clash;
-4. upsert every staged row by ID (never INSERT OR REPLACE: that skips the FTS delete trigger);
-5. empty the staging table and rebuild the name search index;
-6. record the run in import_runs. It's the last statement, so only a load that got this far is recorded.
+2. record a slug alias (old slug → route ID) for every route whose slug changes, keep slug aliases pointing at
+   current IDs, and drop the ones whose slug is in use again or whose route is gone;
+3. delete routes the run didn't see;
+4. park the slugs of rows whose slug is changing, so two rows can swap slugs without a unique-key clash;
+5. upsert every staged row by ID (never INSERT OR REPLACE: that skips the FTS delete trigger);
+6. empty the staging table and rebuild the name search index;
+7. record the run in import_runs. It's the last statement, so only a load that got this far is recorded.
 
 Values are inlined as SQL literals, so there are no bound parameters (D1 allows 100 per query), and each
 statement is checked against D1's 100 KB statement limit.
@@ -60,6 +62,7 @@ def import_statements(rows: list[RouteRow], provenance: Provenance) -> list[str]
         "WHERE newer.old_id = route_aliases.new_id) "
         "WHERE new_id IN (SELECT old_id FROM route_aliases)",
         "DELETE FROM route_aliases WHERE old_id IN (SELECT id FROM routes_staging)",
+        *_slug_alias_statements(now),
         "DELETE FROM routes WHERE id NOT IN (SELECT id FROM routes_staging)",
         "UPDATE routes SET slug = id WHERE id IN "
         "(SELECT routes_staging.id FROM routes_staging JOIN routes USING (id) "
@@ -72,6 +75,21 @@ def import_statements(rows: list[RouteRow], provenance: Provenance) -> list[str]
         f"VALUES ({sql_literal(DATASET)}, {sql_literal(provenance.source)}, "
         f"{sql_literal(provenance.source_timestamp)}, {sql_literal(provenance.started_at)}, "
         "strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), (SELECT count(*) FROM routes), 'succeeded')",
+    ]
+
+
+def _slug_alias_statements(now: str) -> list[str]:
+    """Runs before any routes change, so routes still holds the previous run's slugs."""
+    return [
+        "INSERT INTO route_slug_aliases (old_slug, route_id, created_at) "
+        "SELECT routes.slug, routes.id, " + now + " FROM routes JOIN routes_staging USING (id) "
+        "WHERE routes_staging.slug <> routes.slug "
+        "ON CONFLICT (old_slug) DO UPDATE SET route_id = excluded.route_id, created_at = excluded.created_at",
+        "UPDATE route_slug_aliases SET route_id = "
+        "(SELECT route_aliases.new_id FROM route_aliases WHERE route_aliases.old_id = route_slug_aliases.route_id) "
+        "WHERE route_id IN (SELECT old_id FROM route_aliases)",
+        "DELETE FROM route_slug_aliases WHERE old_slug IN (SELECT slug FROM routes_staging) "
+        "OR route_id NOT IN (SELECT id FROM routes_staging)",
     ]
 
 

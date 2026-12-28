@@ -4,7 +4,7 @@ The D1 tables, by database. Migrations live in `migrations/<database>/` and are 
 
 ## core
 
-The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country live here; plans and route books will join them later. Migrations: [`0002_routes.sql`](../migrations/core/0002_routes.sql) and [`0003_routes_import.sql`](../migrations/core/0003_routes_import.sql).
+The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country live here; plans and route books will join them later. Migrations: [`0002_routes.sql`](../migrations/core/0002_routes.sql) and [`0003_routes_import.sql`](../migrations/core/0003_routes_import.sql) and [`0004_route_slug_aliases.sql`](../migrations/core/0004_route_slug_aliases.sql).
 
 ### `routes`
 
@@ -68,6 +68,23 @@ Old route IDs that now point at another route, so links and saved plans survive 
 | `old_id` | TEXT, primary key | A route ID that no longer exists in `routes`. |
 | `new_id` | TEXT | The route that replaced it. Indexed. |
 | `created_at` | TEXT | ISO 8601 UTC time the alias was recorded. |
+
+### `route_slug_aliases`
+
+Old slugs of routes that are still there under a new slug, so `/routes/<old-slug>` can redirect. The import job adds one whenever a route keeps its ID but its slug changes (a stage or variant renamed in OSM, or a slug clash resolved differently). When OSM recreates a relation under a new ID, the old ID goes into `route_aliases` and the route usually keeps its slug; any older slug aliases are repointed at the new ID. A slug alias is dropped once that slug belongs to a route again, or when its route leaves the import.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `old_slug` | TEXT, primary key | A slug no route has any more. |
+| `route_id` | TEXT | The `id` of the route it now belongs to. Indexed. |
+| `created_at` | TEXT | ISO 8601 UTC time of the import run that recorded it. |
+
+Redirect lookup, when no route has the requested slug:
+
+```sql
+SELECT routes.slug FROM route_slug_aliases JOIN routes ON routes.id = route_slug_aliases.route_id
+WHERE route_slug_aliases.old_slug = ?;
+```
 
 ### `routes_staging`
 
