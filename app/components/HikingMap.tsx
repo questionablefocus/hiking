@@ -4,7 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
-import type { BoundingBox, RouteLines } from "~/lib/route-data";
+import type { BoundingBox, Position, RouteLines } from "~/lib/route-data";
 
 interface HikingMapProps {
   /** An area to show, such as a route's bounding box, kept clear of the map's edges and the bottom sheet. */
@@ -15,12 +15,17 @@ interface HikingMapProps {
   onViewChange?: (bbox: BoundingBox) => void;
   /** Called with the slug of a route line that's clicked or tapped. */
   onRouteSelect?: (slug: string) => void;
+  /** A point on the route to mark, such as the one picked on the elevation profile. */
+  highlightedPosition?: Position | null;
+  /** Called with the position under the pointer on a route line (or tapped), and null when it leaves the line. */
+  onRoutePointed?: (position: Position | null) => void;
 }
 
 interface LoadedMap {
   map: MapLibreMap;
   scaleControl: ScaleControl;
   showRouteLines: (map: MapLibreMap, lines: RouteLines) => void;
+  showHighlightedPoint: (map: MapLibreMap, position: Position | null) => void;
   fitTo: (bounds: BoundingBox) => void;
 }
 
@@ -30,13 +35,21 @@ function visibleBoundingBox(map: MapLibreMap): BoundingBox {
 }
 
 /** Full-size MapLibre map. MapLibre needs the browser, so it loads after hydration. */
-export function HikingMap({ focusBounds, routeLines, onViewChange, onRouteSelect }: HikingMapProps) {
+export function HikingMap({
+  focusBounds,
+  routeLines,
+  onViewChange,
+  onRouteSelect,
+  highlightedPosition,
+  onRoutePointed,
+}: HikingMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [units] = useDistanceUnits();
   const [loadedMap, setLoadedMap] = useState<LoadedMap | null>(null);
   // The map's event handlers are bound once, when it's created, and always call the latest callbacks.
   const reportView = useEffectEvent((map: MapLibreMap) => onViewChange?.(visibleBoundingBox(map)));
   const reportRouteSelected = useEffectEvent((slug: string) => onRouteSelect?.(slug));
+  const reportRoutePointed = useEffectEvent((position: Position | null) => onRoutePointed?.(position));
   const initialBounds = useEffectEvent(() => focusBounds);
 
   useEffect(() => {
@@ -50,12 +63,14 @@ export function HikingMap({ focusBounds, routeLines, onViewChange, onRouteSelect
         const { map, scaleControl } = createHikingMap(container, initialBounds());
         removeMap = () => map.remove();
         routeLinesLayer.onRouteLineSelected(map, reportRouteSelected);
+        routeLinesLayer.onRouteLinePointed(map, reportRoutePointed);
         map.on("moveend", () => reportView(map));
         map.once("load", () => {
           setLoadedMap({
             map,
             scaleControl,
             showRouteLines: routeLinesLayer.showRouteLines,
+            showHighlightedPoint: routeLinesLayer.showHighlightedPoint,
             fitTo: (bounds) => map.fitBounds(bounds, routeFitOptions(container)),
           });
           reportView(map);
@@ -76,6 +91,18 @@ export function HikingMap({ focusBounds, routeLines, onViewChange, onRouteSelect
   useEffect(() => {
     if (loadedMap && routeLines) loadedMap.showRouteLines(loadedMap.map, routeLines);
   }, [loadedMap, routeLines]);
+
+  // Keyed by value, so re-rendering with the same point doesn't redraw it. The marker's screen position is kept
+  // on the element for end-to-end tests, which can't reach inside the map's canvas.
+  const highlightKey = highlightedPosition?.join(",") ?? null;
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!loadedMap || !container) return;
+    const position = highlightKey ? (highlightKey.split(",").map(Number) as Position) : null;
+    loadedMap.showHighlightedPoint(loadedMap.map, position);
+    const pixel = position ? loadedMap.map.project(position) : null;
+    container.dataset.highlightPixel = pixel ? `${Math.round(pixel.x)},${Math.round(pixel.y)}` : "";
+  }, [loadedMap, highlightKey]);
 
   // Follows a change of focus, such as moving from a route to one of its stages. Keyed by the corners'
   // values, so a new array with the same corners doesn't move the map.
