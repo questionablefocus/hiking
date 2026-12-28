@@ -1,0 +1,9 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 120,
+  "sortImports": {},
+  "sortTailwindcss": {
+    "stylesheet": "./app/app.css"
+  },
+  "ignorePatterns": ["worker-configuration.d.ts", "pnpm-lock.yaml", "**/*.md"]
+}
