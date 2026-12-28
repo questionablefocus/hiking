@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { data, Link, useLoaderData } from "react-router";
 
 import { AppHeader } from "~/components/AppHeader";
@@ -6,6 +6,7 @@ import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { ElevationCredit } from "~/components/ElevationCredit";
 import { HikingMap } from "~/components/HikingMap";
 import { DataFreshness } from "~/components/route-page/DataFreshness";
+import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
 import { LengthShareBreakdown } from "~/components/route-page/LengthShareBreakdown";
 import { RouteLinks } from "~/components/route-page/RouteLinks";
 import { RouteStats } from "~/components/route-page/RouteStats";
@@ -17,6 +18,7 @@ import { difficultyLabel, surfaceLabel } from "~/lib/osm-tag-labels";
 import type { RouteDetail, RouteSummary } from "~/lib/route-data";
 import { findRouteBySlug } from "~/lib/routes.server";
 import { useRouteLines } from "~/lib/use-route-lines";
+import { type RouteProfile, useRouteProfile } from "~/lib/use-route-profile";
 
 import type { Route } from "./+types/route";
 
@@ -109,10 +111,43 @@ function ChildRoutes({ title, routes }: { title: string; routes: RouteSummary[] 
   );
 }
 
+function ElevationProfileSection({
+  routeProfile,
+  highlightDistanceM,
+  onHighlight,
+}: {
+  routeProfile: RouteProfile | null;
+  highlightDistanceM: number | null;
+  onHighlight: (distanceM: number | null) => void;
+}) {
+  return (
+    <section aria-label="Elevation profile" className="space-y-2">
+      <h3 className="font-semibold text-stone-900">Elevation profile</h3>
+      {routeProfile ? (
+        <ElevationProfileChart
+          profile={routeProfile.profile}
+          highlightDistanceM={highlightDistanceM}
+          onHighlight={onHighlight}
+        />
+      ) : (
+        <div className="h-40 animate-pulse rounded-md bg-stone-100" aria-label="Loading the elevation profile" />
+      )}
+      <ElevationCredit />
+    </section>
+  );
+}
+
 export default function RoutePage() {
   const { route } = useLoaderData<typeof loader>();
   const routesOnMap = useMemo(() => [route], [route]);
   const routeLines = useRouteLines(routesOnMap);
+  const routeProfile = useRouteProfile(route.slug);
+  const [highlight, setHighlight] = useState<{ slug: string; distanceM: number } | null>(null);
+  // A highlight belongs to one route, so it doesn't carry over when the page moves to a stage or variant.
+  const highlightDistanceM = highlight?.slug === route.slug ? highlight.distanceM : null;
+  const highlightAt = (distanceM: number | null) =>
+    setHighlight(distanceM === null ? null : { slug: route.slug, distanceM });
+  const locator = routeProfile?.locator ?? null;
 
   return (
     <div className="flex h-dvh flex-col">
@@ -122,7 +157,11 @@ export default function RoutePage() {
           <article className="space-y-5 p-4">
             <RouteHeading route={route} />
             <RouteStats route={route} />
-            <ElevationCredit />
+            <ElevationProfileSection
+              routeProfile={routeProfile}
+              highlightDistanceM={highlightDistanceM}
+              onHighlight={highlightAt}
+            />
             <LengthShareBreakdown title="Difficulty" shares={route.sacScaleShare} labelFor={difficultyLabel} />
             <LengthShareBreakdown title="Surface" shares={route.surfaceShare} labelFor={surfaceLabel} />
             <ChildRoutes title="Stages" routes={route.stages} />
@@ -133,7 +172,12 @@ export default function RoutePage() {
           <DataSourcesFooter />
         </RoutePanel>
         <main className="relative min-w-0 flex-1">
-          <HikingMap focusBounds={route.bbox} routeLines={routeLines} />
+          <HikingMap
+            focusBounds={route.bbox}
+            routeLines={routeLines}
+            highlightedPosition={locator && highlightDistanceM !== null ? locator.positionAt(highlightDistanceM) : null}
+            onRoutePointed={(position) => highlightAt(locator && position ? locator.distanceNearest(position) : null)}
+          />
         </main>
       </div>
     </div>

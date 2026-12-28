@@ -5,7 +5,7 @@ import type { RouteGeometry, RouteLines, RouteSummary } from "./route-data";
 /** Geometry requests by slug, kept for the session so panning back over a route doesn't fetch it again. */
 const geometryRequests = new Map<string, Promise<RouteGeometry>>();
 
-function fetchRouteGeometry(slug: string): Promise<RouteGeometry> {
+export function fetchRouteGeometry(slug: string): Promise<RouteGeometry> {
   let request = geometryRequests.get(slug);
   if (!request) {
     request = fetch(`/api/routes/${encodeURIComponent(slug)}/geometry`).then((response) => {
