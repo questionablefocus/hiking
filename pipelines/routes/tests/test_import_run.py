@@ -193,3 +193,66 @@ def test_names_with_quotes_are_stored_as_written(tmp_path, sampler, database):
 
     names = [row["name"] for row in database.execute("SELECT name FROM routes WHERE kind = 'route'")]
     assert names == ["Wainwright's Way; DROP TABLE routes; --"]
+
+
+def rename_relation(osm: OsmFixture, relation_id: int, name: str) -> OsmFixture:
+    members, tags = osm.relations[relation_id]
+    osm.relations[relation_id] = (members, {**tags, "name": name})
+    return osm
+
+
+def current_slug_for(database, old_slug: str) -> str | None:
+    """The redirect lookup the app does for /routes/<old-slug> (docs/schema.md)."""
+    row = database.execute(
+        "SELECT routes.slug FROM route_slug_aliases JOIN routes ON routes.id = route_slug_aliases.route_id "
+        "WHERE route_slug_aliases.old_slug = ?",
+        (old_slug,),
+    ).fetchone()
+    return row["slug"] if row else None
+
+
+def test_a_renamed_stage_gets_a_new_slug_and_its_old_slug_redirects(tmp_path, sampler, database):
+    run_import(osm_for_test_way(), tmp_path, sampler, database)
+
+    renamed = rename_relation(osm_for_test_way(), 2, "Test Way (Western Section)")
+    run_import(renamed, tmp_path, sampler, database, imported_at="2027-01-04T12:00:00Z")
+
+    assert "test-way-western-section" in rows_by_slug(database)
+    aliases = [tuple(row) for row in database.execute("SELECT old_slug, route_id, created_at FROM route_slug_aliases")]
+    assert aliases == [("test-way-west", "osm:relation:2", "2027-01-04T12:00:00Z")]
+    assert current_slug_for(database, "test-way-west") == "test-way-western-section"
+
+
+def test_renaming_back_retires_the_alias_for_the_slug_in_use_again(tmp_path, sampler, database):
+    run_import(osm_for_test_way(), tmp_path, sampler, database)
+    run_import(rename_relation(osm_for_test_way(), 2, "Test Way (Western Section)"), tmp_path, sampler, database)
+
+    run_import(osm_for_test_way(), tmp_path, sampler, database)
+
+    assert current_slug_for(database, "test-way-west") is None
+    assert current_slug_for(database, "test-way-western-section") == "test-way-west"
+
+
+def test_an_old_slug_follows_its_route_when_osm_recreates_the_relation(tmp_path, sampler, database):
+    run_import(osm_for_test_way(), tmp_path, sampler, database)
+    run_import(rename_relation(osm_for_test_way(), 2, "Test Way (Western Section)"), tmp_path, sampler, database)
+    recreated = rename_relation(osm_for_test_way(), 2, "Test Way (Western Section)")
+    recreated.relations[8] = recreated.relations.pop(2)  # stage 2 deleted and redrawn as relation 8
+    members, tags = recreated.relations[ROUTE_ID]
+    recreated.relations[ROUTE_ID] = ([("r", 8, "") if member == ("r", 2, "") else member for member in members], tags)
+
+    run_import(recreated, tmp_path, sampler, database)
+
+    assert current_slug_for(database, "test-way-west") == "test-way-western-section"
+    assert database.execute("SELECT route_id FROM route_slug_aliases").fetchone()["route_id"] == "osm:relation:8"
+
+
+def test_two_stages_can_swap_names(tmp_path, sampler, database):
+    run_import(osm_for_test_way(), tmp_path, sampler, database)
+    swapped = rename_relation(rename_relation(osm_for_test_way(), 2, "Test Way (East)"), 3, "Test Way (West)")
+
+    run_import(swapped, tmp_path, sampler, database)
+
+    rows = rows_by_slug(database)
+    assert (rows["test-way-east"]["id"], rows["test-way-west"]["id"]) == ("osm:relation:2", "osm:relation:3")
+    assert database.execute("SELECT count(*) FROM route_slug_aliases").fetchone()[0] == 0

@@ -27,7 +27,7 @@ A run:
 2. stitches each route, its stages (direct stage sub-relations) and its variants (relations it lists with a non-main role, plus `variant_relation_ids` from the config) into lines, walked in the route's direction and numbered by where they start along it. Variant *ways* inside a route relation (ways with an `alternative`-style role but no relation of their own, such as the South West Coast Path's 108 and the Coast to Coast's 56) are intentionally not imported yet: they have no ID to key a row on;
 3. downloads the Copernicus tiles they cross and samples a profile every 25 m;
 4. writes the rows as SQL and the R2 objects (`routes/osm-relation-<id>/geometry.geojson` simplified to 10 m, and `…/profile.json`) to `~/.cache/hiking-data/work/routes-import/`;
-5. uploads the objects, loads the SQL with `wrangler d1 execute --file` (upsert by ID, delete what dropped out, record aliases for recreated relations, rebuild search, log the run in `import_runs`), then deletes the objects of routes that dropped out.
+5. uploads the objects, loads the SQL with `wrangler d1 execute --file` (upsert by ID, delete what dropped out, record aliases for recreated relations and old slugs, rebuild search, log the run in `import_runs`), then deletes the objects of routes that dropped out.
 
 It's idempotent: running it twice leaves the same rows. Slugs are deterministic: routes take theirs from the config, stages and variants are named after their OSM `name` (prefixed with the route's slug), and any clash gets the relation ID appended.
 
