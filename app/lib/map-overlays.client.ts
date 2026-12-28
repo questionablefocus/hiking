@@ -13,8 +13,11 @@ const OVERLAY_LAYERS_BOTTOM_TO_TOP = [
   "route-lines-casing",
   "route-lines",
   "route-lines-tap-target",
+  "plan-days",
   "places",
   "places-selected",
+  "plan-overnights",
+  "plan-overnight-labels",
   "route-highlight",
 ] as const;
 

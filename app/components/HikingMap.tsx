@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
 import type { PlaceAlongRoute } from "~/lib/place-data";
 import type { BoundingBox, Position, RouteLines } from "~/lib/route-data";
+import type { TripOverlay } from "~/lib/trip-overlay";
 
 interface HikingMapProps {
   /** An area to show, such as a route's bounding box, kept clear of the map's edges and the bottom sheet. */
@@ -26,6 +27,8 @@ interface HikingMapProps {
   selectedPlaceId?: string | null;
   /** Called with the ID of a place whose marker is clicked or tapped. */
   onPlaceSelect?: (placeId: string) => void;
+  /** A planned trip: its days' stretches and the nights between them. */
+  tripOverlay?: TripOverlay | null;
 }
 
 interface LoadedMap {
@@ -35,6 +38,7 @@ interface LoadedMap {
   showHighlightedPoint: (map: MapLibreMap, position: Position | null) => void;
   showPlaces: (map: MapLibreMap, places: PlaceAlongRoute[]) => void;
   showSelectedPlace: (map: MapLibreMap, place: PlaceAlongRoute | null) => void;
+  showTripOverlay: (map: MapLibreMap, overlay: TripOverlay | null) => void;
   fitTo: (bounds: BoundingBox) => void;
 }
 
@@ -54,6 +58,7 @@ export function HikingMap({
   places,
   selectedPlaceId,
   onPlaceSelect,
+  tripOverlay,
 }: HikingMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [units] = useDistanceUnits();
@@ -73,7 +78,8 @@ export function HikingMap({
       import("~/lib/hiking-map.client"),
       import("~/lib/route-lines-layer.client"),
       import("~/lib/places-layer.client"),
-    ]).then(([{ createHikingMap, routeFitOptions }, routeLinesLayer, placesLayer]) => {
+      import("~/lib/trip-layer.client"),
+    ]).then(([{ createHikingMap, routeFitOptions }, routeLinesLayer, placesLayer, tripLayer]) => {
       const container = containerRef.current;
       if (isUnmounted || !container) return;
       const { map, scaleControl } = createHikingMap(container, initialBounds());
@@ -90,6 +96,7 @@ export function HikingMap({
           showHighlightedPoint: routeLinesLayer.showHighlightedPoint,
           showPlaces: placesLayer.showPlaces,
           showSelectedPlace: placesLayer.showSelectedPlace,
+          showTripOverlay: tripLayer.showTripOverlay,
           fitTo: (bounds) => map.fitBounds(bounds, routeFitOptions(container)),
         });
         reportView(map);
@@ -113,6 +120,10 @@ export function HikingMap({
   useEffect(() => {
     if (loadedMap && places) loadedMap.showPlaces(loadedMap.map, places);
   }, [loadedMap, places]);
+
+  useEffect(() => {
+    if (loadedMap) loadedMap.showTripOverlay(loadedMap.map, tripOverlay ?? null);
+  }, [loadedMap, tripOverlay]);
 
   const selectedPlace = places?.find((place) => place.id === selectedPlaceId) ?? null;
   useEffect(() => {
@@ -160,6 +171,8 @@ export function HikingMap({
         data-loaded={loadedMap !== null}
         data-route-lines={loadedMap && routeLines ? routeLines.features.length : 0}
         data-places={loadedMap && places ? places.length : 0}
+        data-trip-days={loadedMap && tripOverlay ? tripOverlay.days.length : 0}
+        data-trip-nights={loadedMap && tripOverlay ? tripOverlay.overnights.length : 0}
         data-selected-place={loadedMap ? (selectedPlace?.id ?? "") : ""}
         className="h-full w-full bg-stone-100"
       />
