@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
+import { CURRENT_BASEMAP_BUILD_KEY } from "../app/lib/basemap-build";
 import { DATA_REQUEST_EMAIL } from "../app/site-config";
 
 async function recordImportRun(
@@ -45,6 +46,25 @@ describe("data sources and licences page", () => {
     expect(html).toContain('href="https://opendatacommons.org/licenses/odbl/1-0/"');
     expect(text).toContain("built from Geofabrik extracts");
     expect(text).toContain("OpenFreeMap © OpenMapTiles Data from OpenStreetMap.");
+  });
+
+  it("credits Protomaps, and the build it serves, when the Protomaps basemap is on", async () => {
+    await env.ASSETS_BUCKET.put(
+      CURRENT_BASEMAP_BUILD_KEY,
+      JSON.stringify({
+        build: "20261228",
+        archiveKey: "basemap/uk-20261228.pmtiles",
+        archiveBytes: 1,
+        assetsCommit: "x",
+      }),
+    );
+
+    const text = readableTextOf((await fetchPage("/data?basemap=protomaps")).html);
+
+    expect(text).toContain("Protomaps © OpenStreetMap.");
+    expect(text).toContain("Map tiles from the Protomaps basemap (the daily build of 28 December 2026)");
+    expect(text).toContain("SIL Open Font License");
+    expect(text).not.toContain("OpenMapTiles");
   });
 
   it("states that our routes and places data is an ODbL derivative database", async () => {

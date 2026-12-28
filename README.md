@@ -67,6 +67,12 @@ Merging to `main` deploys to production. Each pull request gets its own preview 
 
 Maps use MapLibre GL JS. Styling uses Tailwind.
 
+The basemap is switchable with the `BASEMAP` Worker variable in `wrangler.jsonc`:
+- `openfreemap`: OpenFreeMap's hosted tiles. This is production's setting for now.
+- `protomaps`: our own Protomaps tiles (a UK and Ireland extract, as PMTiles on R2), served by the Worker with self-hosted fonts and sprites, in Protomaps' light style with footpaths and tracks drawn darker. PR previews use it.
+
+Adding `?basemap=openfreemap` or `?basemap=protomaps` to any page overrides the setting for the rest of the visit, to compare the two. The self-hosted basemap is the step before offline maps (PLAN A5).
+
 Routes and places to stay are **independent datasets**, each with its own source and import job. They're combined when someone asks for them (for example "places to stay within 2 km of this route"), not linked at import time. Details and the other options considered are in [PLAN.md](./PLAN.md).
 
 ## Data sources (proposed)
@@ -77,7 +83,7 @@ Routes and places to stay are **independent datasets**, each with its own source
 | Elevation | [Copernicus GLO-30 DEM](https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model) (30 m, global, free). OS Terrain 50 is being evaluated for the UK. |
 | Campsites, bothies, huts, hostels, B&Bs, water, shops, pubs, transport | OpenStreetMap |
 | Cycling suitability | OpenStreetMap tags (`bicycle`, `mtb:scale`, `surface`, cycle route relations) |
-| Basemap | OpenStreetMap-derived vector tiles |
+| Basemap | OpenStreetMap-derived vector tiles: [OpenFreeMap](https://openfreemap.org/) (hosted), or our own extract of the [Protomaps](https://docs.protomaps.com/basemaps/downloads) daily build (self-hosted on R2) |
 
 ## Attribution
 
@@ -105,7 +111,7 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 | `pnpm e2e` | Playwright tests, mobile and desktop, against a production build. Run `pnpm exec playwright install chromium` once first. |
 | `pnpm preview` | Build and serve the production build locally |
 | `pnpm db:migrate:local` | Apply D1 migrations to the local databases (also `db:migrate:preview` and `db:migrate:production`, which CI runs) |
-| `pnpm db:seed:local` | Load the seed data into local D1 and R2: the routes (`fixtures/seed/routes/`: the 9 pilot routes with their stages and variants) and the places within 5 km of the South Downs Way and the West Highland Way (`fixtures/seed/places/`). Run it once after `db:migrate:local` so `pnpm dev` has data to show (the Worker tests and Playwright seed themselves). `db:seed:preview` loads the same routes into the PR preview resources, by hand. The import workflows normally keep those up to date. Never production. |
+| `pnpm db:seed:local` | Load the seed data into local D1 and R2: the routes (`fixtures/seed/routes/`: the 9 pilot routes with their stages and variants) and the places within 5 km of the South Downs Way and the West Highland Way (`fixtures/seed/places/`). Unless a basemap is already loaded, it also loads a tiny Protomaps basemap (`fixtures/basemap/`: three tiles near Ditchling Beacon), so `?basemap=protomaps` works in the Playwright tests. For the real one, run `node scripts/basemap/refresh-basemap.ts local` (3.2 GB). Run it once after `db:migrate:local` so `pnpm dev` has data to show (the Worker tests and Playwright seed themselves). `db:seed:preview` loads the same routes into the PR preview resources, by hand. The import workflows normally keep those up to date. Never production. |
 | `pnpm deploy:production` | Build and deploy to production by hand, tagged with the current commit. Normally CI does this. |
 
 Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`, walking time and the climb rule in `app/lib/walking-time.ts`), `workers/app.ts` is the Worker entry (it answers basemap requests itself, in `workers/basemap-tiles.ts`, and hands everything else to React Router), `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests.
@@ -144,7 +150,7 @@ Import jobs are Python 3.13 packages under `pipelines/`, each its own [uv](https
 |---|---|---|---|
 | [`pipelines/routes`](pipelines/routes/README.md): every UK `nwn`, `rwn` and `iwn` hiking route | `core` D1 (`routes`, `route_aliases`, `route_slug_aliases`, `import_runs`) and R2 (`routes/osm-relation-<id>/…`) | `uv run routes-import --config pilot-routes.json --target local\|preview\|production\|seed` | Weekly into production (Mondays 05:17 UTC, after places, reusing its cached extract) by `.github/workflows/routes-pipeline.yml`, which also posts its data quality report on the run's summary page. Run it by hand from the Actions tab or with `gh workflow run routes-pipeline.yml -f target=production` (or `preview`). |
 | [`pipelines/places`](pipelines/places/README.md) | `places-<cc>` D1 (`places`, `import_runs`) | `uv run places-import --country gb --target local\|preview\|production` | Weekly into production (Mondays 04:17 UTC) by `.github/workflows/places-pipeline.yml`. Run it by hand from the Actions tab ("Run workflow", production or preview). |
-| [`scripts/basemap`](scripts/basemap/refresh-basemap.ts): the self-hosted Protomaps basemap, UK and Ireland, zoom 0–15 (TypeScript, not a uv project: it uploads through Wrangler) | R2: the PMTiles archive (`basemap/uk-<build>.pmtiles`, about 3.2 GB), the style's fonts and sprites (`basemap/assets/`) and `basemap/current.json`, which names the build to serve | `node scripts/basemap/refresh-basemap.ts production\|preview [--build YYYYMMDD]`. Needs the [`pmtiles` CLI](https://docs.protomaps.com/pmtiles/cli) (`brew install pmtiles`) | Monthly (the 3rd, 03:17 UTC) by `.github/workflows/basemap-refresh.yml`, into preview and then production. Run it by hand from the Actions tab, or with `gh workflow run basemap-refresh.yml -f target=preview`. |
+| [`scripts/basemap`](scripts/basemap/refresh-basemap.ts): the self-hosted Protomaps basemap, UK and Ireland, zoom 0–15 (TypeScript, not a uv project: it uploads through Wrangler) | R2: the PMTiles archive (`basemap/uk-<build>.pmtiles`, about 3.2 GB), the style's fonts and sprites (`basemap/assets/`) and `basemap/current.json`, which names the build to serve | `node scripts/basemap/refresh-basemap.ts production\|preview\|local [--build YYYYMMDD]` (`local` loads local development's R2). Needs the [`pmtiles` CLI](https://docs.protomaps.com/pmtiles/cli) (`brew install pmtiles`) | Monthly (the 3rd, 03:17 UTC) by `.github/workflows/basemap-refresh.yml`, into preview and then production. Run it by hand from the Actions tab, or with `gh workflow run basemap-refresh.yml -f target=preview`. |
 
 Table definitions are in [docs/schema.md](docs/schema.md).
 

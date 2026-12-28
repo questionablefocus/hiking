@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 
 import { BASEMAP_ASSETS_PREFIX } from "../../app/lib/basemap-build.ts";
 import { forEachInParallel } from "../lib/for-each-in-parallel.ts";
-import type { RemoteBucket } from "./remote-bucket.ts";
+import type { AssetsBucket } from "./assets-bucket.ts";
 
 export const BASEMAP_ASSETS_COMMIT = "028c18f713baecad011301ff7a69acc39bcc2ae7";
 /** The font stacks the light style uses for Latin-script labels. */
@@ -58,7 +58,7 @@ function assetFilesIn(repositoryRoot: string): AssetFile[] {
 }
 
 /** Uploads the style's fonts and sprites to `basemap/assets/`, keyed as in the basemaps-assets repository. */
-export async function uploadBasemapAssets(bucket: RemoteBucket, workDirectory: string) {
+export async function uploadBasemapAssets(bucket: AssetsBucket, workDirectory: string) {
   const repositoryRoot = await downloadBasemapAssets(workDirectory);
   const filesToUpload = assetFilesIn(repositoryRoot);
   await forEachInParallel(filesToUpload, PARALLEL_UPLOADS, async (file) => {

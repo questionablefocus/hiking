@@ -7,6 +7,7 @@ import { DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
 import type { PlaceAlongRoute } from "~/lib/place-data";
 import type { BoundingBox, Position, RouteLines } from "~/lib/route-data";
 import type { TripOverlay } from "~/lib/trip-overlay";
+import { useBasemap } from "~/lib/use-basemap";
 
 interface HikingMapProps {
   /** An area to show, such as a route's bounding box, kept clear of the map's edges and the bottom sheet. */
@@ -69,6 +70,8 @@ export function HikingMap({
   const reportRoutePointed = useEffectEvent((position: Position | null) => onRoutePointed?.(position));
   const reportPlaceSelected = useEffectEvent((placeId: string) => onPlaceSelect?.(placeId));
   const initialBounds = useEffectEvent(() => focusBounds);
+  const basemap = useBasemap();
+  const initialBasemap = useEffectEvent(() => basemap);
 
   useEffect(() => {
     let removeMap: (() => void) | undefined;
@@ -79,10 +82,14 @@ export function HikingMap({
       import("~/lib/route-lines-layer.client"),
       import("~/lib/places-layer.client"),
       import("~/lib/trip-layer.client"),
-    ]).then(([{ createHikingMap, routeFitOptions }, routeLinesLayer, placesLayer, tripLayer]) => {
+    ]).then(async ([{ createHikingMap, routeFitOptions }, routeLinesLayer, placesLayer, tripLayer]) => {
       const container = containerRef.current;
       if (isUnmounted || !container) return;
-      const { map, scaleControl } = createHikingMap(container, initialBounds());
+      const { map, scaleControl } = await createHikingMap(container, initialBasemap(), initialBounds());
+      if (isUnmounted) {
+        map.remove();
+        return;
+      }
       removeMap = () => map.remove();
       routeLinesLayer.onRouteLineSelected(map, reportRouteSelected);
       routeLinesLayer.onRouteLinePointed(map, reportRoutePointed);

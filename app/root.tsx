@@ -1,8 +1,19 @@
 import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 
+import { requestedBasemap } from "~/lib/basemap.server";
+
 import type { Route } from "./+types/root";
 
 import "./app.css";
+
+export function loader({ request }: Route.LoaderArgs) {
+  return { basemap: requestedBasemap(request) };
+}
+
+/** Never reloaded on navigation, so a `?basemap=` choice lasts the whole visit, not just its first page. */
+export function shouldRevalidate() {
+  return false;
+}
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
