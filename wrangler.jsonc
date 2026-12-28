@@ -11,4 +11,20 @@
   "upload_source_maps": true,
   "version_metadata": { "binding": "VERSION_METADATA" },
   "vars": { "APP_ENVIRONMENT": "production" },
+  "d1_databases": [
+    {
+      "binding": "CORE_DB",
+      "database_name": "hiking-core",
+      "database_id": "d72649da-6354-481a-a864-adfea29ca541",
+      "migrations_dir": "migrations/core",
+    },
+    {
+      "binding": "PLACES_GB_DB",
+      "database_name": "hiking-places-gb",
+      "database_id": "69a8b222-a961-4c5b-9040-164fe9edcef1",
+      "migrations_dir": "migrations/places-gb",
+    },
+  ],
+  "r2_buckets": [{ "binding": "ASSETS_BUCKET", "bucket_name": "hiking-assets" }],
+  "kv_namespaces": [{ "binding": "CACHE", "id": "7b91c5ac70e44103b0ef632173ddf6d3" }],
 }
