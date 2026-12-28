@@ -1,5 +1,9 @@
+import { useLoaderData } from "react-router";
+
 import { AppHeader } from "~/components/AppHeader";
 import { TextLink } from "~/components/TextLink";
+import { describeImportRun, type ImportRun } from "~/lib/import-runs";
+import { latestImportRun } from "~/lib/import-runs.server";
 import { DATA_REQUEST_EMAIL } from "~/site-config";
 
 import type { Route } from "./+types/data";
@@ -14,6 +18,15 @@ export function meta(): Route.MetaDescriptors {
   ];
 }
 
+export async function loader() {
+  const [routesImport, placesImport] = await Promise.all([latestImportRun("routes"), latestImportRun("places")]);
+  return { routesImport, placesImport };
+}
+
+function ImportFreshness({ dataset, run }: { dataset: string; run: ImportRun | null }) {
+  return <li>{run ? `${dataset} ${describeImportRun(run)}.` : `${dataset}: not imported yet.`}</li>;
+}
+
 function LicenceSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2">
@@ -24,6 +37,7 @@ function LicenceSection({ title, children }: { title: string; children: React.Re
 }
 
 export default function DataSourcesAndLicences() {
+  const { routesImport, placesImport } = useLoaderData<typeof loader>();
   return (
     <div className="flex min-h-dvh flex-col">
       <AppHeader />
@@ -42,6 +56,10 @@ export default function DataSourcesAndLicences() {
             Hiking&apos;s routes and places database is a Derivative Database of OpenStreetMap, built from{" "}
             <TextLink href="https://download.geofabrik.de/">Geofabrik</TextLink> extracts.
           </p>
+          <ul aria-label="Data freshness" className="list-disc space-y-1 pl-5">
+            <ImportFreshness dataset="Routes" run={routesImport} />
+            <ImportFreshness dataset="Places to stay and other points of interest" run={placesImport} />
+          </ul>
           <p>
             A copy of the derived data is available on request: email{" "}
             <TextLink href={`mailto:${DATA_REQUEST_EMAIL}`}>{DATA_REQUEST_EMAIL}</TextLink>.
@@ -56,10 +74,16 @@ export default function DataSourcesAndLicences() {
           </p>
         </LicenceSection>
 
-        <LicenceSection title="Coming soon: elevation">
+        <LicenceSection title="Elevation">
           <p>
-            Elevation profiles and climb figures are on the way. They will be produced from Copernicus WorldDEM-30, and
-            its licence notice will appear here when the first figures do.
+            Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018
+            provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of
+            the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus
+            WorldDEM-30.
+          </p>
+          <p>
+            Elevation profiles, ascent, descent and walking times are worked out from it. Climb counts rises and falls
+            of 3 m or more.
           </p>
         </LicenceSection>
       </main>

@@ -14,6 +14,7 @@ import { RouteList } from "~/components/RouteList";
 import { RoutePanel } from "~/components/RoutePanel";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
+import { latestImportRun } from "~/lib/import-runs.server";
 import { difficultyLabel, surfaceLabel } from "~/lib/osm-tag-labels";
 import type { RouteDetail, RouteSummary } from "~/lib/route-data";
 import { findRouteBySlug } from "~/lib/routes.server";
@@ -30,10 +31,10 @@ const NETWORK_LABELS: Record<string, string> = {
 };
 
 export async function loader({ params, request }: Route.LoaderArgs) {
-  const route = await findRouteBySlug(params.slug);
+  const [route, routesImport] = await Promise.all([findRouteBySlug(params.slug), latestImportRun("routes")]);
   if (!route) throw data(null, { status: 404 });
   return data(
-    { route, pageUrl: new URL(`/routes/${route.slug}`, request.url).href },
+    { route, routesImport, pageUrl: new URL(`/routes/${route.slug}`, request.url).href },
     { headers: { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
   );
 }
@@ -138,7 +139,7 @@ function ElevationProfileSection({
 }
 
 export default function RoutePage() {
-  const { route } = useLoaderData<typeof loader>();
+  const { route, routesImport } = useLoaderData<typeof loader>();
   const routesOnMap = useMemo(() => [route], [route]);
   const routeLines = useRouteLines(routesOnMap);
   const routeProfile = useRouteProfile(route.slug);
@@ -167,7 +168,7 @@ export default function RoutePage() {
             <ChildRoutes title="Stages" routes={route.stages} />
             <ChildRoutes title="Variants" routes={route.variants} />
             <RouteLinks route={route} />
-            <DataFreshness route={route} />
+            <DataFreshness route={route} routesImport={routesImport} />
           </article>
           <DataSourcesFooter />
         </RoutePanel>
