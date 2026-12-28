@@ -39,6 +39,16 @@ A UK run takes about a minute plus the download (2.3 GB):
 
 Reruns are idempotent. Two runs against the same database at once would clash over `places_staging`, so the scheduled workflow uses a concurrency group.
 
+## Scheduled runs
+
+[`.github/workflows/places-pipeline.yml`](../../.github/workflows/places-pipeline.yml):
+
+- **Pull requests and pushes to `main`** that touch this package run ruff and pytest.
+- **Weekly, Mondays 04:17 UTC**, it imports the UK into production (`hiking-places-gb`), after the same checks pass.
+- **By hand:** Actions → Places pipeline → Run workflow, with a target (`production` or `preview`) and an optional `allow_shrink`.
+
+The import job installs osmium-tool and the repo's Node dependencies (for Wrangler), and uses the `CLOUDFLARE_API_TOKEN` secret. The PBF is cached with `actions/cache`, keyed on Geofabrik's MD5: the weekly run always downloads a fresh extract, but a retry the same day doesn't. Imports into the same database queue behind each other (concurrency group `places-import-<target>`) and are never cancelled mid-run.
+
 ## Development
 
 Python 3.13 and [uv](https://docs.astral.sh/uv/). From this directory:
