@@ -5,6 +5,7 @@ export type SheetPosition = "peek" | "half" | "full";
 const SHEET_POSITIONS: SheetPosition[] = ["peek", "half", "full"];
 const VIEWPORT_FRACTION_FOR_POSITION = { half: 0.5, full: 0.85 } as const;
 const PEEK_HEIGHT_CSS_VARIABLE = "--sheet-peek-height";
+const TOP_CLEARANCE_CSS_VARIABLE = "--sheet-top-clearance";
 const TAP_MOVEMENT_TOLERANCE_PX = 6;
 
 interface ActiveDrag {
@@ -21,13 +22,21 @@ function cssHeightFor(position: SheetPosition): string {
     : `${VIEWPORT_FRACTION_FOR_POSITION[position] * 100}dvh`;
 }
 
-function measureSnapHeightsPx(): Record<SheetPosition, number> {
+function remCssVariableInPx(variableName: string): number {
   const rootStyle = getComputedStyle(document.documentElement);
-  const peekHeightRem = Number.parseFloat(rootStyle.getPropertyValue(PEEK_HEIGHT_CSS_VARIABLE));
+  return Number.parseFloat(rootStyle.getPropertyValue(variableName)) * Number.parseFloat(rootStyle.fontSize);
+}
+
+/** The fully open sheet stops short of the top of the map area, matching the sheet's CSS max-height. */
+function measureSnapHeightsPx(sheet: HTMLElement): Record<SheetPosition, number> {
+  const mapAreaHeight = sheet.parentElement?.clientHeight ?? window.innerHeight;
   return {
-    peek: peekHeightRem * Number.parseFloat(rootStyle.fontSize),
+    peek: remCssVariableInPx(PEEK_HEIGHT_CSS_VARIABLE),
     half: window.innerHeight * VIEWPORT_FRACTION_FOR_POSITION.half,
-    full: window.innerHeight * VIEWPORT_FRACTION_FOR_POSITION.full,
+    full: Math.min(
+      window.innerHeight * VIEWPORT_FRACTION_FOR_POSITION.full,
+      mapAreaHeight - remCssVariableInPx(TOP_CLEARANCE_CSS_VARIABLE),
+    ),
   };
 }
 
@@ -60,7 +69,7 @@ export function useBottomSheetDrag() {
       sheetStartHeightPx: sheetHeightPx,
       latestHeightPx: sheetHeightPx,
       hasMoved: false,
-      snapHeightsPx: measureSnapHeightsPx(),
+      snapHeightsPx: measureSnapHeightsPx(sheet),
     };
   }
 

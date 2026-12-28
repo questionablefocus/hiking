@@ -1,7 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-type BoundingBox = NonNullable<Awaited<ReturnType<Locator["boundingBox"]>>>;
-
 async function boundingBoxOf(locator: Locator) {
   const box = await locator.boundingBox();
   if (!box) throw new Error(`${locator} is not on screen`);
@@ -12,6 +10,8 @@ async function waitForMapToLoad(page: Page) {
   await expect(page.getByTestId("map")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
 }
 
+type BoundingBox = Awaited<ReturnType<typeof boundingBoxOf>>;
+
 function overlaps(a: BoundingBox, b: BoundingBox) {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
@@ -21,12 +21,32 @@ async function expectMapCreditsVisibleBeside(page: Page, panel: Locator) {
   const attribution = page.locator(".maplibregl-ctrl-attrib");
   await expect(attribution.getByRole("link", { name: "OpenStreetMap" })).toBeVisible();
   await expect(attribution.getByRole("link", { name: "OpenFreeMap" })).toBeVisible();
-  await expect
-    .poll(async () => overlaps(await boundingBoxOf(attribution), await boundingBoxOf(panel)), {
-      message: "map attribution is covered by the route panel",
-    })
-    .toBe(false);
+  expect(
+    overlaps(await boundingBoxOf(attribution), await boundingBoxOf(panel)),
+    "map attribution is covered by the route panel",
+  ).toBe(false);
   await expect(attribution).toBeInViewport({ ratio: 1 });
+}
+
+async function expectMapCreditsVisibleInEveryBottomSheetPosition(page: Page) {
+  const panel = page.getByRole("region", { name: "Route panel" });
+  const handle = panel.getByRole("button", { name: /^(Expand|Collapse) panel$/ });
+  await waitForMapToLoad(page);
+
+  await test.step("collapsed", async () => {
+    await expect(panel).toHaveAttribute("data-sheet-position", "peek");
+    await expectMapCreditsVisibleBeside(page, panel);
+  });
+  await test.step("half open", async () => {
+    await handle.press("Enter");
+    await expect(panel).toHaveAttribute("data-sheet-position", "half");
+    await expectMapCreditsVisibleBeside(page, panel);
+  });
+  await test.step("fully open", async () => {
+    await handle.press("Enter");
+    await expect(panel).toHaveAttribute("data-sheet-position", "full");
+    await expectMapCreditsVisibleBeside(page, panel);
+  });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -70,24 +90,16 @@ test.describe("on mobile", () => {
   });
 
   test("the map's data credits stay visible in every bottom sheet position", async ({ page }) => {
-    const panel = page.getByRole("region", { name: "Route panel" });
-    const handle = panel.getByRole("button", { name: /^(Expand|Collapse) panel$/ });
-    await waitForMapToLoad(page);
+    await expectMapCreditsVisibleInEveryBottomSheetPosition(page);
+  });
 
-    await test.step("collapsed", async () => {
-      await expect(panel).toHaveAttribute("data-sheet-position", "peek");
-      await expectMapCreditsVisibleBeside(page, panel);
-    });
-    await test.step("half open", async () => {
-      await handle.press("Enter");
-      await expect(panel).toHaveAttribute("data-sheet-position", "half");
-      await expectMapCreditsVisibleBeside(page, panel);
-    });
-    await test.step("fully open", async () => {
-      await handle.press("Enter");
-      await expect(panel).toHaveAttribute("data-sheet-position", "full");
-      await expectMapCreditsVisibleBeside(page, panel);
-    });
+  test("the zoom buttons stay available, clear of the data credits", async ({ page }) => {
+    await waitForMapToLoad(page);
+    const zoomIn = page.getByRole("button", { name: "Zoom in" });
+    await expect(zoomIn).toBeInViewport({ ratio: 1 });
+    expect(overlaps(await boundingBoxOf(zoomIn), await boundingBoxOf(page.locator(".maplibregl-ctrl-attrib")))).toBe(
+      false,
+    );
   });
 
   test("dragging the bottom sheet's handle up expands it", async ({ page }) => {
@@ -102,6 +114,15 @@ test.describe("on mobile", () => {
     await page.mouse.up();
 
     await expect.poll(async () => (await boundingBoxOf(panel)).height).toBeGreaterThan(collapsedHeight + 200);
+  });
+});
+
+test.describe("on a short landscape phone", () => {
+  test.skip(({ isMobile }) => !isMobile, "mobile layout only");
+  test.use({ viewport: { width: 667, height: 375 } });
+
+  test("the map's data credits stay visible in every bottom sheet position", async ({ page }) => {
+    await expectMapCreditsVisibleInEveryBottomSheetPosition(page);
   });
 });
 

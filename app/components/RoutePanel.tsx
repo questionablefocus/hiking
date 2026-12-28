@@ -16,8 +16,8 @@ export function RoutePanel({ children }: { children: React.ReactNode }) {
       data-sheet-position={position}
       aria-label="Route panel"
       style={sheetHeightStyle}
-      className={`absolute inset-x-0 bottom-0 z-10 flex h-(--sheet-height) flex-col rounded-t-2xl bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.15)] md:static md:h-auto md:w-96 md:shrink-0 md:rounded-none md:border-r md:border-stone-200 md:shadow-none ${
-        isDragging ? "" : "transition-[height] duration-200 ease-out"
+      className={`absolute inset-x-0 bottom-0 z-10 flex h-(--sheet-height) max-h-[calc(100%-var(--sheet-top-clearance))] flex-col rounded-t-2xl bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.15)] md:static md:h-auto md:max-h-none md:w-96 md:shrink-0 md:rounded-none md:border-r md:border-stone-200 md:shadow-none ${
+        isDragging ? "" : "motion-safe:transition-[height] motion-safe:duration-200 motion-safe:ease-out"
       }`}
     >
       <button

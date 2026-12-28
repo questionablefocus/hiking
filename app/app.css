@@ -10,6 +10,8 @@
 :root {
   /* Height of the collapsed bottom sheet on mobile. */
   --sheet-peek-height: 7rem;
+  /* Map area always left above the bottom sheet on mobile, so the map's data credits are never covered. */
+  --sheet-top-clearance: 3rem;
 }
 
 html,
@@ -17,9 +19,23 @@ body {
   @apply h-full bg-white text-stone-900 antialiased;
 }
 
-/* Keep the scale bar clear of the collapsed bottom sheet on mobile. The attribution moves to the top there. */
+/* Map controls around the bottom sheet on mobile. */
 @media (width < 48rem) {
+  /* The scale bar sits above the collapsed sheet. */
   .maplibregl-map .maplibregl-ctrl-bottom-left {
     bottom: var(--sheet-peek-height);
+  }
+
+  /* Data credits must be visible in every sheet position without interaction, so the attribution moves to the
+     top right, inside the clearance the sheet always leaves, and the zoom buttons move to the top left. */
+  .maplibregl-map .maplibregl-ctrl-bottom-right {
+    top: 0;
+    bottom: auto;
+    max-width: calc(100% - 3rem);
+  }
+
+  .maplibregl-map .maplibregl-ctrl-top-right {
+    right: auto;
+    left: 0;
   }
 }

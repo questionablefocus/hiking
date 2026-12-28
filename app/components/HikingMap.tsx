@@ -21,7 +21,7 @@ export function HikingMap() {
       const hikingMap = createHikingMap(containerRef.current);
       hikingMap.map.once("load", () => setHasLoaded(true));
       setScaleControl(hikingMap.scaleControl);
-      removeMap = hikingMap.remove;
+      removeMap = () => hikingMap.map.remove();
     });
 
     return () => {
