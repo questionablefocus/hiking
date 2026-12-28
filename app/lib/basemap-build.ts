@@ -1,4 +1,4 @@
-// Shared by the basemap refresh script (scripts/basemap/) and the Worker that serves the tiles.
+// Shared by the basemap refresh script (scripts/basemap/), the Worker that serves the tiles and the map style.
 
 /** The R2 object naming the basemap build to serve. The refresh script writes it last, once the archive is in place. */
 export const CURRENT_BASEMAP_BUILD_KEY = "basemap/current.json";
@@ -15,3 +15,10 @@ export interface BasemapBuild {
   /** The protomaps/basemaps-assets commit the fonts and sprites came from. */
   assetsCommit: string;
 }
+
+/**
+ * The basemap's credit. Crediting Protomaps is optional, OpenStreetMap is required (docs/data-sources.md). It contains
+ * our overlays' OpenStreetMap credit exactly, so MapLibre shows that only once.
+ */
+export const PROTOMAPS_ATTRIBUTION =
+  '<a href="https://protomaps.com" target="_blank">Protomaps</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';

@@ -21,6 +21,8 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
   },
+  // Lets tests import the fixture basemap archive (`?inline`) as data.
+  assetsInclude: ["**/*.pmtiles"],
   test: {
     include: ["test/**/*.test.ts"],
     setupFiles: ["test/support/seed-fixtures.ts"],
