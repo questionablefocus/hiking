@@ -7,6 +7,8 @@ import { DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
 import type { BoundingBox, RouteLines } from "~/lib/route-data";
 
 interface HikingMapProps {
+  /** An area to show, such as a route's bounding box, kept clear of the map's edges and the bottom sheet. */
+  focusBounds?: BoundingBox;
   /** Route lines to draw. */
   routeLines?: RouteLines | null;
   /** Called with the visible area once the map has loaded and after each pan or zoom. */
@@ -19,6 +21,7 @@ interface LoadedMap {
   map: MapLibreMap;
   scaleControl: ScaleControl;
   showRouteLines: (map: MapLibreMap, lines: RouteLines) => void;
+  fitTo: (bounds: BoundingBox) => void;
 }
 
 function visibleBoundingBox(map: MapLibreMap): BoundingBox {
@@ -27,27 +30,34 @@ function visibleBoundingBox(map: MapLibreMap): BoundingBox {
 }
 
 /** Full-size MapLibre map. MapLibre needs the browser, so it loads after hydration. */
-export function HikingMap({ routeLines, onViewChange, onRouteSelect }: HikingMapProps) {
+export function HikingMap({ focusBounds, routeLines, onViewChange, onRouteSelect }: HikingMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [units] = useDistanceUnits();
   const [loadedMap, setLoadedMap] = useState<LoadedMap | null>(null);
   // The map's event handlers are bound once, when it's created, and always call the latest callbacks.
   const reportView = useEffectEvent((map: MapLibreMap) => onViewChange?.(visibleBoundingBox(map)));
   const reportRouteSelected = useEffectEvent((slug: string) => onRouteSelect?.(slug));
+  const initialBounds = useEffectEvent(() => focusBounds);
 
   useEffect(() => {
     let removeMap: (() => void) | undefined;
     let isUnmounted = false;
 
     Promise.all([import("~/lib/hiking-map.client"), import("~/lib/route-lines-layer.client")]).then(
-      ([{ createHikingMap }, routeLinesLayer]) => {
-        if (isUnmounted || !containerRef.current) return;
-        const { map, scaleControl } = createHikingMap(containerRef.current);
+      ([{ createHikingMap, routeFitOptions }, routeLinesLayer]) => {
+        const container = containerRef.current;
+        if (isUnmounted || !container) return;
+        const { map, scaleControl } = createHikingMap(container, initialBounds());
         removeMap = () => map.remove();
         routeLinesLayer.onRouteLineSelected(map, reportRouteSelected);
         map.on("moveend", () => reportView(map));
         map.once("load", () => {
-          setLoadedMap({ map, scaleControl, showRouteLines: routeLinesLayer.showRouteLines });
+          setLoadedMap({
+            map,
+            scaleControl,
+            showRouteLines: routeLinesLayer.showRouteLines,
+            fitTo: (bounds) => map.fitBounds(bounds, routeFitOptions(container)),
+          });
           reportView(map);
         });
       },
@@ -66,6 +76,13 @@ export function HikingMap({ routeLines, onViewChange, onRouteSelect }: HikingMap
   useEffect(() => {
     if (loadedMap && routeLines) loadedMap.showRouteLines(loadedMap.map, routeLines);
   }, [loadedMap, routeLines]);
+
+  // Follows a change of focus, such as moving from a route to one of its stages. Keyed by the corners'
+  // values, so a new array with the same corners doesn't move the map.
+  const focusKey = focusBounds?.join(",");
+  useEffect(() => {
+    if (loadedMap && focusKey) loadedMap.fitTo(focusKey.split(",").map(Number) as BoundingBox);
+  }, [loadedMap, focusKey]);
 
   // MapLibre's stylesheet makes the map container position: relative, so an outer element does the positioning.
   return (

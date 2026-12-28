@@ -1,4 +1,5 @@
-import { useLoaderData, useNavigate, useNavigation } from "react-router";
+import { useState } from "react";
+import { useLoaderData, useNavigate, useNavigation, useSearchParams } from "react-router";
 
 import { AppHeader } from "~/components/AppHeader";
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
@@ -11,7 +12,7 @@ import { type BoundingBox, DEFAULT_ROUTE_LIST_LIMIT } from "~/lib/route-data";
 import { InvalidRouteFilter, routeFiltersFromSearchParams } from "~/lib/route-filters";
 import { listRoutes, type RouteFilters } from "~/lib/routes.server";
 import { useRouteLines } from "~/lib/use-route-lines";
-import { useSearchParamUpdater } from "~/lib/use-search-param-updater";
+import { routesInViewQuery, useRoutesInView } from "~/lib/use-routes-in-view";
 
 import type { Route } from "./+types/home";
 
@@ -36,39 +37,42 @@ function filtersFrom(searchParams: URLSearchParams): RouteFilters {
 }
 
 /**
- * Main routes in the map view, or matching a name search anywhere, narrowed by the filters.
- * A search ignores the map view, so a route can be found without first finding it on the map.
+ * Main routes matching the search and filters in the query string, anywhere. Once the map has loaded, the page
+ * narrows the list to the map view (useRoutesInView), unless it's showing a name search: a search covers
+ * everywhere, so a route can be found without first finding it on the map.
  */
 export async function loader({ request }: Route.LoaderArgs) {
   const filters = filtersFrom(new URL(request.url).searchParams);
-  const isNameSearch = Boolean(filters.nameQuery);
-  const routes = await listRoutes({ ...filters, kind: "route", bbox: isNameSearch ? undefined : filters.bbox });
-  return { routes, isNameSearch };
+  const routes = await listRoutes({ ...filters, kind: "route", bbox: undefined });
+  return { routes, isNameSearch: Boolean(filters.nameQuery) };
 }
 
-function bboxParam(bbox: BoundingBox): string {
-  return bbox.map((degrees) => degrees.toFixed(3)).join(",");
-}
+type ResultsScope = "search" | "view" | "everywhere";
 
-function ResultsSummary({ count, isNameSearch }: { count: number; isNameSearch: boolean }) {
-  const noun = count === 1 ? "route" : "routes";
-  const where = isNameSearch ? "matching your search" : "in this area";
-  const text =
-    count === 0
-      ? `No routes ${where}. Try ${isNameSearch ? "another name" : "zooming out"} or changing the filters.`
-      : `${count >= DEFAULT_ROUTE_LIST_LIMIT ? `The first ${count}` : count} ${noun} ${where}`;
+const RESULTS_SCOPE_TEXT: Record<ResultsScope, { where: string; ifNone: string }> = {
+  search: { where: " matching your search", ifNone: "No routes match your search. Try another name or other filters." },
+  view: { where: " in this area", ifNone: "No routes in this area. Try zooming out or other filters." },
+  everywhere: { where: "", ifNone: "No routes match these filters." },
+};
+
+function ResultsSummary({ count, scope }: { count: number; scope: ResultsScope }) {
+  const { where, ifNone } = RESULTS_SCOPE_TEXT[scope];
+  const howMany = count >= DEFAULT_ROUTE_LIST_LIMIT ? `The first ${count}` : String(count);
   return (
     <output aria-live="polite" className="block px-4 pb-2 text-sm text-stone-700">
-      {text}
+      {count === 0 ? ifNone : `${howMany} ${count === 1 ? "route" : "routes"}${where}`}
     </output>
   );
 }
 
 export default function Home() {
-  const { routes, isNameSearch } = useLoaderData<typeof loader>();
+  const { routes: matchingRoutes, isNameSearch } = useLoaderData<typeof loader>();
+  const [searchParams] = useSearchParams();
+  const [mapView, setMapView] = useState<BoundingBox | null>(null);
+  const inView = useRoutesInView(mapView && !isNameSearch ? routesInViewQuery(searchParams, mapView) : null);
+  const routes = (!isNameSearch && inView.routes) || matchingRoutes;
+  const isLoading = useNavigation().state === "loading" || inView.isLoading;
   const navigate = useNavigate();
-  const isLoading = useNavigation().state === "loading";
-  const updateSearchParams = useSearchParamUpdater();
   const routeLines = useRouteLines(routes);
 
   return (
@@ -78,7 +82,10 @@ export default function Home() {
         <RoutePanel>
           <RouteSearchForm />
           <div aria-busy={isLoading} className={isLoading ? "opacity-60 transition-opacity" : undefined}>
-            <ResultsSummary count={routes.length} isNameSearch={isNameSearch} />
+            <ResultsSummary
+              count={routes.length}
+              scope={isNameSearch ? "search" : inView.routes ? "view" : "everywhere"}
+            />
             <RouteList routes={routes} />
           </div>
           <div className="px-4 py-3">
@@ -89,7 +96,7 @@ export default function Home() {
         <main className="relative min-w-0 flex-1">
           <HikingMap
             routeLines={routeLines}
-            onViewChange={(bbox) => updateSearchParams({ bbox: bboxParam(bbox) })}
+            onViewChange={setMapView}
             onRouteSelect={(slug) => navigate(`/routes/${slug}`)}
           />
         </main>

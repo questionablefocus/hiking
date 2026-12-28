@@ -14,11 +14,11 @@ function routeFacts(route: RouteSummary, units: DistanceUnits): string[] {
 }
 
 /** Routes as a list of links to their pages, with distance, ascent and estimated walking time. */
-export function RouteList({ routes }: { routes: RouteSummary[] }) {
+export function RouteList({ routes, label = "Routes" }: { routes: RouteSummary[]; label?: string }) {
   const [units] = useDistanceUnits();
 
   return (
-    <ul aria-label="Routes" className="divide-y divide-stone-200">
+    <ul aria-label={label} className="divide-y divide-stone-200">
       {routes.map((route) => (
         <li key={route.slug}>
           <Link

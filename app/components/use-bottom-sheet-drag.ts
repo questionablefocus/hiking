@@ -54,9 +54,9 @@ function nextPosition(position: SheetPosition): SheetPosition {
  * Drag, tap or press Enter on the handle to move a bottom sheet between its snap positions.
  * Returns the sheet's position, its CSS height and the props for the handle.
  */
-export function useBottomSheetDrag() {
+export function useBottomSheetDrag(initialPosition: SheetPosition = "peek") {
   const activeDragRef = useRef<ActiveDrag | null>(null);
-  const [position, setPosition] = useState<SheetPosition>("peek");
+  const [position, setPosition] = useState<SheetPosition>(initialPosition);
   const [dragHeightPx, setDragHeightPx] = useState<number | null>(null);
 
   function startDrag(event: React.PointerEvent<HTMLElement>) {

@@ -27,11 +27,18 @@ test("searching by name lists the route with its distance, ascent and walking ti
   await expect(routeList(page)).toContainText("163.6 km · 3,964 m ascent · about 36 h");
 });
 
-test("the map shows the routes in view as lines", async ({ page }) => {
+test("the map shows the routes in view as lines, and the list follows the map", async ({ page }) => {
   await page.goto("/");
-
   await waitForRouteLinesOnMap(page);
-  await expect(page).toHaveURL(/bbox=/);
+  await expect(page.getByText("9 routes in this area")).toBeVisible();
+
+  const zoomIn = page.getByRole("button", { name: "Zoom in" });
+  await zoomIn.click();
+  await zoomIn.click();
+  await zoomIn.click();
+
+  await expect(page.getByText(/^[1-8] routes? in this area$/)).toBeVisible();
+  await expect(page.getByTestId("map")).not.toHaveAttribute("data-route-lines", "9");
 });
 
 test("filters narrow the list by distance, ascent and route type", async ({ page }) => {

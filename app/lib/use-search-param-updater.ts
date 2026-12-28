@@ -1,12 +1,20 @@
-import { useSearchParams } from "react-router";
+import { useLocation, useNavigation, useSearchParams } from "react-router";
 
 /**
  * Sets or clears query string parameters in place (replacing the history entry), which re-runs the page's loader.
  * An empty or null value removes the parameter.
+ *
+ * Updates are dropped while the visitor is leaving for another page, so a late one (a map that finishes
+ * loading, a search that was still waiting for typing to pause) can't pull them back.
  */
 export function useSearchParamUpdater() {
   const [, setSearchParams] = useSearchParams();
-  return (changes: Record<string, string | null>) =>
+  const { pathname } = useLocation();
+  const pendingNavigation = useNavigation().location;
+  const isLeavingPage = pendingNavigation !== undefined && pendingNavigation.pathname !== pathname;
+
+  return (changes: Record<string, string | null>) => {
+    if (isLeavingPage) return;
     setSearchParams(
       (current) => {
         const next = new URLSearchParams(current);
@@ -18,4 +26,5 @@ export function useSearchParamUpdater() {
       },
       { replace: true, preventScrollReset: true },
     );
+  };
 }
