@@ -73,7 +73,7 @@ Old route IDs that now point at another route, so links and saved plans survive 
 
 One database per country: `places-<cc>` (`hiking-places-gb` in production, `hiking-preview-places-gb` for previews). Places to stay and other points of interest from OpenStreetMap, written only by the places import job (`pipelines/places`). Nothing here refers to routes.
 
-Migration: [`migrations/places-gb/0002_places.sql`](../migrations/places-gb/0002_places.sql).
+Migrations: [`migrations/places-gb/`](../migrations/places-gb/).
 
 ### `places`
 
@@ -105,3 +105,20 @@ Always pass the categories you want: the index can't help a query without them. 
 ### `places_staging`
 
 Same columns as `places`, no secondary indexes. The import job fills it, then upserts into `places` and deletes rows it didn't see, so `places` is never half-empty during an import. It's empty between runs.
+
+### `import_runs`
+
+One row per successful import run, so the `/data` page can say which extract and date the data was built from. The import job writes it in the same SQL file that swaps the run into `places`.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | INTEGER, primary key | |
+| `dataset` | TEXT | `places`. |
+| `source` | TEXT | The extract, e.g. `geofabrik:europe/united-kingdom`. |
+| `source_timestamp` | TEXT, nullable | ISO 8601 UTC time the extract's OSM data runs up to (the PBF's `osmosis_replication_timestamp`). |
+| `started_at`, `finished_at` | TEXT | ISO 8601 UTC. `started_at` matches the run's `places.imported_at`. |
+| `row_count` | INTEGER | Rows in `places` after the run. |
+| `status` | TEXT | `succeeded`. Failed runs aren't recorded. |
+
+Latest run: `SELECT * FROM import_runs WHERE dataset = 'places' ORDER BY finished_at DESC LIMIT 1` (indexed on `(dataset, finished_at)`).
+
