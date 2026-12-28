@@ -9,8 +9,9 @@ Proves the data approach in [PLAN.md](../PLAN.md) (sections 1.3–1.5 and 1.7, P
 | `pilot-routes.json` | The 9 pilot routes: OSM relation ID, known variant relations, and official start and end points (used to orient the line). |
 | `published-figures.json` | Official distances and published ascent figures, with sources, used for comparison. |
 | `src/hiking_spike/` | The spike code. One module per step, run by `cli.py`. |
-| `tests/` | Outside-in tests: stitching on small OSM fixtures, climb totals, and place categories and distance along the route. |
+| `tests/` | Outside-in tests: stitching on small OSM fixtures, climb totals, place categories and distance along the route, and a check that the seed data matches its documented format. |
 | `output/south-downs-way-places.md` | Places to stay within 2 km of the South Downs Way, for checking against what you know. |
+| `output/seed/` | Seed data for the app track. Its format is documented in [`output/seed/README.md`](./output/seed/README.md). |
 
 ## Running it
 
@@ -40,5 +41,6 @@ The steps can also be run one at a time with `uv run spike <step>`:
 | `download-dem` | Copernicus GLO-30 tiles covering the pilot routes (public AWS bucket, no auth) and OS Terrain 50 (OS Data Hub downloads API), then builds a GDAL virtual mosaic for each. | ~3 min |
 | `elevation` | Samples every stitched line every 25 m from both DEMs and totals the climb with each smoothing method. | 9 s |
 | `places` | Counts places within 1, 2 and 5 km of each route, writes the South Downs Way list and the places seed sample. | 35 s |
+| `seed` | Writes `output/seed/`. | 2 s |
 
 Data © OpenStreetMap contributors (ODbL). Copernicus DEM GLO-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA. OS Terrain 50 contains OS data © Crown copyright and database right 2026 (Open Government Licence).
