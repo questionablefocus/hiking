@@ -107,6 +107,16 @@ Stack notes:
 - The Cloudflare Vite plugin is kept on v1, which reads `wrangler.jsonc`. v2 needs `cloudflare.config.ts` and the new `cf` CLI, and Wrangler can't deploy its builds.
 - Server code reads bindings with `import { env } from "cloudflare:workers"`. `pnpm typegen` writes their types to `worker-configuration.d.ts` (gitignored).
 
+### Data pipelines
+
+Import jobs are Python 3.13 packages under `pipelines/`, each its own [uv](https://docs.astral.sh/uv/) project with its own tests and schedule. The datasets are independent, so the packages share no code.
+
+| Pipeline | Writes to | How to run |
+|---|---|---|
+| [`pipelines/places`](pipelines/places/README.md) | `places-<cc>` D1 (`places`, `import_runs`) | `uv run places-import --country gb --target local\|preview\|production` |
+
+Table definitions are in [docs/schema.md](docs/schema.md).
+
 ### Deploys
 
 **Pull requests.** CI runs lint, format check and typecheck, then the Worker tests and the Playwright tests. When all three pass, it:
@@ -169,4 +179,4 @@ The preview deploy runs a PR's own code with this token, so anyone who can push 
 
 ### Dependency updates
 
-Dependabot (`.github/dependabot.yml`) opens weekly grouped updates for npm packages (the pnpm lockfile), GitHub Actions and the `data-spike/` Python project (uv). Dependabot alerts and security updates are enabled on the repository.
+Dependabot (`.github/dependabot.yml`) opens weekly grouped updates for npm packages (the pnpm lockfile), GitHub Actions and the Python projects (uv) in `data-spike/` and `pipelines/places/`. Dependabot alerts and security updates are enabled on the repository.
