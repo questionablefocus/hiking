@@ -2,8 +2,12 @@ import { useLoaderData } from "react-router";
 
 import { AppHeader } from "~/components/AppHeader";
 import { TextLink } from "~/components/TextLink";
+import type { Basemap } from "~/lib/basemap";
+import { publishedProtomapsBuildDate } from "~/lib/basemap.server";
+import { formatDate } from "~/lib/format";
 import { describeImportRun, type ImportRun } from "~/lib/import-runs";
 import { latestImportRun } from "~/lib/import-runs.server";
+import { useBasemap } from "~/lib/use-basemap";
 import { DATA_REQUEST_EMAIL } from "~/site-config";
 
 import type { Route } from "./+types/data";
@@ -19,8 +23,12 @@ export function meta(): Route.MetaDescriptors {
 }
 
 export async function loader() {
-  const [routesImport, placesImport] = await Promise.all([latestImportRun("routes"), latestImportRun("places")]);
-  return { routesImport, placesImport };
+  const [routesImport, placesImport, protomapsBuildDate] = await Promise.all([
+    latestImportRun("routes"),
+    latestImportRun("places"),
+    publishedProtomapsBuildDate(),
+  ]);
+  return { routesImport, placesImport, protomapsBuildDate };
 }
 
 function ImportFreshness({ dataset, run }: { dataset: string; run: ImportRun | null }) {
@@ -36,8 +44,38 @@ function LicenceSection({ title, children }: { title: string; children: React.Re
   );
 }
 
+/** The credit for whichever basemap the map is showing. */
+function BasemapCredit({ basemap, protomapsBuildDate }: { basemap: Basemap; protomapsBuildDate: string | null }) {
+  if (basemap === "openfreemap")
+    return (
+      <p>
+        <TextLink href="https://openfreemap.org/">OpenFreeMap</TextLink> ©{" "}
+        <TextLink href="https://openmaptiles.org/">OpenMapTiles</TextLink> Data from{" "}
+        <TextLink href="https://www.openstreetmap.org/copyright">OpenStreetMap</TextLink>.
+      </p>
+    );
+  const build = protomapsBuildDate ? ` (the daily build of ${formatDate(protomapsBuildDate)})` : "";
+  return (
+    <>
+      <p>
+        <TextLink href="https://protomaps.com">Protomaps</TextLink> ©{" "}
+        <TextLink href="https://www.openstreetmap.org/copyright">OpenStreetMap</TextLink>. Map tiles from the Protomaps
+        basemap{build}, available under the{" "}
+        <TextLink href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</TextLink>, served by Hiking. Map design by
+        Protomaps (CC0).
+      </p>
+      <p>
+        Labels use Noto Sans, under the <TextLink href="https://openfontlicense.org/">SIL Open Font License</TextLink>.
+        Map icons are derived from{" "}
+        <TextLink href="https://github.com/tangrams/icons">MIT-licensed Tangram icons</TextLink>.
+      </p>
+    </>
+  );
+}
+
 export default function DataSourcesAndLicences() {
-  const { routesImport, placesImport } = useLoaderData<typeof loader>();
+  const { routesImport, placesImport, protomapsBuildDate } = useLoaderData<typeof loader>();
+  const basemap = useBasemap();
   return (
     <div className="flex min-h-dvh flex-col">
       <AppHeader />
@@ -67,11 +105,7 @@ export default function DataSourcesAndLicences() {
         </LicenceSection>
 
         <LicenceSection title="Basemap">
-          <p>
-            <TextLink href="https://openfreemap.org/">OpenFreeMap</TextLink> ©{" "}
-            <TextLink href="https://openmaptiles.org/">OpenMapTiles</TextLink> Data from{" "}
-            <TextLink href="https://www.openstreetmap.org/copyright">OpenStreetMap</TextLink>.
-          </p>
+          <BasemapCredit basemap={basemap} protomapsBuildDate={protomapsBuildDate} />
         </LicenceSection>
 
         <LicenceSection title="Elevation">

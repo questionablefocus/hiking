@@ -18,6 +18,9 @@ const TILEJSON_CACHE_CONTROL = "public, max-age=3600, stale-while-revalidate=864
 /** Fonts and sprites change only when we move to a new basemaps-assets commit. */
 const ASSET_CACHE_CONTROL = "public, max-age=604800, stale-while-revalidate=2592000";
 
+/** Bump the version when the headers or bodies of cached responses change, so old entries are never served. */
+const EDGE_CACHE_NAME = "basemap-v2";
+
 const TILEJSON_PATH = "/tiles/basemap.json";
 const TILE_PATH_PATTERN = /^\/tiles\/basemap\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.mvt$/;
 const ASSET_PATH_PREFIX = "/tiles/basemap/assets/";
@@ -63,7 +66,7 @@ function withCacheControl(response: Response, cacheControl: string): Response {
  * TileJSON's bounds, so MapLibre seldom asks for them, and the cache can't store a response without a body.)
  */
 async function fromEdgeCache(cacheKey: string, ctx: ExecutionContext, respond: () => Promise<Response>) {
-  const edgeCache = await caches.open("basemap");
+  const edgeCache = await caches.open(EDGE_CACHE_NAME);
   const cached = await edgeCache.match(cacheKey);
   if (cached) return cached;
   const response = await respond();
@@ -103,9 +106,10 @@ async function tile(basemap: PublishedBasemap, coordinates: { z: number; x: numb
   if (z < header.minZoom || z > header.maxZoom || !isOnTheGrid(coordinates)) return notFound();
   const tileData = await basemap.archive.getZxy(z, x, y);
   if (!tileData) return new Response(null, { status: 204, headers: { "Cache-Control": IMMUTABLE_CACHE_CONTROL } });
-  // Served uncompressed: Cloudflare compresses it on the way out for clients that accept gzip or Brotli.
+  // Served uncompressed. Cloudflare compresses it on the way out, but only for content types on its list:
+  // application/x-protobuf is, the vector tile type (application/vnd.mapbox-vector-tile) isn't.
   return new Response(tileData.data, {
-    headers: { "Content-Type": "application/vnd.mapbox-vector-tile", "Cache-Control": IMMUTABLE_CACHE_CONTROL },
+    headers: { "Content-Type": "application/x-protobuf", "Cache-Control": IMMUTABLE_CACHE_CONTROL },
   });
 }
 

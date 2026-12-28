@@ -1,7 +1,9 @@
 /**
  * Builds the self-hosted Protomaps basemap and publishes it to R2:
  *
- *   node scripts/basemap/refresh-basemap.ts production|preview [--build YYYYMMDD] [--work-dir DIR] [--force]
+ *   node scripts/basemap/refresh-basemap.ts production|preview|local [--build YYYYMMDD] [--work-dir DIR] [--force]
+ *
+ * `local` loads it into local development's R2, so `pnpm dev` can show the Protomaps basemap (`?basemap=protomaps`).
  *
  * 1. Extracts the UK and Ireland, zoom 0–15, from a Protomaps daily planet build (the latest unless `--build`),
  *    with the `pmtiles` CLI, which reads only the byte ranges it needs from the remote planet file.
@@ -18,8 +20,8 @@ import path from "node:path";
 import { parseArgs, promisify } from "node:util";
 
 import { type BasemapBuild, CURRENT_BASEMAP_BUILD_KEY } from "../../app/lib/basemap-build.ts";
+import { type BucketTarget, listKeys, type AssetsBucket, uploadLargeFile, withBucket } from "./assets-bucket.ts";
 import { BASEMAP_ASSETS_COMMIT, uploadBasemapAssets } from "./basemap-assets.ts";
-import { type BucketTarget, listKeys, type RemoteBucket, uploadLargeFile, withRemoteBucket } from "./remote-bucket.ts";
 
 const PROTOMAPS_BUILDS_URL = "https://build-metadata.protomaps.dev/builds.json";
 const PROTOMAPS_BUILD_URL = (build: string) => `https://build.protomaps.com/${build}.pmtiles`;
@@ -48,8 +50,10 @@ function parseOptions(): RefreshOptions {
     },
   });
   const [target] = positionals;
-  if (target !== "production" && target !== "preview")
-    throw new Error("Usage: node scripts/basemap/refresh-basemap.ts production|preview [--build YYYYMMDD] [--force]");
+  if (target !== "production" && target !== "preview" && target !== "local")
+    throw new Error(
+      "Usage: node scripts/basemap/refresh-basemap.ts production|preview|local [--build YYYYMMDD] [--force]",
+    );
   if (values.build !== undefined && !/^\d{8}$/.test(values.build))
     throw new Error(`--build must be YYYYMMDD (got "${values.build}")`);
   return { target, build: values.build, workDirectory: values["work-dir"], force: values.force };
@@ -97,13 +101,13 @@ function archiveKeyFor(build: string): string {
   return `${ARCHIVE_PREFIX}${build}.pmtiles`;
 }
 
-async function readCurrentBuild(bucket: RemoteBucket): Promise<BasemapBuild | null> {
+async function readCurrentBuild(bucket: AssetsBucket): Promise<BasemapBuild | null> {
   const object = await bucket.get(CURRENT_BASEMAP_BUILD_KEY);
   return object ? JSON.parse(await object.text()) : null;
 }
 
 /** Uploads the build's archive unless it's already in the bucket. Returns its size. */
-async function publishArchive(bucket: RemoteBucket, build: string, options: RefreshOptions): Promise<number> {
+async function publishArchive(bucket: AssetsBucket, build: string, options: RefreshOptions): Promise<number> {
   const archiveKey = archiveKeyFor(build);
   const uploaded = await bucket.head(archiveKey);
   if (uploaded && !options.force) {
@@ -117,7 +121,7 @@ async function publishArchive(bucket: RemoteBucket, build: string, options: Refr
 }
 
 /** Deletes archives other than the ones named, so a bad build can still be rolled back to the one before. */
-async function deleteArchivesExcept(bucket: RemoteBucket, keysToKeep: string[]) {
+async function deleteArchivesExcept(bucket: AssetsBucket, keysToKeep: string[]) {
   const archiveKeys = await listKeys(bucket, ARCHIVE_PREFIX);
   const keysToDelete = archiveKeys.filter((key) => !keysToKeep.includes(key));
   if (keysToDelete.length === 0) return;
@@ -127,7 +131,7 @@ async function deleteArchivesExcept(bucket: RemoteBucket, keysToKeep: string[]) 
 
 async function refreshBasemap(options: RefreshOptions) {
   const build = options.build ?? (await latestProtomapsBuild());
-  await withRemoteBucket(options.target, async (bucket) => {
+  await withBucket(options.target, async (bucket) => {
     const current = await readCurrentBuild(bucket);
     if (current?.build === build && current.assetsCommit === BASEMAP_ASSETS_COMMIT && !options.force) {
       console.log(`The ${options.target} basemap is already build ${build}.`);

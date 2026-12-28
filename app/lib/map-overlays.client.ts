@@ -4,7 +4,8 @@ import type { LayerSpecification, Map as MapLibreMap } from "maplibre-gl";
 
 /**
  * Our overlays carry the OpenStreetMap credit themselves, so it never depends on the basemap's (PLAN 1.12).
- * Written exactly as OpenFreeMap writes it, so MapLibre shows it once while that basemap's credit is there.
+ * Written exactly as OpenFreeMap writes it, and as it appears inside the Protomaps credit, so MapLibre shows it
+ * once whichever basemap is on.
  */
 export const OSM_ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
 

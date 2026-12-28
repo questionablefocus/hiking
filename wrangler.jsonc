@@ -16,7 +16,8 @@
   "preview_urls": true,
   "routes": [{ "pattern": "hiking.questionablefocus.com", "custom_domain": true }],
 
-  "vars": { "APP_ENVIRONMENT": "production" },
+  // BASEMAP: openfreemap or protomaps (app/lib/basemap.ts). Production stays on OpenFreeMap until we switch.
+  "vars": { "APP_ENVIRONMENT": "production", "BASEMAP": "openfreemap" },
   "d1_databases": [
     {
       "binding": "CORE_DB",
@@ -38,7 +39,7 @@
   // so every binding is redeclared here against the hiking-preview-* resources.
   "previews": {
     "version_metadata": { "binding": "VERSION_METADATA" },
-    "vars": { "APP_ENVIRONMENT": "preview" },
+    "vars": { "APP_ENVIRONMENT": "preview", "BASEMAP": "protomaps" },
     "d1_databases": [
       {
         "binding": "CORE_DB",

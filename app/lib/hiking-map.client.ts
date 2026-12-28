@@ -5,15 +5,17 @@ import {
   NavigationControl,
   ScaleControl,
   setWorkerUrl,
+  type StyleSpecification,
 } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
+import type { Basemap } from "./basemap";
 import type { BoundingBox } from "./route-data";
 
 // Browser-only (.client): React Router leaves this module, and MapLibre with it, out of the Worker bundle.
 
 /** OpenFreeMap: free hosted OpenStreetMap vector tiles, no API key. The style carries its own OSM attribution. */
-const BASEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
+const OPENFREEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 const GREAT_BRITAIN_VIEW = { center: [-3.2, 54.6] as [number, number], zoom: 4.8 };
 
 export interface HikingMap {
@@ -36,13 +38,24 @@ export function routeFitOptions(container: HTMLElement): FitBoundsOptions {
   };
 }
 
+/** The basemap's style. Protomaps' is built here, so its code loads only for those who see it. */
+async function basemapStyle(basemap: Basemap): Promise<StyleSpecification | string> {
+  if (basemap === "openfreemap") return OPENFREEMAP_STYLE_URL;
+  const { protomapsStyle } = await import("./protomaps-style.client");
+  return protomapsStyle(window.location.origin);
+}
+
 /** A map of Great Britain, or of `bounds` if given. */
-export function createHikingMap(container: HTMLElement, bounds?: BoundingBox): HikingMap {
+export async function createHikingMap(
+  container: HTMLElement,
+  basemap: Basemap,
+  bounds?: BoundingBox,
+): Promise<HikingMap> {
   setWorkerUrl(maplibreWorkerUrl);
   const view = bounds ? { bounds, fitBoundsOptions: routeFitOptions(container) } : GREAT_BRITAIN_VIEW;
   const map = new MapLibreMap({
     container,
-    style: BASEMAP_STYLE_URL,
+    style: await basemapStyle(basemap),
     ...view,
     attributionControl: false,
   });
