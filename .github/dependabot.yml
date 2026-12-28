@@ -33,3 +33,11 @@ updates:
     groups:
       routes-pipeline-dependencies:
         patterns: ["*"]
+
+  - package-ecosystem: uv
+    directory: /pipelines/places
+    schedule:
+      interval: weekly
+    groups:
+      places-pipeline-dependencies:
+        patterns: ["*"]

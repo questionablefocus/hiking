@@ -1,0 +1,41 @@
+name: Places pipeline
+
+on:
+  pull_request:
+    paths:
+      - "pipelines/places/**"
+      - ".github/workflows/places-pipeline.yml"
+  push:
+    branches: [main]
+    paths:
+      - "pipelines/places/**"
+      - ".github/workflows/places-pipeline.yml"
+
+concurrency:
+  group: ${{ github.event.pull_request.number && format('places-pipeline-pull-request-{0}', github.event.pull_request.number) || format('places-pipeline-{0}', github.ref) }}
+  # Superseded PR runs are cancelled. Runs on main always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Places pipeline (ruff and pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: pipelines/places
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          working-directory: pipelines/places
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run pytest
