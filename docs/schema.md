@@ -55,6 +55,8 @@ SELECT routes.* FROM routes_fts JOIN routes ON routes.rowid = routes_fts.rowid
 WHERE routes_fts MATCH 'downs' ORDER BY rank;
 ```
 
+Write to `routes` with `INSERT … ON CONFLICT (id) DO UPDATE`, never `INSERT OR REPLACE`: a replace deletes the old row without firing the delete trigger (SQLite only fires it with recursive triggers on), which would leave a stale entry in the index. `wrangler d1 export` can't export databases with virtual tables, so drop `routes_fts` from a copy first if you need an export.
+
 The import job also rebuilds the index at the end of each run (`INSERT INTO routes_fts (routes_fts) VALUES ('rebuild')`). That costs little and repairs it if `routes` rowids ever change (a `VACUUM` can renumber them, because the primary key is text).
 
 ### `route_aliases`
