@@ -31,9 +31,8 @@ def stitch_pilot_routes() -> list[dict]:
         write_stitched_pieces(route.slug, chosen_line.strategy, [piece.coords for piece in chosen_line.pieces])
         results.append(result)
         chosen = result["chosen"]
-        print(
-            f"{route.name}: {chosen['pieces']} piece(s), {chosen['walking_km']} km walking, {chosen['ferry_km']} km ferry"
-        )
+        walking, ferry = chosen["walking_km"], chosen["ferry_km"]
+        print(f"{route.name}: {chosen['pieces']} piece(s), {walking} km walking, {ferry} km ferry")
     write_results("routes", results)
     return results
 
