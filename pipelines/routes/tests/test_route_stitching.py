@@ -3,7 +3,7 @@
 import pytest
 
 from hiking_routes.osm_model import load_route_data
-from hiking_routes.stitching import stitch_relation
+from hiking_routes.stitching import stitch_main_line, stitch_variant
 
 from .osm_fixtures import LAT, OsmFixture
 
@@ -11,8 +11,8 @@ ROUTE_ID = 1
 WEST_END = (0.0, LAT)
 
 
-def stitch(fixture: OsmFixture, tmp_path, relation_id=ROUTE_ID, **options):
-    return stitch_relation(relation_id, load_route_data(fixture.write(tmp_path / "route.osm")), WEST_END, **options)
+def stitch(fixture: OsmFixture, tmp_path, relation_id=ROUTE_ID, stitcher=stitch_main_line):
+    return stitcher(relation_id, load_route_data(fixture.write(tmp_path / "route.osm")), WEST_END)
 
 
 def test_members_listed_out_of_order_and_reversed_still_join_into_one_line_from_the_start(tmp_path):
@@ -80,7 +80,7 @@ def test_a_variant_relation_keeps_ways_whatever_their_role(tmp_path):
     osm.path_along(21, 400, [0.004, 0.006])
     osm.relation(4, [("w", 20, "alternative"), ("w", 21, "")], type="route", route="hiking")
 
-    line = stitch(osm, tmp_path, relation_id=4, every_way_is_main=True)
+    line = stitch(osm, tmp_path, relation_id=4, stitcher=stitch_variant)
 
     assert line.length_m == pytest.approx(280, abs=5)
 
