@@ -94,6 +94,17 @@ export interface RouteLocator {
   distanceNearest(position: Position): number;
   /** The line between two distances along the route (either way round), one line per piece it crosses. */
   lineBetween(fromM: number, toM: number): Position[][];
+  /**
+   * The same stretch, with each point's distance along the route, in walking order: from `fromM` to `toM`,
+   * so backwards along the route when `toM` < `fromM`.
+   */
+  stretchBetween(fromM: number, toM: number): LineStretch[];
+}
+
+/** A piece of line with the distance along the route of each of its points. */
+export interface LineStretch {
+  points: Position[];
+  alongM: number[];
 }
 
 function interpolate(from: Position, to: Position, fraction: number): Position {
@@ -129,6 +140,33 @@ export function createRouteLocator(geometry: RouteGeometry, profile: ElevationPr
     return interpolate(points[index], points[index + 1], span > 0 ? (distanceM - distances[index]) / span : 0);
   };
 
+  const stretchBetween = (fromM: number, toM: number): LineStretch[] => {
+    const lowM = Math.min(fromM, toM);
+    const highM = Math.max(fromM, toM);
+    const forwards = distancesByPiece.flatMap((distances, pieceIndex): LineStretch[] => {
+      if (distances.at(-1)! <= lowM || distances[0] >= highM) return [];
+      const startM = Math.max(lowM, distances[0]);
+      const endM = Math.min(highM, distances.at(-1)!);
+      const insideIndexes = distances.flatMap((distanceM, index) =>
+        distanceM > lowM && distanceM < highM ? [index] : [],
+      );
+      return [
+        {
+          points: [
+            positionInPiece(pieceIndex, startM),
+            ...insideIndexes.map((index) => pieces[pieceIndex][index]),
+            positionInPiece(pieceIndex, endM),
+          ],
+          alongM: [startM, ...insideIndexes.map((index) => distances[index]), endM],
+        },
+      ];
+    });
+    if (toM >= fromM) return forwards;
+    return forwards
+      .toReversed()
+      .map(({ points, alongM }) => ({ points: points.toReversed(), alongM: alongM.toReversed() }));
+  };
+
   return {
     positionAt(distanceM) {
       const pieceIndex = Math.max(
@@ -139,16 +177,10 @@ export function createRouteLocator(geometry: RouteGeometry, profile: ElevationPr
     },
 
     lineBetween(fromM, toM) {
-      const lowM = Math.min(fromM, toM);
-      const highM = Math.max(fromM, toM);
-      return distancesByPiece.flatMap((distances, pieceIndex) => {
-        if (distances.at(-1)! <= lowM || distances[0] >= highM) return [];
-        const inside = pieces[pieceIndex].filter((_, index) => distances[index] > lowM && distances[index] < highM);
-        const start = positionInPiece(pieceIndex, Math.max(lowM, distances[0]));
-        const end = positionInPiece(pieceIndex, Math.min(highM, distances.at(-1)!));
-        return [[start, ...inside, end]];
-      });
+      return stretchBetween(Math.min(fromM, toM), Math.max(fromM, toM)).map((stretch) => stretch.points);
     },
+
+    stretchBetween,
 
     distanceNearest(position) {
       let nearest = { distanceSquared: Number.POSITIVE_INFINITY, distanceM: 0 };

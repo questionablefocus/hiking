@@ -261,7 +261,7 @@ export function PlanControls({
   if (!inputs) return <p className="text-sm text-stone-700">Loading the route…</p>;
 
   return (
-    <section aria-label="Trip settings" className="space-y-4">
+    <section aria-label="Trip settings" className="space-y-4 print:hidden">
       <PaceControl planner={planner} inputs={inputs} units={units} />
       <Segmented
         legend="Direction"

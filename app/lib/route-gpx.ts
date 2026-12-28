@@ -22,7 +22,7 @@ const LICENCE_NOTICE =
   "The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30. " +
   `Data sources and licences: ${DATA_SOURCES_URL}`;
 
-function escapeXml(text: string): string {
+export function escapeXml(text: string): string {
   return text
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -31,7 +31,7 @@ function escapeXml(text: string): string {
     .replaceAll("'", "&apos;");
 }
 
-function trackSegment(points: Position[], heights: number[] | null): string {
+export function trackSegment(points: Position[], heights: number[] | null): string {
   const trackPoints = points.map(([lon, lat], index) => {
     const elevation = heights ? `<ele>${heights[index].toFixed(1)}</ele>` : "";
     return `<trkpt lat="${lat}" lon="${lon}">${elevation}</trkpt>`;
@@ -51,6 +51,25 @@ function metadata(name: string, generatedAt: Date): string {
 </metadata>`;
 }
 
+/** A GPX 1.1 document: the metadata with the licence notices, then `body` (waypoints first, then tracks). */
+export function gpxDocument(name: string, generatedAt: Date, body: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Hiking (${SITE_URL})" xmlns="http://www.topografix.com/GPX/1/1">
+${metadata(name, generatedAt)}
+${body}
+</gpx>
+`;
+}
+
+/** A track named `name`, linking to `pageUrl`, from its segments. */
+export function track(name: string, pageUrl: string, segments: string[]): string {
+  return `<trk>
+<name>${escapeXml(name)}</name>
+<link href="${escapeXml(pageUrl)}"><text>${escapeXml(name)} on Hiking</text></link>
+${segments.join("\n")}
+</trk>`;
+}
+
 /**
  * A GPX 1.1 track of the route, one segment per walkable piece, with heights from the elevation profile
  * and the licence notices in its metadata.
@@ -60,14 +79,5 @@ export function routeGpx({ name, pageUrl, geometry, profile, generatedAt }: Rout
   const segments = geometry.geometry.coordinates.map((points, pieceIndex) =>
     trackSegment(points, heightsByPiece?.[pieceIndex] ?? null),
   );
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Hiking (${SITE_URL})" xmlns="http://www.topografix.com/GPX/1/1">
-${metadata(name, generatedAt)}
-<trk>
-<name>${escapeXml(name)}</name>
-<link href="${escapeXml(pageUrl)}"><text>${escapeXml(name)} on Hiking</text></link>
-${segments.join("\n")}
-</trk>
-</gpx>
-`;
+  return gpxDocument(name, generatedAt, track(name, pageUrl, segments));
 }

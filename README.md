@@ -31,10 +31,11 @@ Items marked *(built)* are live. The rest are planned.
 - *(built)* Places to stay (campsites, bothies, huts, hostels, B&Bs, hotels) within 1, 2 or 5 km of a route, listed in the order you reach them with the distance off the route, and marked on the map. Choosing one in the list marks it on the map, and the other way round. Water, shops, pubs, cafés and stations can be added. Each place links to its website, or to OpenStreetMap when it has none.
 
 ### Multi-day planning
-- Split a long route into daily stages, either automatically (from a target distance or time per day, adjustable for each day, with rest days) or by hand.
-- Pick a place to stay near the route for each night.
-- A day-by-day itinerary: distance, climb, estimated time and where you're sleeping.
-- Share a plan by link and export it as GPX with the overnight stops as waypoints.
+- *(built)* Split a route (or part of it, either way round) into days: by number of days, or a target distance or walking time a day, adjustable for each day, with rest days. Each night ends at the best place to stay near the day's target, following rules such as "prefer campsites" or "indoors every third night".
+- *(built)* Adjust by hand: stay somewhere else nearby, or drag a day's end along its profile; the later days re-plan.
+- *(built)* A day-by-day itinerary: distance, climb, estimated time, a small elevation profile, water, shops and pubs on the way, and where you're sleeping. The days and nights show on the map.
+- *(built)* Export a plan as GPX (one track with the nights as waypoints, or a track for each day) and print the itinerary.
+- Save a plan and share it by link.
 - Save a planned trip for offline use on the trail: map, itinerary and your position on the route.
 
 ### Works on any device
@@ -116,7 +117,7 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 
 Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`, walking time and the climb rule in `app/lib/walking-time.ts`), `workers/app.ts` is the Worker entry (it answers basemap requests itself, in `workers/basemap-tiles.ts`, and hands everything else to React Router), `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests.
 
-Pages: `/` (browse and search) and `/routes/:slug` (a route). The routes API, all cacheable for a few minutes or revalidated by ETag:
+Pages: `/` (browse and search), `/routes/:slug` (a route) and `/routes/:slug/plan` (the trip planner). The routes API, all cacheable for a few minutes or revalidated by ETag:
 
 | Endpoint | Returns |
 |---|---|
