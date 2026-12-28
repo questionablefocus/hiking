@@ -32,7 +32,7 @@ class PlacesDiff:
 
 
 def diff_places(fresh: list[Place], live_rows: Mapping[str, Mapping]) -> PlacesDiff:
-    """Compare the run with the live rows (by id, without imported_at). Each list is in id order."""
+    """Compare the run with the live rows (PLACE_DATA_COLUMNS, by id). Each list is in id order."""
     fresh_by_id = {place.id: place for place in fresh}
     inserts, updates = [], []
     for place_id in sorted(fresh_by_id):
@@ -40,7 +40,7 @@ def diff_places(fresh: list[Place], live_rows: Mapping[str, Mapping]) -> PlacesD
         live_row = live_rows.get(place_id)
         if live_row is None:
             inserts.append(place)
-        elif _comparable_place(place) != _comparable_row(live_row):
+        elif _with_parsed_attributes(stored_values(place)) != _with_parsed_attributes(live_row):
             updates.append(place)
     deletes = sorted(place_id for place_id in live_rows if place_id not in fresh_by_id)
     return PlacesDiff(deletes=deletes, updates=updates, inserts=inserts)
@@ -58,16 +58,6 @@ def within_budget(diff: PlacesDiff, max_rows_written: int) -> PlacesDiff:
     return PlacesDiff(deletes=deletes, updates=updates, inserts=inserts)
 
 
-def _comparable_place(place: Place) -> dict:
-    values = stored_values(place, imported_at="")
-    del values["imported_at"]
-    return _with_parsed_attributes(values)
-
-
-def _comparable_row(row: Mapping) -> dict:
-    return _with_parsed_attributes({column: value for column, value in row.items() if column != "imported_at"})
-
-
-def _with_parsed_attributes(values: dict) -> dict:
+def _with_parsed_attributes(values: Mapping) -> dict:
     """Attributes are compared as objects, so the same tags stored in another key order don't count as a change."""
     return values | {"attributes": json.loads(values["attributes"])}

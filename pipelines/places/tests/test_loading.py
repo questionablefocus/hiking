@@ -174,7 +174,7 @@ def test_a_dry_run_reports_the_diff_and_its_cost_without_writing(database, load)
 
     assert (len(report.diff.deletes), len(report.diff.updates), len(report.diff.inserts)) == (1, 1, 1)
     assert report.diff.estimated_rows_written == 3 * 3 + 2
-    assert report.status == "dry-run"
+    assert report.dry_run
     assert database.rows_changed == rows_changed_before
 
 

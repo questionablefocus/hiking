@@ -22,6 +22,8 @@ PLACE_COLUMNS = (
     "imported_at",
     "source_updated_at",
 )
+# Every column but imported_at, which records when a row last changed rather than anything about the place.
+PLACE_DATA_COLUMNS = tuple(column for column in PLACE_COLUMNS if column != "imported_at")
 MAX_STATEMENT_BYTES = 90_000  # under D1's 100 KB statement limit, with room to spare
 MAX_FILE_BYTES = 10_000_000  # keeps each `wrangler d1 execute --file` import small and quick to retry
 
@@ -38,8 +40,8 @@ class ImportRun:
     started_at: str
 
 
-def stored_values(place: Place, imported_at: str) -> dict[str, SqlValue]:
-    """The place as a places row, column by column, exactly as it will be stored."""
+def stored_values(place: Place) -> dict[str, SqlValue]:
+    """The place's PLACE_DATA_COLUMNS, exactly as they will be stored."""
     values: dict[str, SqlValue] = {
         "id": place.id,
         "source": place.source,
@@ -50,7 +52,6 @@ def stored_values(place: Place, imported_at: str) -> dict[str, SqlValue]:
         "lon": place.lon,
         "website": place.website,
         "attributes": json.dumps(place.attributes, ensure_ascii=False, separators=(",", ":")),
-        "imported_at": imported_at,
         "source_updated_at": place.source_updated_at,
     }
     return {column: _storable(value) for column, value in values.items()}
@@ -58,7 +59,7 @@ def stored_values(place: Place, imported_at: str) -> dict[str, SqlValue]:
 
 def select_places_page_sql(after_id: str | None, page_size: int) -> str:
     """One page of the live places, in id order, without imported_at (which the diff ignores)."""
-    columns = ", ".join(column for column in PLACE_COLUMNS if column != "imported_at")
+    columns = ", ".join(PLACE_DATA_COLUMNS)
     after = f"WHERE id > {_literal(after_id)} " if after_id is not None else ""
     return f"SELECT {columns} FROM places {after}ORDER BY id LIMIT {page_size}"
 
@@ -89,7 +90,7 @@ def _upsert_statements(places: list[Place], imported_at: str) -> Iterator[str]:
     prefix = f"INSERT INTO places ({', '.join(PLACE_COLUMNS)}) VALUES\n"
     updates = ", ".join(f"{column} = excluded.{column}" for column in PLACE_COLUMNS if column != "id")
     suffix = f"\nON CONFLICT (id) DO UPDATE SET {updates};"
-    rows = (_row_literal(stored_values(place, imported_at)) for place in places)
+    rows = (_row_literal(stored_values(place) | {"imported_at": imported_at}) for place in places)
     room = MAX_STATEMENT_BYTES - _utf8_length(prefix + suffix)
     for batch in _batches_by_size(rows, room, separator_bytes=2):
         yield prefix + ",\n".join(batch) + suffix

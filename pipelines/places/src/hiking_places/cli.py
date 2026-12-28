@@ -16,7 +16,7 @@ from .country_extract import (
 from .d1 import Target, places_database
 from .diff import PlacesDiff
 from .extract import extract_places
-from .load import DEFAULT_MAX_ROWS_WRITTEN, LoadReport, deletes_too_many_live_places, load_places
+from .load import DEFAULT_MAX_ROWS_WRITTEN, LoadReport, load_places
 from .place import Place
 from .sql import ImportRun
 
@@ -56,15 +56,21 @@ def print_summary(places: list[Place], report: LoadReport) -> None:
     print(f"{'total':<12} {extracted.total():>10,} {report.live_rows:>12,}")
 
     print(f"\nChanges: {_describe(report.diff)}.")
-    if report.status == "dry-run":
-        print("Dry run: nothing written.")
-        if deletes_too_many_live_places(report.diff, report.live_rows):
-            print("A real run would refuse to delete this many live places without --allow-shrink.")
+    if report.dry_run:
+        print_dry_run_outcome(report)
     elif report.status == "partial":
         print(f"Wrote {_describe(report.applied)}, the most the budget allows.")
         print(f"Recorded the run as partial; the next run picks up the other {report.pending_changes:,}.")
     else:
-        print("Wrote them all and recorded the run as succeeded.")
+        print("Wrote every change and recorded the run as succeeded.")
+
+
+def print_dry_run_outcome(report: LoadReport) -> None:
+    print("Dry run: nothing written.")
+    if report.deletes_too_many_live_places:
+        print("A real run would refuse to delete this many live places without --allow-shrink.")
+    elif report.status == "partial":
+        print(f"A real run would write {_describe(report.applied)} and record a partial run.")
 
 
 def _describe(diff: PlacesDiff) -> str:
