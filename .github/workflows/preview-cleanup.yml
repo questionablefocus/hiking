@@ -1,0 +1,40 @@
+name: Delete PR preview
+
+on:
+  pull_request:
+    types: [closed]
+
+concurrency:
+  # Same group as ci.yml, so an in-flight preview deploy for this PR is cancelled before the preview is deleted.
+  group: pull-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  delete-preview:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/require-cloudflare-token
+      - uses: ./.github/actions/setup
+      - name: Delete the preview, if one was deployed
+        run: |
+          if output=$(pnpm exec wrangler preview delete --name "$PREVIEW_NAME" --skip-confirmation 2>&1); then
+            echo "$output"
+          elif grep -q "code: 10025" <<< "$output"; then
+            echo "No preview named $PREVIEW_NAME to delete."
+          else
+            echo "$output"
+            exit 1
+          fi
