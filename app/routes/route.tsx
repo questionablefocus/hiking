@@ -1,0 +1,141 @@
+import { useMemo } from "react";
+import { data, Link, useLoaderData } from "react-router";
+
+import { AppHeader } from "~/components/AppHeader";
+import { DataSourcesFooter } from "~/components/DataSourcesFooter";
+import { ElevationCredit } from "~/components/ElevationCredit";
+import { HikingMap } from "~/components/HikingMap";
+import { DataFreshness } from "~/components/route-page/DataFreshness";
+import { LengthShareBreakdown } from "~/components/route-page/LengthShareBreakdown";
+import { RouteLinks } from "~/components/route-page/RouteLinks";
+import { RouteStats } from "~/components/route-page/RouteStats";
+import { RouteList } from "~/components/RouteList";
+import { RoutePanel } from "~/components/RoutePanel";
+import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
+import { formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
+import { difficultyLabel, surfaceLabel } from "~/lib/osm-tag-labels";
+import type { RouteDetail, RouteSummary } from "~/lib/route-data";
+import { findRouteBySlug } from "~/lib/routes.server";
+import { useRouteLines } from "~/lib/use-route-lines";
+
+import type { Route } from "./+types/route";
+
+const NETWORK_LABELS: Record<string, string> = {
+  iwn: "International walking route",
+  nwn: "National walking route",
+  rwn: "Regional walking route",
+  lwn: "Local walking route",
+};
+
+export async function loader({ params, request }: Route.LoaderArgs) {
+  const route = await findRouteBySlug(params.slug);
+  if (!route) throw data(null, { status: 404 });
+  return data(
+    { route, pageUrl: new URL(`/routes/${route.slug}`, request.url).href },
+    { headers: { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
+  );
+}
+
+/** Only a found route is cacheable; a 404 might be a route that's about to be imported. */
+export function headers({ loaderHeaders }: Route.HeadersArgs): Headers {
+  return loaderHeaders;
+}
+
+/** One sentence for search results and link previews, in kilometres (the server doesn't know the reader's units). */
+function shareDescription(route: RouteDetail): string {
+  const routeType = route.roundtrip ? "circular hiking route" : "hiking route";
+  const facts = [
+    `${formatDistance(route.distanceM, "km")} ${routeType}`,
+    route.ascentM === null ? null : `${formatHeight(route.ascentM, "km")} of ascent`,
+    route.walkingSeconds === null ? null : `about ${formatWalkingTime(route.walkingSeconds)} of walking`,
+  ].filter((fact) => fact !== null);
+  return `${route.name}: ${facts.join(", ")}. Map, elevation profile, stages and GPX download.`;
+}
+
+export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
+  if (!loaderData) return [{ title: "Route not found · Hiking" }];
+  const { route, pageUrl } = loaderData;
+  const title = `${route.name} · Hiking`;
+  const description = shareDescription(route);
+  return [
+    { title },
+    { name: "description", content: description },
+    { property: "og:type", content: "website" },
+    { property: "og:site_name", content: "Hiking" },
+    { property: "og:title", content: route.name },
+    { property: "og:description", content: description },
+    { property: "og:url", content: pageUrl },
+    { tagName: "link", rel: "canonical", href: pageUrl },
+  ];
+}
+
+function RouteHeading({ route }: { route: RouteDetail }) {
+  const kindOf = route.kind === "stage" ? "A stage of" : "A variant of";
+  return (
+    <header className="space-y-1">
+      <p className="text-sm">
+        <Link to="/" className="font-medium text-accent-700 underline underline-offset-2 hover:text-accent-800">
+          ← All routes
+        </Link>
+      </p>
+      {route.parent && (
+        <p className="text-sm text-stone-700">
+          {`${kindOf} `}
+          <Link
+            to={`/routes/${route.parent.slug}`}
+            className="font-medium text-accent-700 underline underline-offset-2 hover:text-accent-800"
+          >
+            {route.parent.name}
+          </Link>
+        </p>
+      )}
+      <h2 className="text-2xl font-bold text-stone-900">{route.name}</h2>
+      <p className="text-sm text-stone-700">
+        {[route.ref, route.network ? NETWORK_LABELS[route.network] : null, route.roundtrip ? "Loop" : null]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+    </header>
+  );
+}
+
+function ChildRoutes({ title, routes }: { title: string; routes: RouteSummary[] }) {
+  if (routes.length === 0) return null;
+  return (
+    <section className="-mx-4">
+      <h3 className="px-4 font-semibold text-stone-900">{title}</h3>
+      <RouteList routes={routes} label={title} />
+    </section>
+  );
+}
+
+export default function RoutePage() {
+  const { route } = useLoaderData<typeof loader>();
+  const routesOnMap = useMemo(() => [route], [route]);
+  const routeLines = useRouteLines(routesOnMap);
+
+  return (
+    <div className="flex h-dvh flex-col">
+      <AppHeader />
+      <div className="relative flex min-h-0 flex-1">
+        <RoutePanel initialSheetPosition="half">
+          <article className="space-y-5 p-4">
+            <RouteHeading route={route} />
+            <RouteStats route={route} />
+            <ElevationCredit />
+            <LengthShareBreakdown title="Difficulty" shares={route.sacScaleShare} labelFor={difficultyLabel} />
+            <LengthShareBreakdown title="Surface" shares={route.surfaceShare} labelFor={surfaceLabel} />
+            <ChildRoutes title="Stages" routes={route.stages} />
+            <ChildRoutes title="Variants" routes={route.variants} />
+            <RouteLinks route={route} />
+            <DataFreshness route={route} />
+          </article>
+          <DataSourcesFooter />
+        </RoutePanel>
+        <main className="relative min-w-0 flex-1">
+          <HikingMap focusBounds={route.bbox} routeLines={routeLines} />
+        </main>
+      </div>
+    </div>
+  );
+}

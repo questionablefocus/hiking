@@ -1,4 +1,4 @@
-import { useBottomSheetDrag } from "./use-bottom-sheet-drag";
+import { type SheetPosition, useBottomSheetDrag } from "./use-bottom-sheet-drag";
 
 type SheetHeightStyle = React.CSSProperties & Record<"--sheet-height", string>;
 
@@ -6,8 +6,15 @@ type SheetHeightStyle = React.CSSProperties & Record<"--sheet-height", string>;
  * The panel for search results, route details and itineraries.
  * A draggable bottom sheet over the map on small screens, a side panel next to the map from `md` up.
  */
-export function RoutePanel({ children }: { children: React.ReactNode }) {
-  const { position, isDragging, sheetHeight, handleProps } = useBottomSheetDrag();
+export function RoutePanel({
+  children,
+  initialSheetPosition,
+}: {
+  children: React.ReactNode;
+  /** Where the bottom sheet starts on small screens. Collapsed unless set. */
+  initialSheetPosition?: SheetPosition;
+}) {
+  const { position, isDragging, sheetHeight, handleProps } = useBottomSheetDrag(initialSheetPosition);
   const sheetHeightStyle: SheetHeightStyle = { "--sheet-height": sheetHeight };
 
   return (
