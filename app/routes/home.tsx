@@ -1,4 +1,7 @@
 import { AppHeader } from "~/components/AppHeader";
+import { HikingMap } from "~/components/HikingMap";
+import { RoutePanel } from "~/components/RoutePanel";
+import { RouteSearchPlaceholder } from "~/components/RouteSearchPlaceholder";
 
 import type { Route } from "./+types/home";
 
@@ -16,9 +19,14 @@ export default function Home() {
   return (
     <div className="flex h-dvh flex-col">
       <AppHeader />
-      <main className="flex-1 p-4">
-        <p className="text-stone-700">Map and route search coming soon.</p>
-      </main>
+      <div className="relative flex min-h-0 flex-1">
+        <RoutePanel>
+          <RouteSearchPlaceholder />
+        </RoutePanel>
+        <main className="relative min-w-0 flex-1">
+          <HikingMap />
+        </main>
+      </div>
     </div>
   );
 }
