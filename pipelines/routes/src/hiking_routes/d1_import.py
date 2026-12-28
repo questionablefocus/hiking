@@ -87,6 +87,8 @@ def sql_literal(value) -> str:
             raise ValueError(f"Can't store {value} in D1")
         return repr(value)
     if isinstance(value, str):
+        if "\x00" in value:
+            raise ValueError(f"Can't store a NUL character in D1: {value!r}")
         return "'" + value.replace("'", "''") + "'"
     raise TypeError(f"No SQL literal for {type(value).__name__}")
 

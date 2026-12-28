@@ -189,3 +189,14 @@ def test_each_successful_load_is_recorded_with_the_extract_it_came_from(tmp_path
     assert runs[-1]["row_count"] == 4
     assert runs[-1]["status"] == "succeeded"
     assert runs[-1]["finished_at"].endswith("Z")
+
+
+def test_names_with_quotes_are_stored_as_written(tmp_path, sampler, database):
+    osm = osm_for_test_way()
+    members, tags = osm.relations[ROUTE_ID]
+    osm.relations[ROUTE_ID] = (members, {**tags, "name": "Wainwright's Way; DROP TABLE routes; --"})
+
+    run_import(osm, tmp_path, sampler, database)
+
+    names = [row["name"] for row in database.execute("SELECT name FROM routes WHERE kind = 'route'")]
+    assert names == ["Wainwright's Way; DROP TABLE routes; --"]
