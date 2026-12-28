@@ -125,6 +125,17 @@ PR runs are cancelled when a newer commit arrives. A production deploy that has 
 
 **Preview data is shared between PRs.** All previews use the same preview databases, so a migration from one PR stays applied for every other preview, even if that PR is abandoned. Don't edit a migration once it has run on the preview databases; add a new one. To reset them, delete and recreate the `hiking-preview-*` databases, update their IDs in the `previews` block, and run `pnpm db:migrate:preview`.
 
+### Merging
+
+Merge a PR only when these three checks are green:
+- **Lint, format and typecheck**
+- **Worker tests**
+- **End-to-end tests**
+
+They run on every PR, docs-only ones included. **Data spike (ruff and pytest)** only runs when `data-spike/` changes, and **Deploy PR preview** is skipped for Dependabot and forked PRs, so neither is part of the rule. A failing preview deploy still needs a look before merging.
+
+GitHub doesn't enforce this: branch protection and rulesets aren't available for private repositories on the GitHub Free plan (the API returns 403). Once the organisation moves to GitHub Team, require those three checks (from GitHub Actions) on `main`, block force pushes and deletion, and don't require reviews.
+
 ### Cloudflare resources
 
 All in the **Questionable Focus** account (`0ac8324553f5b1429dcffdb31b30a309`), which also holds the `questionablefocus.com` zone.
