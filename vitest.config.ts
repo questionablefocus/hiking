@@ -10,6 +10,9 @@ export default defineConfig({
       remoteBindings: false,
     }),
   ],
+  resolve: {
+    tsconfigPaths: true,
+  },
   test: {
     include: ["test/**/*.test.ts"],
   },
