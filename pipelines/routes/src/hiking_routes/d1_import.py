@@ -7,8 +7,10 @@ Rows go into routes_staging one INSERT at a time, then a few set-based statement
    current IDs, and drop the ones whose slug is in use again or whose route is gone;
 3. delete routes the run didn't see;
 4. park the slugs of rows whose slug is changing, so two rows can swap slugs without a unique-key clash;
-5. upsert every staged row by ID (never INSERT OR REPLACE: that skips the FTS delete trigger);
-6. empty the staging table and rebuild the name search index;
+5. upsert every staged row by ID, but only write rows whose data changed (never INSERT OR REPLACE: that skips
+   the FTS delete trigger). imported_at alone doesn't count as a change, so it records when the row last
+   changed, and an unchanged run writes almost nothing (D1 bills and limits rows written);
+6. empty the staging table. The name search index follows routes through its triggers.
 7. record the run in import_runs. It's the last statement, so only a load that got this far is recorded.
 
 Values are inlined as SQL literals, so there are no bound parameters (D1 allows 100 per query), and each
@@ -23,6 +25,7 @@ from .route_rows import RouteRow
 
 MAX_STATEMENT_BYTES = 100_000
 DATASET = "routes"
+UNCHANGING = {"id", "imported_at"}  # not compared when deciding whether a row changed
 
 
 @dataclass(frozen=True)
@@ -49,6 +52,7 @@ def import_statements(rows: list[RouteRow], provenance: Provenance) -> list[str]
     columns = RouteRow.columns()
     column_list = ", ".join(columns)
     updates = ", ".join(f"{column} = excluded.{column}" for column in columns if column != "id")
+    changed = " OR ".join(f"routes.{column} IS NOT excluded.{column}" for column in columns if column not in UNCHANGING)
     now = sql_literal(provenance.started_at)
     return [
         "DELETE FROM routes_staging",
@@ -68,9 +72,8 @@ def import_statements(rows: list[RouteRow], provenance: Provenance) -> list[str]
         "(SELECT routes_staging.id FROM routes_staging JOIN routes USING (id) "
         "WHERE routes_staging.slug <> routes.slug)",
         f"INSERT INTO routes ({column_list}) SELECT {column_list} FROM routes_staging WHERE true "
-        f"ON CONFLICT (id) DO UPDATE SET {updates}",
+        f"ON CONFLICT (id) DO UPDATE SET {updates} WHERE {changed}",
         "DELETE FROM routes_staging",
-        "INSERT INTO routes_fts (routes_fts) VALUES ('rebuild')",
         "INSERT INTO import_runs (dataset, source, source_timestamp, started_at, finished_at, row_count, status) "
         f"VALUES ({sql_literal(DATASET)}, {sql_literal(provenance.source)}, "
         f"{sql_literal(provenance.source_timestamp)}, {sql_literal(provenance.started_at)}, "

@@ -39,7 +39,7 @@ One row per route, stage or variant. Written only by the routes import job (`pip
 | `min_lon`, `min_lat`, `max_lon`, `max_lat` | REAL | Bounding box in WGS84 degrees. Indexed (`routes_bbox`) for "routes in this map view" queries. |
 | `geometry_key` | TEXT | R2 key of the simplified route line: `routes/osm-relation-<id>/geometry.geojson`. |
 | `profile_key` | TEXT | R2 key of the elevation profile: `routes/osm-relation-<id>/profile.json`. |
-| `imported_at` | TEXT | ISO 8601 UTC time of the import run that last wrote the row. |
+| `imported_at` | TEXT | ISO 8601 UTC time of the import run that last changed the row. A run that finds a route unchanged doesn't rewrite it (D1 limits rows written), so this is when its data last changed, not the latest run; that's in `import_runs`. |
 | `source_updated_at` | TEXT or NULL | ISO 8601 UTC time of the latest edit to the relation, its stages or its ways. |
 
 Indexes: `routes_bbox (min_lon, max_lon, min_lat, max_lat)` and `routes_parent (parent_id, kind, position)` for listing a route's stages and variants in order.
@@ -57,7 +57,7 @@ WHERE routes_fts MATCH 'downs' ORDER BY rank;
 
 Write to `routes` with `INSERT … ON CONFLICT (id) DO UPDATE`, never `INSERT OR REPLACE`: a replace deletes the old row without firing the delete trigger (SQLite only fires it with recursive triggers on), which would leave a stale entry in the index. `wrangler d1 export` can't export databases with virtual tables, so drop `routes_fts` from a copy first if you need an export.
 
-The import job also rebuilds the index at the end of each run (`INSERT INTO routes_fts (routes_fts) VALUES ('rebuild')`). That costs little and repairs it if `routes` rowids ever change (a `VACUUM` can renumber them, because the primary key is text).
+After each load the import job runs the index's `integrity-check`, and rebuilds it (`INSERT INTO routes_fts (routes_fts) VALUES ('rebuild')`) only if that fails, for example if a `VACUUM` renumbered `routes` rowids (the primary key is text). A rebuild rewrites the whole index, so it isn't done every run.
 
 ### `route_aliases`
 
@@ -88,7 +88,7 @@ WHERE route_slug_aliases.old_slug = ?;
 
 ### `routes_staging`
 
-Same columns as `routes`, with no indexes, checks or triggers. The import job loads each run here, then in a few set-based statements records aliases, deletes routes it didn't see, upserts into `routes` and rebuilds `routes_fts` (the steps are in `pipelines/routes/src/hiking_routes/d1_import.py`). It's empty between runs.
+Same columns as `routes`, with no indexes, checks or triggers. The import job loads each run here, then in a few set-based statements records aliases, deletes routes it didn't see, upserts into `routes`, writing only rows whose data changed (the steps are in `pipelines/routes/src/hiking_routes/d1_import.py`). It's empty between runs.
 
 ### `import_runs`
 
@@ -124,7 +124,7 @@ Migrations: [`migrations/places-gb/`](../migrations/places-gb/).
 | `lat`, `lon` | REAL | WGS84 degrees, 6 decimal places. Places drawn as areas are stored at their centroid. |
 | `website` | TEXT, nullable | The first of OSM `website`, `contact:website` and `url`. |
 | `attributes` | TEXT (JSON object) | Other useful OSM tags, keyed by tag name: `fee`, `capacity`, `opening_hours`, `phone`, `reservation`, `backcountry` and so on. Keys are absent rather than null. |
-| `imported_at` | TEXT | ISO 8601 UTC time of the import run that last wrote the row. |
+| `imported_at` | TEXT | ISO 8601 UTC time of the import run that last changed the row. A run that finds a route unchanged doesn't rewrite it (D1 limits rows written), so this is when its data last changed, not the latest run; that's in `import_runs`. |
 | `source_updated_at` | TEXT, nullable | ISO 8601 UTC time the OSM object was last edited. |
 
 Index `places_category_lat_lon (category, lat, lon)` serves bounding-box lookups by category:

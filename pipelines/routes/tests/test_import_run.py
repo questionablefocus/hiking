@@ -257,3 +257,29 @@ def test_two_stages_can_swap_names(tmp_path, sampler, database):
     rows = rows_by_slug(database)
     assert (rows["test-way-east"]["id"], rows["test-way-west"]["id"]) == ("osm:relation:2", "osm:relation:3")
     assert database.execute("SELECT count(*) FROM route_slug_aliases").fetchone()[0] == 0
+
+
+def test_an_unchanged_route_is_not_rewritten_and_keeps_the_time_it_last_changed(tmp_path, sampler, database):
+    run_import(osm_for_test_way(), tmp_path, sampler, database, imported_at="2026-12-28T12:00:00Z")
+
+    renamed = rename_relation(osm_for_test_way(), 3, "Test Way (Eastern Section)")
+    run_import(renamed, tmp_path, sampler, database, imported_at="2027-01-04T12:00:00Z")
+
+    imported = {slug: row["imported_at"] for slug, row in rows_by_slug(database).items()}
+    assert imported["test-way"] == "2026-12-28T12:00:00Z"
+    assert imported["test-way-eastern-section"] == "2027-01-04T12:00:00Z"
+
+
+def test_search_follows_renames_without_a_rebuild(tmp_path, sampler, database):
+    run_import(osm_for_test_way(), tmp_path, sampler, database)
+    run_import(rename_relation(osm_for_test_way(), 3, "Test Way (Eastern Section)"), tmp_path, sampler, database)
+
+    def search(query):
+        sql = (
+            "SELECT routes.slug FROM routes_fts JOIN routes ON routes.rowid = routes_fts.rowid WHERE routes_fts MATCH ?"
+        )
+        return [row["slug"] for row in database.execute(sql, (query,))]
+
+    assert search("eastern") == ["test-way-eastern-section"]
+    assert search("east") == []
+    database.execute("INSERT INTO routes_fts (routes_fts) VALUES ('integrity-check')")
