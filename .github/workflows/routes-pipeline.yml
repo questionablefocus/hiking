@@ -14,14 +14,28 @@ on:
       - "migrations/core/**"
       - "fixtures/seed/routes/**"
       - ".github/workflows/routes-pipeline.yml"
+  schedule:
+    # Weekly import into production, Mondays 05:17 UTC: an hour after the places import, so it can reuse
+    # the UK extract that run cached.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to import the routes
+        type: choice
+        options: [production, preview]
+        default: production
 
 concurrency:
-  group: ${{ github.event.pull_request.number && format('routes-pipeline-pull-request-{0}', github.event.pull_request.number) || format('routes-pipeline-{0}', github.ref) }}
-  # Superseded PR runs are cancelled. Runs on main always finish.
+  # Superseded PR runs are cancelled. Other runs never wait on each other here: imports serialise per target below.
+  group: ${{ github.event_name == 'pull_request' && format('routes-pipeline-pull-request-{0}', github.event.pull_request.number) || format('routes-pipeline-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
+
+env:
+  CACHE_DIR: ~/.cache/hiking-data # where routes-import keeps downloads (its default)
 
 jobs:
   check:
@@ -43,3 +57,64 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run pytest
+
+  import:
+    name: Import pilot routes (${{ inputs.target || 'production' }})
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      # Two imports into the same database would clash over routes_staging. Never cancel one mid-load.
+      group: routes-import-${{ inputs.target || 'production' }}
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TARGET: ${{ inputs.target || 'production' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/require-cloudflare-token
+      - uses: ./.github/actions/setup # Node and the repo's pinned Wrangler, which loads D1 and R2
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          working-directory: pipelines/routes
+          enable-cache: true
+      - name: Install osmium-tool and GDAL
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool gdal-bin
+      - name: Look up the extract's checksum
+        id: extract
+        run: |
+          url=$(jq -er .extract.url pipelines/routes/pilot-routes.json)
+          echo "path=$CACHE_DIR/osm/${url##*/}" >> "$GITHUB_OUTPUT"
+          echo "md5=$(curl --fail --silent --show-error --location "$url.md5" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      # Keyed on Geofabrik's checksum: a weekly run always gets a fresh extract, but a retry the same day doesn't.
+      # The places import caches the same file under its own key, so fall back to that.
+      - uses: actions/cache/restore@v6
+        id: cached-extract
+        with:
+          path: ${{ steps.extract.outputs.path }}
+          key: routes-osm-united-kingdom-${{ steps.extract.outputs.md5 }}
+          restore-keys: places-osm-united-kingdom-${{ steps.extract.outputs.md5 }}
+      # Copernicus tiles never change; the key only moves when the config (and so the tiles it needs) does.
+      - uses: actions/cache/restore@v6
+        id: cached-tiles
+        with:
+          path: ${{ env.CACHE_DIR }}/copernicus-glo30/*.tif
+          key: routes-copernicus-glo30-${{ hashFiles('pipelines/routes/pilot-routes.json') }}
+          restore-keys: routes-copernicus-glo30-
+      - name: Import
+        working-directory: pipelines/routes
+        run: uv sync --locked && uv run routes-import --config pilot-routes.json --target "$TARGET"
+      # Saved even when the import fails (e.g. a D1 error), which is exactly when a retry would want them.
+      - uses: actions/cache/save@v6
+        if: always() && steps.cached-extract.outputs.cache-matched-key == ''
+        with:
+          path: ${{ steps.extract.outputs.path }}
+          key: routes-osm-united-kingdom-${{ steps.extract.outputs.md5 }}
+      - uses: actions/cache/save@v6
+        if: always() && steps.cached-tiles.outputs.cache-hit != 'true'
+        with:
+          path: ${{ env.CACHE_DIR }}/copernicus-glo30/*.tif
+          key: routes-copernicus-glo30-${{ hashFiles('pipelines/routes/pilot-routes.json') }}
