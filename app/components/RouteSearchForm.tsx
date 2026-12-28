@@ -1,3 +1,4 @@
+import { useEffect, useEffectEvent, useRef } from "react";
 import { Form, useSearchParams } from "react-router";
 
 import { DISTANCE_UNITS, type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
@@ -109,6 +110,14 @@ export function RouteSearchForm() {
   const [units] = useDistanceUnits();
   const updateSearchParams = useSearchParamUpdater();
   const searchAfterTyping = useDebouncedCallback(updateSearchParams, TYPING_PAUSE_MS);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Someone may type before the page's JavaScript has loaded; search for what they typed once it has.
+  const searchForTextTypedBeforeHydration = useEffectEvent(() => {
+    const typed = searchInputRef.current?.value.trim() ?? "";
+    if (typed !== (searchParams.get("q") ?? "")) updateSearchParams({ q: typed });
+  });
+  useEffect(() => searchForTextTypedBeforeHydration(), []);
 
   return (
     <search>

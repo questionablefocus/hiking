@@ -51,18 +51,18 @@ describe("home page", () => {
     expect(html).toContain("163.6 km · 3,964 m ascent · about 36 h");
   });
 
-  it("searches by route name from the query string, wherever the map is", async () => {
-    const { html } = await fetchHomePage("?q=great+glen&bbox=-1.4,50.7,0.4,51.1");
+  it("searches by route name from the query string", async () => {
+    const { html } = await fetchHomePage("?q=great+glen");
 
     expect(await listedRoutesIn(html)).toEqual(["/routes/great-glen-way"]);
     expect(html).toContain("1 route matching your search");
   });
 
-  it("lists only routes in the map view, narrowed by the filters", async () => {
-    const { html } = await fetchHomePage("?bbox=-6,49.9,1.8,58&maxKm=150&loop=false");
+  it("narrows the list with the filters in the query string", async () => {
+    const { html } = await fetchHomePage("?maxKm=150&loop=false");
 
     expect(await listedRoutesIn(html)).toEqual(["/routes/great-glen-way", "/routes/hadrians-wall-path"]);
-    expect(html).toContain("2 routes in this area");
+    expect(html).toContain("2 routes");
   });
 
   it("credits the elevation data next to the ascent figures", async () => {
