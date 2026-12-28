@@ -15,9 +15,10 @@ on:
       - "fixtures/seed/routes/**"
       - ".github/workflows/routes-pipeline.yml"
   schedule:
-    # Weekly import into production, Mondays 05:17 UTC: an hour after the places import, so it can reuse
-    # the UK extract that run cached.
-    - cron: "17 5 * * 1"
+    # Daily import into production at 05:17 UTC (an hour after the places import, so it can reuse the UK
+    # extract that run cached). Each run writes at most --max-rows-written D1 rows, so a big change lands over
+    # several days; a run with nothing to change only reads. Preview is never imported on a schedule.
+    - cron: "17 5 * * *"
   workflow_dispatch:
     inputs:
       target:
@@ -25,6 +26,14 @@ on:
         type: choice
         options: [production, preview]
         default: production
+      dry_run:
+        description: Only report the changes and their estimated D1 writes; write nothing
+        type: boolean
+        default: false
+      max_rows_written:
+        description: D1 rows-written budget for this run (the account's free plan allows 100,000 a day in total)
+        type: number
+        default: 20000
 
 concurrency:
   # Superseded PR runs are cancelled. Other runs never wait on each other here: imports serialise per target below.
@@ -109,7 +118,13 @@ jobs:
           restore-keys: routes-copernicus-glo30-
       - name: Import
         working-directory: pipelines/routes
-        run: uv sync --locked && uv run routes-import --config pilot-routes.json --target "$TARGET"
+        env:
+          DRY_RUN: ${{ inputs.dry_run || false }}
+          MAX_ROWS_WRITTEN: ${{ inputs.max_rows_written || 20000 }}
+        run: |
+          arguments=(--config pilot-routes.json --target "$TARGET" --max-rows-written "$MAX_ROWS_WRITTEN")
+          if [ "$DRY_RUN" = "true" ]; then arguments+=(--dry-run); fi
+          uv sync --locked && uv run routes-import "${arguments[@]}"
       # Saved even when the import fails (e.g. a D1 error), which is exactly when a retry would want them.
       - uses: actions/cache/save@v6
         if: always() && steps.cached-extract.outputs.cache-matched-key == ''

@@ -2,6 +2,7 @@
 
 import hashlib
 import subprocess
+import time
 import urllib.request
 from pathlib import Path
 
@@ -35,9 +36,17 @@ def download_verified(url: str, target: Path) -> Path:
     return target
 
 
-def read_published_md5(url: str) -> str:
-    with urllib.request.urlopen(url + ".md5", timeout=60) as response:
-        return response.read().decode().split()[0]
+def read_published_md5(url: str, attempts: int = 3) -> str:
+    for attempt in range(1, attempts + 1):
+        try:
+            with urllib.request.urlopen(url + ".md5", timeout=60) as response:
+                return response.read().decode().split()[0]
+        except OSError:  # includes URLError and timeouts
+            if attempt == attempts:
+                raise
+            print(f"  retrying {url}.md5")
+            time.sleep(10 * attempt)
+    raise AssertionError("unreachable")
 
 
 def file_md5(path: Path) -> str:

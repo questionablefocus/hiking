@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .config import Exclusion, RunConfig
-from .d1_import import Provenance, write_import_sql
+from .d1_import import Provenance
 from .dem import DemSampler, prepare_copernicus_mosaics
 from .discovery import RunPlan, plan_run
 from .download import download_verified
@@ -39,7 +39,6 @@ class RunOutput:
 @dataclass(frozen=True)
 class RunFiles:
     objects_root: Path
-    import_sql: Path
     quality_report: Path
 
 
@@ -118,10 +117,9 @@ def measure_families(
 def write_run_files(output: RunOutput, work_dir: Path) -> RunFiles:
     objects_root = work_dir / "r2"
     write_objects(output.objects, objects_root)
-    import_sql = write_import_sql(output.rows, output.provenance, work_dir / "import.sql")
     report = work_dir / "quality-report.md"
     report.write_text(quality_report(output.quality))
-    return RunFiles(objects_root, import_sql, report)
+    return RunFiles(objects_root, report)
 
 
 def _slug_requests(families: list[RouteFamily], names: dict[int, str]) -> list[SlugRequest]:

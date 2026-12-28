@@ -6,6 +6,7 @@ mosaicked per pixel width, because mixing them would resample, and blur, one gro
 
 import math
 import subprocess
+import time
 import urllib.error
 import urllib.request
 from collections import defaultdict
@@ -21,6 +22,7 @@ from .download import download
 
 COPERNICUS_BUCKET_URL = "https://copernicus-dem-30m.s3.amazonaws.com"
 MOSAIC_GLOB = "copernicus-glo30-*px.vrt"
+SEA_TILES_FILE = "sea-tiles.txt"
 POINTS_PER_WINDOW = 2000
 
 BoundingBox = tuple[float, float, float, float]  # min_lon, min_lat, max_lon, max_lat
@@ -33,16 +35,21 @@ def prepare_copernicus_mosaics(bboxes: Iterable[BoundingBox], tiles_dir: Path) -
 
 
 def download_copernicus_tiles(bboxes: Iterable[BoundingBox], tiles_dir: Path) -> list[Path]:
-    """Tiles that are all sea don't exist in the bucket (it answers 403 or 404) and are skipped.
-    Any other failure stops the run, so a flaky connection can't silently leave a hole in the heights."""
+    """Tiles that are all sea don't exist in the bucket (it answers 403 or 404) and are skipped; they're listed
+    in sea-tiles.txt so later runs don't ask again. Any other failure stops the run, so a flaky connection can't
+    silently leave a hole in the heights."""
+    sea_tiles_file = tiles_dir / SEA_TILES_FILE
+    sea_tiles = set(sea_tiles_file.read_text().split()) if sea_tiles_file.exists() else set()
     tiles = []
     for name in sorted({name for bbox in bboxes for name in copernicus_tile_names(bbox)}):
         target = tiles_dir / f"{name}.tif"
         url = f"{COPERNICUS_BUCKET_URL}/{name}/{name}.tif"
-        if not target.exists() and not _remote_file_exists(url):
-            print(f"  no tile {name} (all sea)")
+        if name in sea_tiles or (not target.exists() and not _remote_file_exists(url)):
+            sea_tiles.add(name)
             continue
         tiles.append(download(url, target))
+    tiles_dir.mkdir(parents=True, exist_ok=True)
+    sea_tiles_file.write_text("".join(f"{name}\n" for name in sorted(sea_tiles)))
     return tiles
 
 
@@ -57,14 +64,20 @@ def copernicus_tile_names(bbox: BoundingBox) -> list[str]:
     return names
 
 
-def _remote_file_exists(url: str) -> bool:
-    try:
-        urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30).close()
-    except urllib.error.HTTPError as error:
-        if error.code in (403, 404):
-            return False
-        raise
-    return True
+def _remote_file_exists(url: str, attempts: int = 3) -> bool:
+    for attempt in range(1, attempts + 1):
+        try:
+            urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30).close()
+            return True
+        except urllib.error.HTTPError as error:
+            if error.code in (403, 404):
+                return False
+            raise
+        except OSError:  # a timeout or dropped connection: ask again
+            if attempt == attempts:
+                raise
+            time.sleep(10 * attempt)
+    raise AssertionError("unreachable")
 
 
 def build_mosaics(tiles: list[Path], mosaics_dir: Path) -> list[Path]:

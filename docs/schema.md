@@ -4,7 +4,7 @@ The D1 tables, by database. Migrations live in `migrations/<database>/` and are 
 
 ## core
 
-The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country live here; plans and route books will join them later. Migrations: [`0002_routes.sql`](../migrations/core/0002_routes.sql) and [`0003_routes_import.sql`](../migrations/core/0003_routes_import.sql) and [`0004_route_slug_aliases.sql`](../migrations/core/0004_route_slug_aliases.sql).
+The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country live here; plans and route books will join them later. Migrations: [`0002_routes.sql`](../migrations/core/0002_routes.sql) and [`0003_routes_import.sql`](../migrations/core/0003_routes_import.sql), [`0004_route_slug_aliases.sql`](../migrations/core/0004_route_slug_aliases.sql) and [`0005_routes_diff_load.sql`](../migrations/core/0005_routes_diff_load.sql).
 
 ### `routes`
 
@@ -57,7 +57,7 @@ WHERE routes_fts MATCH 'downs' ORDER BY rank;
 
 Write to `routes` with `INSERT … ON CONFLICT (id) DO UPDATE`, never `INSERT OR REPLACE`: a replace deletes the old row without firing the delete trigger (SQLite only fires it with recursive triggers on), which would leave a stale entry in the index. `wrangler d1 export` can't export databases with virtual tables, so drop `routes_fts` from a copy first if you need an export.
 
-After each load the import job runs the index's `integrity-check`, and rebuilds it (`INSERT INTO routes_fts (routes_fts) VALUES ('rebuild')`) only if that fails, for example if a `VACUUM` renumbered `routes` rowids (the primary key is text). A rebuild rewrites the whole index, so it isn't done every run.
+After each load the import job runs the index's `integrity-check` (reads only) and warns if it fails, for example if a `VACUUM` renumbered `routes` rowids (the primary key is text). Then rebuild it by hand with `INSERT INTO routes_fts (routes_fts) VALUES ('rebuild')`: a rebuild rewrites the whole index (a few thousand rows written), so the job never does it on its own.
 
 ### `route_aliases`
 
@@ -86,13 +86,13 @@ SELECT routes.slug FROM route_slug_aliases JOIN routes ON routes.id = route_slug
 WHERE route_slug_aliases.old_slug = ?;
 ```
 
-### `routes_staging`
+### How the routes import writes
 
-Same columns as `routes`, with no indexes, checks or triggers. The import job loads each run here, then in a few set-based statements records aliases, deletes routes it didn't see, upserts into `routes`, writing only rows whose data changed (the steps are in `pipelines/routes/src/hiking_routes/d1_import.py`). It's empty between runs.
+The import reads the live `routes` rows and the two alias tables, compares them with its run, and writes only the differences: inserts, updates of the changed columns, deletes, and the alias upkeep. D1's free plan allows 100,000 rows written a day across the account, and a run has a budget (`--max-rows-written`, default 20,000), so changes are applied a route family at a time (removals first, then `nwn`, `iwn`, `rwn` routes, each route before its stages and variants) until the next family would go over it. The rest wait for the next run, which is recorded in `import_runs` as `partial`. A run with nothing to change writes only its `import_runs` row. (`routes_staging`, used by the first version of the import, was dropped in migration 0005.)
 
 ### `import_runs`
 
-One row per successful import run, so the app can say which extract and date the data was built from. The routes job writes it as the last statement of its load, so a failed load leaves no row. (`places-gb` has its own `import_runs` for the places job.)
+One row per import run that loaded its changes, so the app can say which extract and date the data was built from. The routes job writes it as the last statement of its load, so a failed load leaves no row. (`places-gb` has its own `import_runs` for the places job.)
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -102,9 +102,10 @@ One row per successful import run, so the app can say which extract and date the
 | `source_timestamp` | TEXT or NULL | ISO 8601 UTC time the extract's data was cut (its `osmosis_replication_timestamp`). |
 | `started_at`, `finished_at` | TEXT | ISO 8601 UTC. `started_at` is also every row's `imported_at`; `finished_at` is when the load into D1 finished. |
 | `row_count` | INTEGER | Rows in `routes` after the run. |
-| `status` | TEXT | `succeeded`. |
+| `status` | TEXT | `succeeded` when the run applied every change, or `partial` when it stopped at its write budget and left some for the next run. Only `succeeded` runs mean the data matches `source_timestamp`. |
+| `pending_changes` | INTEGER | Row changes (inserts, updates, deletes) left for the next run. 0 when `succeeded`. Added in migration 0005. |
 
-Index `import_runs_dataset_finished_at (dataset, finished_at)`. The latest data: `SELECT * FROM import_runs WHERE dataset = 'routes' ORDER BY finished_at DESC LIMIT 1`.
+Index `import_runs_dataset_finished_at (dataset, finished_at)`. The latest complete data: `SELECT * FROM import_runs WHERE dataset = 'routes' AND status = 'succeeded' ORDER BY finished_at DESC LIMIT 1`.
 
 ## places
 

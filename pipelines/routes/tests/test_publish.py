@@ -1,6 +1,7 @@
-"""Loading a run with Wrangler: objects first, then the rows, then cleaning up; unchanged objects aren't re-sent.
+"""Loading a run with Wrangler: only real changes are written, within a budget, objects before rows.
 
-Wrangler is replaced by an in-memory bucket and database that answer the same commands.
+Wrangler is replaced by a fake that runs D1 commands against SQLite with the real migrations/core and keeps R2
+objects in memory, so the whole publish step runs as it would against Cloudflare.
 """
 
 import json
@@ -9,40 +10,53 @@ from pathlib import Path
 import pytest
 
 from hiking_routes import publish as publishing
-from hiking_routes.r2_objects import R2Object, write_objects
+from hiking_routes.publish import MANIFEST_KEY, RunToPublish
+
+from .core_database import migrated_core_database
+from .dem_fixtures import write_dem
+from .osm_fixtures import configured_route
+from .run_fixtures import build_test_run, osm_for_test_way, rename_relation
 
 
 class FakeCloudflare:
     def __init__(self):
+        self.database = migrated_core_database()
         self.bucket: dict[str, bytes] = {}
-        self.route_keys: set[str] = set()  # what the routes table points at
-        self.puts: list[str] = []
         self.events: list[str] = []
-        self.next_route_keys: set[str] = set()
 
     def wrangler(self, *arguments: str, capture: bool = False) -> str:
         if arguments[:2] == ("d1", "execute") and "--command" in arguments:
-            rows = [{"geometry_key": key, "profile_key": key} for key in sorted(self.route_keys)]
-            return json.dumps([{"results": rows}])
+            sql = arguments[arguments.index("--command") + 1]
+            return json.dumps([{"results": [dict(row) for row in self.database.execute(sql)]}])
         if arguments[:2] == ("d1", "execute") and "--file" in arguments:
             self.events.append("load rows")
-            self.route_keys = set(self.next_route_keys)
-            return ""
-        command, path = arguments[2], arguments[3].split("/", 1)[1]
+            self.database.executescript(Path(arguments[arguments.index("--file") + 1]).read_text())
+            return "Executed"
+        command, key = arguments[2], arguments[3].split("/", 1)[1]
         if command == "put":
-            self.bucket[path] = Path(arguments[arguments.index("--file") + 1]).read_bytes()
-            self.puts.append(path)
-            self.events.append(f"put {path}")
+            self.bucket[key] = Path(arguments[arguments.index("--file") + 1]).read_bytes()
+            self.events.append(f"put {key}")
             return ""
         if command == "get":
-            if path not in self.bucket:
+            if key not in self.bucket:
                 raise RuntimeError("The specified key does not exist.")
-            return self.bucket[path].decode()
+            return self.bucket[key].decode()
         if command == "delete":
-            self.bucket.pop(path)
-            self.events.append(f"delete {path}")
+            self.bucket.pop(key)
+            self.events.append(f"delete {key}")
             return ""
         raise AssertionError(arguments)
+
+    def puts(self) -> list[str]:
+        return sorted(event.removeprefix("put ") for event in self.events if event.startswith("put "))
+
+    def import_runs(self) -> list[dict]:
+        return [
+            dict(row) for row in self.database.execute("SELECT status, pending_changes FROM import_runs ORDER BY id")
+        ]
+
+    def route_ids(self) -> set[str]:
+        return {row["id"] for row in self.database.execute("SELECT id FROM routes")}
 
 
 @pytest.fixture
@@ -52,38 +66,89 @@ def cloudflare(monkeypatch):
     return fake
 
 
-def run(cloudflare: FakeCloudflare, tmp_path: Path, bodies: dict[str, bytes]) -> None:
-    objects = [R2Object(key, "application/json", body) for key, body in bodies.items()]
-    root = tmp_path / f"run-{len(cloudflare.events)}"
-    write_objects(objects, root)
-    cloudflare.next_route_keys = set(bodies)
-    cloudflare.puts.clear()
-    import_sql = root / "import.sql"
-    import_sql.write_text("-- rows")
-    publishing.publish(publishing.TARGETS["preview"], objects, root, import_sql)
+@pytest.fixture
+def sampler(tmp_path):
+    return write_dem(tmp_path / "dem.tif", lambda lons: 100 + 10_000 * lons)
 
 
-def test_objects_are_uploaded_before_the_rows_are_loaded(cloudflare, tmp_path):
-    run(cloudflare, tmp_path, {"routes/a/profile.json": b"a1", "routes/b/profile.json": b"b1"})
-
-    assert cloudflare.events.index("load rows") > cloudflare.events.index("put routes/a/profile.json")
-    assert cloudflare.bucket["routes/a/profile.json"] == b"a1"
-
-
-def test_a_second_run_uploads_only_what_changed_and_deletes_what_dropped_out(cloudflare, tmp_path):
-    run(cloudflare, tmp_path, {"routes/a/profile.json": b"a1", "routes/b/profile.json": b"b1"})
-
-    run(cloudflare, tmp_path, {"routes/a/profile.json": b"a2", "routes/c/profile.json": b"c1"})
-
-    assert sorted(cloudflare.puts) == ["routes/_manifest.json", "routes/a/profile.json", "routes/c/profile.json"]
-    assert "routes/b/profile.json" not in cloudflare.bucket
-    assert cloudflare.events[-2:] == ["delete routes/b/profile.json", "put routes/_manifest.json"]
+def publish(cloudflare, tmp_path, sampler, osm, imported_at="2026-12-28T12:00:00Z", routes=None, **options):
+    cloudflare.events.clear()
+    output, files = build_test_run(osm, tmp_path, sampler, routes=routes, imported_at=imported_at)
+    run = RunToPublish(output.rows, output.objects, files.objects_root, output.provenance)
+    options.setdefault("max_rows_written", 20_000)
+    return publishing.publish(publishing.TARGETS["preview"], run, tmp_path / "work", **options)
 
 
-def test_an_unchanged_run_uploads_nothing_but_the_manifest(cloudflare, tmp_path):
-    bodies = {"routes/a/profile.json": b"a1", "routes/b/profile.json": b"b1"}
-    run(cloudflare, tmp_path, bodies)
+def test_a_first_run_uploads_every_object_before_loading_every_row(cloudflare, tmp_path, sampler):
+    batch = publish(cloudflare, tmp_path, sampler, osm_for_test_way())
 
-    run(cloudflare, tmp_path, bodies)
+    assert batch.status == "succeeded"
+    assert len(cloudflare.route_ids()) == 4
+    assert len(cloudflare.puts()) == 4 * 2 + 1  # two objects per row, and the manifest
+    assert cloudflare.events.index("load rows") > cloudflare.events.index("put routes/osm-relation-1/profile.json")
+    assert cloudflare.events[-1] == f"put {MANIFEST_KEY}"
 
-    assert cloudflare.puts == ["routes/_manifest.json"]
+
+def test_an_unchanged_run_writes_no_rows_and_uploads_nothing(cloudflare, tmp_path, sampler):
+    publish(cloudflare, tmp_path, sampler, osm_for_test_way())
+    rows_before = [dict(row) for row in cloudflare.database.execute("SELECT * FROM routes ORDER BY id")]
+
+    batch = publish(cloudflare, tmp_path, sampler, osm_for_test_way(), imported_at="2027-01-04T12:00:00Z")
+
+    assert batch.applied == []
+    assert batch.statements[0].startswith("INSERT INTO import_runs")  # the only statement loaded
+    assert len(batch.statements) == 1
+    assert [dict(row) for row in cloudflare.database.execute("SELECT * FROM routes ORDER BY id")] == rows_before
+    assert cloudflare.puts() == []
+
+
+def test_a_removed_variant_is_deleted_with_its_objects(cloudflare, tmp_path, sampler):
+    publish(cloudflare, tmp_path, sampler, osm_for_test_way())
+    osm = osm_for_test_way()
+    members, tags = osm.relations[1]
+    osm.relations[1] = ([member for member in members if member[1] != 4], tags)
+
+    publish(cloudflare, tmp_path, sampler, osm, imported_at="2027-01-04T12:00:00Z")
+
+    assert "osm:relation:4" not in cloudflare.route_ids()
+    assert "routes/osm-relation-4/geometry.geojson" not in cloudflare.bucket
+    assert f"put {MANIFEST_KEY}" in cloudflare.events
+
+
+def test_a_run_over_its_budget_stops_between_families_and_the_next_run_finishes(cloudflare, tmp_path, sampler):
+    osm = osm_for_test_way()
+    osm.path_along(30, 3000, [0.020, 0.030])  # a second route, so there are two families to load
+    osm.relation(9, [("w", 30, "")], type="route", route="hiking", network="rwn", name="Other Way")
+    members, tags = osm.relations[1]
+    osm.relations[1] = (members, {**tags, "network": "nwn"})
+
+    routes = [configured_route(), configured_route(relation_id=9, slug="other-way")]
+    first = publish(cloudflare, tmp_path, sampler, osm, routes=routes, max_rows_written=40)
+
+    assert first.status == "partial"
+    assert cloudflare.route_ids() == {"osm:relation:1", "osm:relation:2", "osm:relation:3", "osm:relation:4"}
+    assert not any(key.startswith("routes/osm-relation-9/") for key in cloudflare.bucket)  # held back with its row
+    assert cloudflare.import_runs()[-1] == {"status": "partial", "pending_changes": 1}
+
+    second = publish(cloudflare, tmp_path, sampler, osm, routes=routes, max_rows_written=40)
+
+    assert second.status == "succeeded"
+    assert "osm:relation:9" in cloudflare.route_ids()
+    assert cloudflare.import_runs()[-1] == {"status": "succeeded", "pending_changes": 0}
+
+
+def test_a_dry_run_reports_the_changes_and_writes_nothing(cloudflare, tmp_path, sampler):
+    publish(cloudflare, tmp_path, sampler, osm_for_test_way())
+    changes_before = cloudflare.database.total_changes
+
+    batch = publish(
+        cloudflare,
+        tmp_path,
+        sampler,
+        rename_relation(osm_for_test_way(), 3, "Test Way (Eastern Section)"),
+        dry_run=True,
+    )
+
+    assert [dict(unit.changes) for unit in batch.applied] == [{"update": 1}]
+    assert cloudflare.database.total_changes == changes_before
+    assert cloudflare.puts() == []
