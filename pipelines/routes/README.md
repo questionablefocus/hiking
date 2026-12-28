@@ -18,6 +18,7 @@ uv run routes-import --config pilot-routes.json --target local
 | `local` | `CORE_DB` in `.wrangler/state` (what `pnpm dev` reads) | `hiking-assets`, local | `pnpm db:migrate:local` first |
 | `preview` | `hiking-preview-core` | `hiking-preview-assets` | `wrangler login` or `CLOUDFLARE_API_TOKEN` |
 | `production` | `hiking-core` | `hiking-assets` | the same; normally run by CI |
+| `seed` | none: writes [`fixtures/seed/routes/`](../../fixtures/seed/routes/) (or `--seed-dir`) | | nothing; for the app's dev, test and preview loaders |
 
 Downloads are cached in `~/.cache/hiking-data/` (override with `--cache-dir` or `HIKING_DATA_CACHE`): the Geofabrik UK extract (2.3 GB, replaced when Geofabrik's published md5 changes) and the Copernicus tiles around the routes (about 1 GB, never change). A run takes about 30 seconds of compute once those are cached, then a minute or two of uploads (a local run uploads one object at a time, so about 3 minutes).
 
@@ -54,6 +55,7 @@ Climb uses a **3 m hysteresis threshold**: keep a reference height, and count a 
 | `dem.py`, `elevation.py` | Copernicus tiles and height lookup; the 25 m profile and the 3 m climb rule. |
 | `route_rows.py`, `slugs.py`, `r2_objects.py` | The `core.routes` row, its slug, and its two R2 objects. |
 | `d1_import.py`, `publish.py` | The import SQL, and loading it all with Wrangler. |
+| `seed.py` | `--target seed`: the run as files for the app's seed loaders. |
 
 ## Development
 

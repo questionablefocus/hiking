@@ -5,5 +5,11 @@
   "sortTailwindcss": {
     "stylesheet": "./app/app.css"
   },
-  "ignorePatterns": ["worker-configuration.d.ts", "pnpm-lock.yaml", "**/*.md", "data-spike/output/**"]
+  "ignorePatterns": [
+    "worker-configuration.d.ts",
+    "pnpm-lock.yaml",
+    "**/*.md",
+    "data-spike/output/**",
+    "fixtures/seed/**/r2/**"
+  ]
 }

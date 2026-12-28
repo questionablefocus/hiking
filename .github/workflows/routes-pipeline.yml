@@ -5,12 +5,14 @@ on:
     paths:
       - "pipelines/routes/**"
       - "migrations/core/**"
+      - "fixtures/seed/routes/**"
       - ".github/workflows/routes-pipeline.yml"
   push:
     branches: [main]
     paths:
       - "pipelines/routes/**"
       - "migrations/core/**"
+      - "fixtures/seed/routes/**"
       - ".github/workflows/routes-pipeline.yml"
 
 concurrency:

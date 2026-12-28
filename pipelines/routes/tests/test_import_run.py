@@ -4,8 +4,6 @@ The generated SQL runs against SQLite with the real migrations/core, the same SQ
 """
 
 import json
-import sqlite3
-from pathlib import Path
 
 import pytest
 
@@ -14,19 +12,14 @@ from hiking_routes.d1_import import Provenance
 from hiking_routes.importer import measure_families, stitch_families, write_run_files
 from hiking_routes.osm_model import load_route_data
 
+from .core_database import migrated_core_database
 from .dem_fixtures import write_dem
 from .osm_fixtures import ROUTE_ID, OsmFixture, configured_route
-
-MIGRATIONS = sorted((Path(__file__).parents[3] / "migrations" / "core").glob("*.sql"))
 
 
 @pytest.fixture
 def database():
-    connection = sqlite3.connect(":memory:")
-    connection.row_factory = sqlite3.Row
-    for migration in MIGRATIONS:
-        connection.executescript(migration.read_text())
-    return connection
+    return migrated_core_database()
 
 
 @pytest.fixture
