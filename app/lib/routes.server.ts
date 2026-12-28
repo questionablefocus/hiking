@@ -195,8 +195,8 @@ export async function listRoutes(filters: RouteFilters = {}): Promise<RouteSumma
   return routeSummariesFrom(results);
 }
 
-async function findRouteRowBySlug(slug: string): Promise<RouteDetailRow | null> {
-  return env.CORE_DB.prepare("SELECT * FROM routes WHERE slug = ?").bind(slug).first<RouteDetailRow>();
+async function findRouteRow(column: "slug" | "id", value: string): Promise<RouteDetailRow | null> {
+  return env.CORE_DB.prepare(`SELECT * FROM routes WHERE ${column} = ?`).bind(value).first<RouteDetailRow>();
 }
 
 async function findParentLink(parentId: string | null): Promise<RouteLink | null> {
@@ -214,8 +214,17 @@ async function listChildRouteRows(parentId: string): Promise<RouteSummaryRow[]> 
   return results;
 }
 
-export async function findRouteBySlug(slug: string): Promise<RouteDetail | null> {
-  const row = await findRouteRowBySlug(slug);
+export function findRouteBySlug(slug: string): Promise<RouteDetail | null> {
+  return findRouteBy("slug", slug);
+}
+
+/** A route by its ID, which saved plans keep because slugs can change. */
+export function findRouteById(id: string): Promise<RouteDetail | null> {
+  return findRouteBy("id", id);
+}
+
+async function findRouteBy(column: "slug" | "id", value: string): Promise<RouteDetail | null> {
+  const row = await findRouteRow(column, value);
   if (!row) return null;
   const [parent, childRows] = await Promise.all([findParentLink(row.parent_id), listChildRouteRows(row.id)]);
   const [summary, ...children] = await routeSummariesFrom([row, ...childRows]);

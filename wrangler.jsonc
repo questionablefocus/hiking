@@ -17,7 +17,16 @@
   "routes": [{ "pattern": "hiking.questionablefocus.com", "custom_domain": true }],
 
   // BASEMAP: openfreemap or protomaps (app/lib/basemap.ts). Production stays on OpenFreeMap until we switch.
-  "vars": { "APP_ENVIRONMENT": "production", "BASEMAP": "openfreemap" },
+  // TURNSTILE_SITE_KEY is public. Its secret, TURNSTILE_SECRET_KEY, is a Worker secret (production) and a Preview
+  // base config secret (PR previews). Local runs use Cloudflare's always-pass test secret from .dev.vars.example.
+  "vars": {
+    "APP_ENVIRONMENT": "production",
+    "BASEMAP": "openfreemap",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAHGMySllb49ssgss",
+  },
+  "secrets": { "required": ["TURNSTILE_SECRET_KEY"] },
+  // Saving trip plans: at most 10 a minute from one IP address.
+  "ratelimits": [{ "name": "PLAN_CREATIONS", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
   "d1_databases": [
     {
       "binding": "CORE_DB",
@@ -38,7 +47,8 @@
   // so every binding is redeclared here against the hiking-preview-* resources.
   "previews": {
     "version_metadata": { "binding": "VERSION_METADATA" },
-    "vars": { "APP_ENVIRONMENT": "preview", "BASEMAP": "protomaps" },
+    "vars": { "APP_ENVIRONMENT": "preview", "BASEMAP": "protomaps", "TURNSTILE_SITE_KEY": "0x4AAAAAAHGMySllb49ssgss" },
+    "ratelimits": [{ "name": "PLAN_CREATIONS", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }],
     "d1_databases": [
       {
         "binding": "CORE_DB",

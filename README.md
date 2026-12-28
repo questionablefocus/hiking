@@ -35,7 +35,7 @@ Items marked *(built)* are live. The rest are planned.
 - *(built)* Adjust by hand: stay somewhere else nearby, or drag a day's end along its profile; the later days re-plan.
 - *(built)* A day-by-day itinerary: distance, climb, estimated time, a small elevation profile, water, shops and pubs on the way, and where you're sleeping. The days and nights show on the map.
 - *(built)* Export a plan as GPX (one track with the nights as waypoints, or a track for each day) and print the itinerary.
-- Save a plan and share it by link.
+- *(built)* Save a plan and share it by link (no account needed; editing a shared plan saves a copy).
 - Save a planned trip for offline use on the trail: map, itinerary and your position on the route.
 
 ### Works on any device
@@ -117,7 +117,7 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 
 Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`, walking time and the climb rule in `app/lib/walking-time.ts`), `workers/app.ts` is the Worker entry (it answers basemap requests itself, in `workers/basemap-tiles.ts`, and hands everything else to React Router), `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests.
 
-Pages: `/` (browse and search), `/routes/:slug` (a route) and `/routes/:slug/plan` (the trip planner). The routes API, all cacheable for a few minutes or revalidated by ETag:
+Pages: `/` (browse and search), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner; `?from=<plan id>` starts from a saved plan) and `/plans/:id` (a saved plan). The routes API, all cacheable for a few minutes or revalidated by ETag:
 
 | Endpoint | Returns |
 |---|---|
@@ -127,6 +127,7 @@ Pages: `/` (browse and search), `/routes/:slug` (a route) and `/routes/:slug/pla
 | `GET /api/routes/:slug/profile` | The elevation profile (heights every 25 m) |
 | `GET /api/routes/:slug/gpx` | A GPX download with the licence notices |
 | `GET /api/routes/:slug/places?radius=…&categories=…` | Places within `radius` metres of the route (default 2000, at most 5000), in the order you reach them, with each one's distance off the route and km along it. `categories` is a comma list (default all) |
+| `POST /api/plans` | Saves a trip plan and returns its link. Needs a Turnstile token, and allows 10 saves a minute from one IP address. The format is in [docs/schema.md](docs/schema.md#plans) |
 
 The self-hosted Protomaps basemap (PLAN A5), read from the PMTiles archive that `basemap/current.json` in R2 names (see [the basemap refresh](#data-pipelines)):
 
@@ -200,7 +201,16 @@ All in the **Questionable Focus** account (`0ac8324553f5b1429dcffdb31b30a309`), 
 | `PLACES_GB_DB` | D1 (`migrations/places-gb`) | `hiking-places-gb` | `hiking-preview-places-gb` |
 | `ASSETS_BUCKET` | R2 | `hiking-assets` | `hiking-preview-assets` |
 
+| `PLAN_CREATIONS` | Rate limiting | 10 plan saves a minute per IP | Same |
+
 The D1 databases live in Western Europe (`weur`). Add a migration with `pnpm exec wrangler d1 migrations create CORE_DB <name>` (or `PLACES_GB_DB`).
+
+### Turnstile
+
+Saving a trip plan is protected by [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/). The widget "Hiking: saving trip plans" (managed mode) allows `hiking.questionablefocus.com` and `questionable-focus.workers.dev` (so PR previews work).
+- The site key is public, in `TURNSTILE_SITE_KEY` in `wrangler.jsonc`.
+- The secret is `TURNSTILE_SECRET_KEY`. It's a Worker secret for production (`wrangler secret put TURNSTILE_SECRET_KEY`) and a Preview base config secret for every PR preview (`wrangler preview base-config secret put TURNSTILE_SECRET_KEY`). It's never in the repo. To rotate it, roll the widget's secret in the dashboard and run both commands again.
+- Locally (`pnpm dev`, `pnpm preview`, Playwright), copy `.dev.vars.example` to `.dev.vars` (Playwright does this for you). It holds Cloudflare's always-pass test secret, and pages served on localhost use the matching test site key. The Worker tests stand in for Turnstile entirely (`vitest.config.ts`).
 
 ### GitHub secret
 

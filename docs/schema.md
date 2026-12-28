@@ -4,7 +4,7 @@ The D1 tables, by database. Migrations live in `migrations/<database>/` and are 
 
 ## core
 
-The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country live here; plans and route books will join them later. Migrations: [`0002_routes.sql`](../migrations/core/0002_routes.sql) and [`0003_routes_import.sql`](../migrations/core/0003_routes_import.sql), [`0004_route_slug_aliases.sql`](../migrations/core/0004_route_slug_aliases.sql) and [`0005_routes_diff_load.sql`](../migrations/core/0005_routes_diff_load.sql).
+The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country and saved trip plans live here; route books will join them later. Migrations: [`0002_routes.sql`](../migrations/core/0002_routes.sql) and [`0003_routes_import.sql`](../migrations/core/0003_routes_import.sql), [`0004_route_slug_aliases.sql`](../migrations/core/0004_route_slug_aliases.sql), [`0005_routes_diff_load.sql`](../migrations/core/0005_routes_diff_load.sql) and [`0006_plans.sql`](../migrations/core/0006_plans.sql).
 
 ### `routes`
 
@@ -106,6 +106,45 @@ One row per import run that loaded its changes, so the app can say which extract
 | `pending_changes` | INTEGER | Row changes (inserts, updates, deletes) left for the next run. 0 when `succeeded`. Added in migration 0005. |
 
 Index `import_runs_dataset_finished_at (dataset, finished_at)`. The latest complete data: `SELECT * FROM import_runs WHERE dataset = 'routes' AND status = 'succeeded' ORDER BY finished_at DESC LIMIT 1`.
+
+### `plans`
+
+Saved trip plans from the multi-day planner (`/routes/<slug>/plan`), shared by link at `/plans/<id>`. Anonymous: there are no accounts, so nobody owns a plan. Editing a shared plan saves a new one; rows are only ever inserted. Written by `POST /api/plans`, which needs a Cloudflare Turnstile token and allows 10 saves a minute from one IP address. Migration: [`0006_plans.sql`](../migrations/core/0006_plans.sql).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT, primary key | Unguessable: 16 random bytes (128 bits) in URL-safe base64, 22 characters. The only thing that gives access to a plan. |
+| `route_id` | TEXT | The `routes.id` the plan is for, when it was saved. Indexed. |
+| `route_slug` | TEXT | The route's slug when it was saved. The page looks the route up by `route_id` first, so later renames don't matter. |
+| `version` | INTEGER | The version of the `plan` JSON format. Currently `1`. |
+| `plan` | TEXT (JSON) | The plan, below. |
+| `created_at`, `updated_at` | TEXT | ISO 8601 UTC. The same for now, since plans aren't edited in place. |
+
+`plan`, version 1:
+
+```json
+{
+  "version": 1,
+  "route": { "id": "osm:relation:77976", "slug": "south-downs-way", "name": "South Downs Way" },
+  "inputs": {
+    "direction": "forward", "fromKm": 0, "toKm": 163.575,
+    "pace": { "kind": "days", "days": 7 },
+    "dayTargets": { "2": { "kind": "distance", "km": 20 } },
+    "restAfterNights": [3],
+    "rules": { "preference": "any", "indoorEveryNthNight": null, "maxOffRouteM": 2000 },
+    "dayEnds": { "4": { "kind": "place", "placeId": "osm:way:365077500" } }
+  },
+  "overnights": {
+    "1": { "place": { "id": "osm:node:…", "name": "The Bucks Head", "category": "guesthouse", "lat": 51.0, "lon": -1.2 },
+           "website": "https://…", "osmUrl": "https://www.openstreetmap.org/node/…", "km": 19.7, "distanceOffRouteM": 890 }
+  },
+  "createdAt": "2026-12-28T18:00:00Z",
+  "updatedAt": "2026-12-28T18:00:00Z"
+}
+```
+
+- `inputs` are the planner's inputs as the person left them (`TripInputs` in `app/lib/trip-planner.ts`): direction, stretch, pace, per-day targets, rest days, rules and any day ends they chose. Keys of `dayTargets` and `dayEnds` are walking-day numbers.
+- `overnights` is a snapshot of where each night was spent when the plan was saved, keyed by night number (PLAN 1.7): the place's ID, name, category and position, plus its website, OSM link and where it is along the route. The plan page ends each night at these places, so a saved plan reads the same even if the places data changes. If a place is no longer in the data, its snapshot stands in for it.
 
 ## places
 
