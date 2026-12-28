@@ -6,6 +6,7 @@ import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { ElevationCredit } from "~/components/ElevationCredit";
 import { HikingMap } from "~/components/HikingMap";
 import { PlanControls } from "~/components/planner/PlanControls";
+import { TripExports } from "~/components/planner/TripExports";
 import { TripItinerary } from "~/components/planner/TripItinerary";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
 import { RoutePanel } from "~/components/RoutePanel";
@@ -21,7 +22,10 @@ import type { Route } from "./+types/plan";
 export async function loader({ params, request }: Route.LoaderArgs) {
   const route = await findRouteBySlug(params.slug);
   if (!route) throw (await redirectFromOldSlug(request, params.slug)) ?? data(null, { status: 404 });
-  return data({ route }, { headers: { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } });
+  return data(
+    { route, pageUrl: new URL(`/routes/${route.slug}/plan`, request.url).href },
+    { headers: { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
+  );
 }
 
 export function headers({ loaderHeaders }: Route.HeadersArgs): Headers {
@@ -41,7 +45,7 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 }
 
 export default function PlanTrip() {
-  const { route } = useLoaderData<typeof loader>();
+  const { route, pageUrl } = useLoaderData<typeof loader>();
   const planner = useTripPlanner(route);
   const routesOnMap = useMemo(() => [route], [route]);
   const routeLines = useRouteLines(routesOnMap);
@@ -61,9 +65,9 @@ export default function PlanTrip() {
   );
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="flex h-dvh flex-col print:h-auto">
       <AppHeader />
-      <div className="relative flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1 print:block">
         <RoutePanel initialSheetPosition="half">
           <article className="space-y-5 p-4">
             <header className="space-y-1">
@@ -77,7 +81,7 @@ export default function PlanTrip() {
               </p>
               <h2 className="text-2xl font-bold text-stone-900">Plan a trip</h2>
             </header>
-            <section aria-label="Elevation profile" className="space-y-2">
+            <section aria-label="Elevation profile" className="space-y-2 print:hidden">
               {planner.routeProfile ? (
                 <ElevationProfileChart
                   profile={planner.routeProfile.profile}
@@ -108,10 +112,20 @@ export default function PlanTrip() {
             ) : (
               <output className="block text-sm text-stone-700">Planning your trip…</output>
             )}
+            {planner.plan && planner.routeProfile?.locator && (
+              <TripExports
+                title={`${planner.plan.days.length}-day trip on the ${route.name}`}
+                slug={route.slug}
+                pageUrl={pageUrl}
+                plan={planner.plan}
+                profile={planner.routeProfile.profile}
+                locator={planner.routeProfile.locator}
+              />
+            )}
           </article>
           <DataSourcesFooter />
         </RoutePanel>
-        <main className="relative min-w-0 flex-1">
+        <main className="relative min-w-0 flex-1 print:hidden">
           <HikingMap
             focusBounds={route.bbox}
             routeLines={routeLines}

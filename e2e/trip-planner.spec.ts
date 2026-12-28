@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { expect, type Page, test } from "@playwright/test";
 
 function itinerary(page: Page) {
@@ -107,4 +109,35 @@ test("dragging a day's end along its profile ends the day sooner and re-plans th
     .toBeLessThan(Number(before) - 2000);
   const firstDayEnd = (await firstDay.locator("p").first().textContent())!.match(/to (\d+\.\d) km/)![1];
   await expect(day(page, 2)).toContainText(`${firstDayEnd} km to`);
+});
+
+test("downloads the plan as GPX, one track with the nights or a track for each day", async ({ page }) => {
+  await openPlanner(page);
+  const exportsSection = page.getByRole("region", { name: "Take it with you" });
+
+  const oneTrackDownload = page.waitForEvent("download");
+  await exportsSection.getByRole("button", { name: "GPX: one track, nights as waypoints" }).click();
+  const oneTrack = await oneTrackDownload;
+  expect(oneTrack.suggestedFilename()).toBe("south-downs-way-trip.gpx");
+  const oneTrackGpx = await readFile(await oneTrack.path(), "utf8");
+  expect(oneTrackGpx.match(/<trk>/g)).toHaveLength(1);
+  expect(oneTrackGpx.match(/<wpt /g)).toHaveLength(6);
+  expect(oneTrackGpx).toContain("© OpenStreetMap contributors, available under the Open Database License (ODbL) 1.0");
+
+  const perDayDownload = page.waitForEvent("download");
+  await exportsSection.getByRole("button", { name: "GPX: a track for each day" }).click();
+  const perDay = await perDayDownload;
+  expect(perDay.suggestedFilename()).toBe("south-downs-way-trip-by-day.gpx");
+  expect((await readFile(await perDay.path(), "utf8")).match(/<trk>/g)).toHaveLength(7);
+});
+
+test("prints just the itinerary", async ({ page }) => {
+  await openPlanner(page);
+
+  await page.emulateMedia({ media: "print" });
+
+  await expect(itinerary(page)).toBeVisible();
+  await expect(page.getByTestId("map")).toBeHidden();
+  await expect(settings(page)).toBeHidden();
+  await expect(page.getByRole("region", { name: "Take it with you" })).toBeHidden();
 });

@@ -25,7 +25,7 @@ export function RoutePanel({
       data-sheet-position={position}
       aria-label="Route panel"
       style={sheetHeightStyle}
-      className={`absolute inset-x-0 bottom-0 z-10 flex h-(--sheet-height) max-h-[calc(100%-var(--sheet-top-clearance))] flex-col rounded-t-2xl bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.15)] md:static md:h-auto md:max-h-none md:w-96 md:shrink-0 md:rounded-none md:border-r md:border-stone-200 md:shadow-none ${
+      className={`absolute inset-x-0 bottom-0 z-10 flex h-(--sheet-height) max-h-[calc(100%-var(--sheet-top-clearance))] flex-col rounded-t-2xl bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.15)] md:static md:h-auto md:max-h-none md:w-96 md:shrink-0 md:rounded-none md:border-r md:border-stone-200 md:shadow-none print:static print:h-auto print:max-h-none print:w-full print:rounded-none print:border-none print:shadow-none ${
         isDragging ? "" : "motion-safe:transition-[height] motion-safe:duration-200 motion-safe:ease-out"
       }`}
     >
@@ -34,11 +34,11 @@ export function RoutePanel({
         aria-label={position === "full" ? "Collapse panel" : "Expand panel"}
         aria-expanded={position !== "peek"}
         {...handleProps}
-        className="flex h-8 w-full shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing md:hidden"
+        className="flex h-8 w-full shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing md:hidden print:hidden"
       >
         <span className="h-1.5 w-12 rounded-full bg-stone-300" />
       </button>
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto print:overflow-visible">{children}</div>
     </section>
   );
 }
