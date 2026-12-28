@@ -39,6 +39,12 @@ function sampleIndexesOf(profile: ElevationProfile, { startIndex = 0, endIndex }
   return { first: Math.max(0, startIndex), last: Math.min(lastIndex, endIndex ?? lastIndex) };
 }
 
+/** Seconds to walk `runM` metres while rising `riseM` metres (negative for downhill), by Tobler's function. */
+export function segmentWalkingSeconds(runM: number, riseM: number): number {
+  if (runM <= 0) return 0;
+  return (runM / 1000 / toblerSpeedKmh(riseM / runM)) * SECONDS_PER_HOUR;
+}
+
 /**
  * Walking time in seconds, at Tobler's standard pace, for the whole route or a stretch of it.
  * Tobler's function is applied to each 25 m segment between samples. Gaps between pieces take no time.
@@ -46,14 +52,14 @@ function sampleIndexesOf(profile: ElevationProfile, { startIndex = 0, endIndex }
 export function estimateWalkingSeconds(profile: ElevationProfile, stretch: ProfileStretch = {}): number {
   const { first, last } = sampleIndexesOf(profile, stretch);
   const { distances_m: distances, elevations_m: elevations } = profile;
-  let hours = 0;
+  let seconds = 0;
   for (let index = first + 1; index <= last; index++) {
-    const runM = distances[index] - distances[index - 1];
-    if (runM <= 0) continue;
-    const slope = (elevations[index] - elevations[index - 1]) / runM;
-    hours += runM / 1000 / toblerSpeedKmh(slope);
+    seconds += segmentWalkingSeconds(
+      distances[index] - distances[index - 1],
+      elevations[index] - elevations[index - 1],
+    );
   }
-  return hours * SECONDS_PER_HOUR;
+  return seconds;
 }
 
 /** How many days to walk a route in, at no more than the daily walking budget. At least one. */
