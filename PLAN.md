@@ -270,16 +270,17 @@ Results are in [data-spike/FINDINGS.md](data-spike/FINDINGS.md), and the approac
 **Follow-ups in progress:** attribution visible in every mobile sheet position, the `/data` licences page, and branch protection on `main`.
 
 ### Data track
-**D1. Route import v1 (pilot)**
-- [ ] Turn the spike scripts into the route import job: config of relation IDs → PBF → join → measure → elevation → `core.routes` + R2 objects.
-- [ ] Idempotent: upsert by ID, remove routes that have dropped out.
-- [ ] Scheduled GitHub Action (weekly).
-- [ ] Fixture-based tests.
+**D1. Route import v1 (pilot)** ✅ *(PRs #27, #28, #37, #40, #44, #45)*
+- [x] `pipelines/routes` (Python): pilot config → UK extract → join → measure → elevation → `core.routes` + R2 objects. Stages and variants are rows of their own.
+- [x] Idempotent: staging table then swap, aliases recorded, `import_runs` provenance.
+- [x] Weekly GitHub Action (Mondays 05:17 UTC) plus manual runs. Preview is seeded from the same job.
+- [x] Fixture-based tests. The real pilot output is committed as seed data in `fixtures/seed/routes/`.
+- [ ] Follow-ups: slug-level aliases, checking the Coast to Coast start point.
 
-**D2. Places import v1 (UK)**
-- [ ] A separate job: `united-kingdom-latest.osm.pbf` → cut to the country boundary → filter by POI tags → `places-gb`.
-- [ ] Its own schedule (weekly).
-- [ ] Tests on fixtures.
+**D2. Places import v1 (UK)** ✅ *(PRs #25, #31, #41, #43)*
+- [x] `pipelines/places` (Python): UK extract → clip to the UK boundary → categorise → centroids → dedupe → `places-gb` (157,977 places).
+- [x] Weekly GitHub Action (Mondays 04:17 UTC), with a guard that refuses to replace the data with a much smaller set.
+- [x] Fixture-based tests (45).
 
 **D3. All UK national and regional routes**
 - [ ] Switch from the pilot ID list to all `nwn` + `rwn` hiking relations in the UK, keeping an override list for exclusions and fixes.
@@ -292,21 +293,22 @@ Results are in [data-spike/FINDINGS.md](data-spike/FINDINGS.md), and the approac
 - [ ] Ireland next (an obvious neighbour), then others. Each new country is a new `places-<cc>` database plus routes added to `core`.
 
 ### App track
-**A1. Browse and search**
-- [ ] Map shows routes in the current view (GeoJSON from the API for now).
-- [ ] Route name search (FTS). No place search in v1.
-- [ ] Route list with distance, ascent and walking time.
-- [ ] Filters: distance, ascent, difficulty, loop or linear.
+**A1. Browse and search** ✅ *(PRs #29, #32, #35)*
+- [x] Map shows the main routes in view.
+- [x] Route name search (FTS) across everywhere. Without a search, the list follows the map view.
+- [x] Route list with distance, ascent and walking time.
+- [x] Filters: distance, ascent, loop or linear. Difficulty filter waits for better `sac_scale` coverage.
 
-**A2. Route page** (server-rendered, shareable URL)
-- [ ] Stats, description, waymark, operator and website links.
-- [ ] Elevation profile chart linked to the map in both directions (hovering one highlights the matching point on the other, with touch support on mobile).
-- [ ] Walking time with a pace setting.
-- [ ] Stage sub-routes, where they exist.
-- [ ] GPX download.
-- [ ] Attribution (1.12) and how fresh the data is.
-- [ ] `/data` licences page.
-- [ ] Meta tags and a link-preview image for sharing.
+**A2. Route page** ✅ *(PRs #26, #39, #46, #47, #49)*
+- [x] Stats (with the official distance when it differs), operator and website links.
+- [x] Elevation profile chart linked to the map in both directions, with touch and keyboard support.
+- [x] Walking time (Tobler's function) with relaxed, average and fast paces.
+- [x] Stages and variants.
+- [x] GPX download with licence metadata.
+- [x] Attribution (1.12) and data freshness from `import_runs`.
+- [x] `/data` licences page (PR #22).
+- [x] Meta and Open Graph tags. A link-preview **image** is deferred.
+- [ ] Follow-ups: hide the difficulty and surface breakdowns when mostly unrecorded, redirect old slugs, show the waymark (later).
 
 **A3. Places to stay along a route**
 - [ ] Decide on the spatial query approach: D1 grid cells or PostGIS through Hyperdrive (deferred until now).
@@ -404,3 +406,5 @@ None right now. New questions get added here as they come up.
 | — | Spike: data model additions in 1.7 (slug, kind, official distance, data-quality fields, length-weighted difficulty and surface, route aliases, place snapshots in plans). | 2026-12-28 |
 | Q33 | South Downs Way places list checked by the user and looks good, so **OSM alone is good enough for places to stay** in v1. | 2026-12-28 |
 | — | Data request contact for the `/data` page: **hiking@questionablefocus.com**. | 2026-12-28 |
+| — | Paces: relaxed is 0.8× Tobler speed, average is 1.0×, fast is 1.2×. Times exclude breaks. | 2026-12-28 |
+| — | Variant ways with no relation of their own aren't imported for now. Old slugs redirect through `route_aliases`. | 2026-12-28 |
