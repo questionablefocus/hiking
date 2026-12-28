@@ -8,6 +8,7 @@ import {
   type PlacesAlongRoute as PlacesState,
   type PlaceToStay,
 } from "~/lib/use-places-along-route";
+import { isWebLink } from "~/lib/web-links";
 
 const PLACES_SHOWN_AT_FIRST = 100;
 const MORE_PLACES_PER_PRESS = 100;
@@ -20,11 +21,6 @@ const PLACE_TO_STAY_CHIP_LABELS: Record<PlaceToStay, string> = {
   guesthouse: "B&Bs",
   hotel: "Hotels",
 };
-
-/** Web links come from OSM tags, which are free text, so only http and https are linked. */
-function isWebLink(url: string | null): url is string {
-  return url !== null && /^https?:\/\//i.test(url);
-}
 
 const chipClassName =
   "inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent-600 aria-pressed:border-accent-700 aria-pressed:bg-accent-700 aria-pressed:text-white border-stone-300 bg-white text-stone-700 hover:bg-stone-100 aria-pressed:hover:bg-accent-800";
