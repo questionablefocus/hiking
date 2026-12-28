@@ -18,6 +18,9 @@ const TILEJSON_CACHE_CONTROL = "public, max-age=3600, stale-while-revalidate=864
 /** Fonts and sprites change only when we move to a new basemaps-assets commit. */
 const ASSET_CACHE_CONTROL = "public, max-age=604800, stale-while-revalidate=2592000";
 
+/** Bump the version when the headers or bodies of cached responses change, so old entries are never served. */
+const EDGE_CACHE_NAME = "basemap-v2";
+
 const TILEJSON_PATH = "/tiles/basemap.json";
 const TILE_PATH_PATTERN = /^\/tiles\/basemap\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.mvt$/;
 const ASSET_PATH_PREFIX = "/tiles/basemap/assets/";
@@ -63,7 +66,7 @@ function withCacheControl(response: Response, cacheControl: string): Response {
  * TileJSON's bounds, so MapLibre seldom asks for them, and the cache can't store a response without a body.)
  */
 async function fromEdgeCache(cacheKey: string, ctx: ExecutionContext, respond: () => Promise<Response>) {
-  const edgeCache = await caches.open("basemap");
+  const edgeCache = await caches.open(EDGE_CACHE_NAME);
   const cached = await edgeCache.match(cacheKey);
   if (cached) return cached;
   const response = await respond();
