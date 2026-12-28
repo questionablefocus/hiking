@@ -1,0 +1,230 @@
+import { env } from "cloudflare:workers";
+
+import type { BoundingBox, LengthShare, RouteDetail, RouteKind, RouteLink, RouteSummary } from "./route-data";
+import { type ElevationProfile, estimateWalkingSeconds } from "./walking-time";
+
+/** Reads `core.routes` (D1) and the route geometry and profiles (R2). Columns are described in docs/schema.md. */
+
+export interface RouteFilters {
+  bbox?: BoundingBox;
+  /** Words from a route's name or ref. Each word matches as a prefix. */
+  nameQuery?: string;
+  minDistanceM?: number;
+  maxDistanceM?: number;
+  maxAscentM?: number;
+  roundtrip?: boolean;
+  kind?: RouteKind;
+  limit?: number;
+}
+
+export const DEFAULT_ROUTE_LIST_LIMIT = 50;
+const WALKING_TIME_CACHE_TTL_SECONDS = 90 * 24 * 60 * 60;
+
+interface RouteSummaryRow {
+  id: string;
+  slug: string;
+  kind: RouteKind;
+  name: string;
+  ref: string | null;
+  distance_m: number;
+  ascent_m: number | null;
+  descent_m: number | null;
+  roundtrip: number;
+  min_lon: number;
+  min_lat: number;
+  max_lon: number;
+  max_lat: number;
+  profile_key: string;
+  imported_at: string;
+}
+
+interface RouteDetailRow extends RouteSummaryRow {
+  parent_id: string | null;
+  source: string;
+  source_ref: string;
+  countries: string;
+  network: string | null;
+  operator: string | null;
+  website: string | null;
+  waymark: string | null;
+  distance_official_m: number | null;
+  ferry_m: number;
+  piece_count: number;
+  min_ele_m: number | null;
+  max_ele_m: number | null;
+  sac_scale_share: string;
+  surface_share: string;
+  geometry_key: string;
+  source_updated_at: string | null;
+}
+
+const SUMMARY_COLUMNS = [
+  "id",
+  "slug",
+  "kind",
+  "name",
+  "ref",
+  "distance_m",
+  "ascent_m",
+  "descent_m",
+  "roundtrip",
+  "min_lon",
+  "min_lat",
+  "max_lon",
+  "max_lat",
+  "profile_key",
+  "imported_at",
+]
+  .map((column) => `routes.${column}`)
+  .join(", ");
+
+/** Turns what someone typed into an FTS5 query that matches each word as a prefix, or null if there are no words. */
+function nameSearchExpression(nameQuery: string): string | null {
+  const words = nameQuery.toLowerCase().match(/[\p{L}\p{N}]+/gu);
+  return words ? words.map((word) => `"${word}"*`).join(" ") : null;
+}
+
+function routeListQuery(filters: RouteFilters): { sql: string; values: (string | number)[] } {
+  const conditions = ["routes.kind = ?"];
+  const values: (string | number)[] = [filters.kind ?? "route"];
+  const addCondition = (condition: string, ...conditionValues: (string | number)[]) => {
+    conditions.push(condition);
+    values.push(...conditionValues);
+  };
+
+  if (filters.bbox) {
+    const [west, south, east, north] = filters.bbox;
+    addCondition(
+      "routes.max_lon >= ? AND routes.min_lon <= ? AND routes.max_lat >= ? AND routes.min_lat <= ?",
+      west,
+      east,
+      south,
+      north,
+    );
+  }
+  if (filters.minDistanceM !== undefined) addCondition("routes.distance_m >= ?", filters.minDistanceM);
+  if (filters.maxDistanceM !== undefined) addCondition("routes.distance_m <= ?", filters.maxDistanceM);
+  if (filters.maxAscentM !== undefined) addCondition("routes.ascent_m <= ?", filters.maxAscentM);
+  if (filters.roundtrip !== undefined) addCondition("routes.roundtrip = ?", filters.roundtrip ? 1 : 0);
+
+  const searchExpression = filters.nameQuery ? nameSearchExpression(filters.nameQuery) : null;
+  if (searchExpression) addCondition("routes_fts MATCH ?", searchExpression);
+  const from = searchExpression ? "routes_fts JOIN routes ON routes.rowid = routes_fts.rowid" : "routes";
+  const orderBy = searchExpression ? "routes_fts.rank, routes.name" : "routes.name";
+
+  values.push(filters.limit ?? DEFAULT_ROUTE_LIST_LIMIT);
+  return {
+    sql: `SELECT ${SUMMARY_COLUMNS} FROM ${from} WHERE ${conditions.join(" AND ")} ORDER BY ${orderBy} LIMIT ?`,
+    values,
+  };
+}
+
+/** Reads a JSON object stored in R2, or null if there is no such object. */
+async function readJsonObject<T>(key: string): Promise<T | null> {
+  const object = await env.ASSETS_BUCKET.get(key);
+  return object ? object.json<T>() : null;
+}
+
+export function readRouteProfile(profileKey: string): Promise<ElevationProfile | null> {
+  return readJsonObject<ElevationProfile>(profileKey);
+}
+
+/**
+ * Walking time at an average pace, worked out from the profile once per import and kept in KV,
+ * so lists of routes don't have to read every profile. Null if the route has no profile in R2.
+ */
+async function averageWalkingSeconds(row: RouteSummaryRow): Promise<number | null> {
+  const cacheKey = `walking-seconds:${row.id}:${row.imported_at}`;
+  const cached = await env.CACHE.get(cacheKey);
+  if (cached !== null) return Number(cached);
+
+  const profile = await readRouteProfile(row.profile_key);
+  if (!profile) {
+    console.warn(`Route ${row.id} has no elevation profile at ${row.profile_key}`);
+    return null;
+  }
+  const seconds = Math.round(estimateWalkingSeconds(profile));
+  await env.CACHE.put(cacheKey, String(seconds), { expirationTtl: WALKING_TIME_CACHE_TTL_SECONDS }).catch((error) =>
+    console.warn(`Couldn't cache the walking time for ${row.id}`, error),
+  );
+  return seconds;
+}
+
+async function routeSummaryFrom(row: RouteSummaryRow): Promise<RouteSummary> {
+  return {
+    slug: row.slug,
+    kind: row.kind,
+    name: row.name,
+    ref: row.ref,
+    distanceM: row.distance_m,
+    ascentM: row.ascent_m,
+    descentM: row.descent_m,
+    roundtrip: row.roundtrip === 1,
+    bbox: [row.min_lon, row.min_lat, row.max_lon, row.max_lat],
+    walkingSeconds: await averageWalkingSeconds(row),
+  };
+}
+
+function routeSummariesFrom(rows: RouteSummaryRow[]): Promise<RouteSummary[]> {
+  return Promise.all(rows.map(routeSummaryFrom));
+}
+
+export async function listRoutes(filters: RouteFilters = {}): Promise<RouteSummary[]> {
+  const { sql, values } = routeListQuery(filters);
+  const { results } = await env.CORE_DB.prepare(sql)
+    .bind(...values)
+    .all<RouteSummaryRow>();
+  return routeSummariesFrom(results);
+}
+
+async function findRouteRowBySlug(slug: string): Promise<RouteDetailRow | null> {
+  return env.CORE_DB.prepare("SELECT * FROM routes WHERE slug = ?").bind(slug).first<RouteDetailRow>();
+}
+
+async function findParentLink(parentId: string | null): Promise<RouteLink | null> {
+  if (!parentId) return null;
+  return env.CORE_DB.prepare("SELECT slug, name FROM routes WHERE id = ?").bind(parentId).first<RouteLink>();
+}
+
+async function listChildRoutes(parentId: string, kind: "stage" | "variant"): Promise<RouteSummary[]> {
+  const { results } = await env.CORE_DB.prepare(
+    `SELECT ${SUMMARY_COLUMNS} FROM routes WHERE parent_id = ? AND kind = ? ORDER BY position, name`,
+  )
+    .bind(parentId, kind)
+    .all<RouteSummaryRow>();
+  return routeSummariesFrom(results);
+}
+
+export async function findRouteBySlug(slug: string): Promise<RouteDetail | null> {
+  const row = await findRouteRowBySlug(slug);
+  if (!row) return null;
+  const [summary, parent, stages, variants] = await Promise.all([
+    routeSummaryFrom(row),
+    findParentLink(row.parent_id),
+    listChildRoutes(row.id, "stage"),
+    listChildRoutes(row.id, "variant"),
+  ]);
+  return {
+    ...summary,
+    id: row.id,
+    source: row.source,
+    sourceRef: row.source_ref,
+    countries: JSON.parse(row.countries) as string[],
+    network: row.network,
+    operator: row.operator,
+    website: row.website,
+    waymark: row.waymark,
+    distanceOfficialM: row.distance_official_m,
+    ferryM: row.ferry_m,
+    pieceCount: row.piece_count,
+    minEleM: row.min_ele_m,
+    maxEleM: row.max_ele_m,
+    sacScaleShare: JSON.parse(row.sac_scale_share) as LengthShare,
+    surfaceShare: JSON.parse(row.surface_share) as LengthShare,
+    importedAt: row.imported_at,
+    sourceUpdatedAt: row.source_updated_at,
+    parent,
+    stages,
+    variants,
+  };
+}
