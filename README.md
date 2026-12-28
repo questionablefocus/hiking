@@ -6,21 +6,26 @@ A web app for finding hiking trails and planning hikes, especially multi-day tri
 
 It's for anyone from occasional day hikers to experienced long-distance walkers. It covers official, named routes (for example the West Highland Way or the Pennine Way). It starts with the UK, with global coverage as the long-term goal.
 
-> Status: **early development.** The app skeleton is live: a map with a mobile bottom sheet or desktop side panel, and a km/miles toggle. Route data is being imported next. See [PLAN.md](./PLAN.md) for the roadmap.
+> Status: **early development.** Live for the 9 pilot routes: browse them on the map or search by name, filter the list, and open a route page with its stats, walking time, an elevation profile linked to the map, stages and variants, and a GPX download. Multi-day planning and places to stay come next. See [PLAN.md](./PLAN.md) for the roadmap.
 
 ## What it does
 
+Items marked *(built)* are live. The rest are planned.
+
 ### Trail discovery
-- Browse official, waymarked hiking routes on a map, or search by route name.
-- Filter by distance, total ascent, difficulty and route type (loop, point-to-point, out-and-back).
+- *(built)* Browse official, waymarked hiking routes on a map, or search by route name.
+- *(built)* Filter by distance, total ascent and route type (loop or linear).
+- Filter by difficulty, and tell point-to-point from out-and-back routes.
 - *(Bonus, later)* Show which trails suit cycling or mountain biking.
 
 ### Trail details
-- Total distance, ascent and descent, highest and lowest point.
-- An elevation profile chart linked to the map (hover the chart to see that point on the trail).
-- Estimated walking time, worked out from distance and climb.
-- Difficulty and surface information where the source data has it.
-- GPX download.
+- *(built)* Total distance (and the official distance where it differs), ascent and descent, highest and lowest point.
+- *(built)* An elevation profile chart linked to the map in both directions: point at the chart to see that spot on the trail, or at the trail to see it on the chart. Works with a mouse, a finger or the arrow keys.
+- *(built)* Estimated walking time (Tobler's hiking function along the elevation profile), at a relaxed, average or fast pace.
+- *(built)* Difficulty and surface breakdowns where the source data has them.
+- *(built)* Stages and variants of a route, each with its own page.
+- *(built)* GPX download, with the data licence notices inside.
+- *(built)* Share-friendly route pages: server-rendered, with a description and Open Graph tags for link previews. A link-preview image is planned.
 
 ### Multi-day planning
 - Split a long route into daily stages, either automatically (from a target distance or time per day, adjustable for each day, with rest days) or by hand.
@@ -30,7 +35,7 @@ It's for anyone from occasional day hikers to experienced long-distance walkers.
 - Save a planned trip for offline use on the trail: map, itinerary and your position on the route.
 
 ### Works on any device
-- Mobile-first and fully responsive. Distances in km or miles.
+- *(built)* Mobile-first and fully responsive. Distances in km or miles (heights in metres or feet).
 
 ### Planned later
 - **Route books:** hand-picked collections of routes for an area, to help people discover routes near home or where they're going on holiday.
@@ -100,7 +105,17 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 | `pnpm db:seed:local` | Load the seed routes (`fixtures/seed/routes/`: the 9 pilot routes with their stages and variants) into local D1 and R2. Run it once after `db:migrate:local` so `pnpm dev` has routes to show (the Worker tests and Playwright seed themselves). `db:seed:preview` loads the same data into the PR preview resources, by hand. The routes import workflow (target `preview`) normally keeps those up to date. Never production. |
 | `pnpm deploy:production` | Build and deploy to production by hand, tagged with the current commit. Normally CI does this. |
 
-Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`), `workers/app.ts` is the Worker entry, `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests.
+Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`, walking time and the climb rule in `app/lib/walking-time.ts`), `workers/app.ts` is the Worker entry, `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests.
+
+Pages: `/` (browse and search) and `/routes/:slug` (a route). The routes API, all cacheable for a few minutes or revalidated by ETag:
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/routes?bbox=w,s,e,n&q=…&minKm=…&maxKm=…&maxAscent=…&loop=true\|false&kind=route\|stage\|variant&limit=…` | Routes matching every filter given: main routes only unless `kind` says otherwise; `q` matches the start of each word of the name or ref |
+| `GET /api/routes/:slug` | One route with its stats, its parent, stages and variants |
+| `GET /api/routes/:slug/geometry` | The route line (GeoJSON) |
+| `GET /api/routes/:slug/profile` | The elevation profile (heights every 25 m) |
+| `GET /api/routes/:slug/gpx` | A GPX download with the licence notices |
 
 Stack notes:
 - React Router v8 in framework mode with server rendering. v8 is the current release of the v7 framework-mode line.
