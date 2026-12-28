@@ -12,6 +12,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
+    // Layout assertions measure settled positions, so skip animations such as the bottom sheet resizing.
+    reducedMotion: "reduce",
     launchOptions: {
       // Headless Chromium needs software WebGL to render the MapLibre map.
       args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
