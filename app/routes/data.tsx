@@ -58,9 +58,8 @@ export default function DataSourcesAndLicences() {
 
         <LicenceSection title="Coming soon: elevation">
           <p>
-            Elevation profiles and climb figures are on the way. Their source is being confirmed: Copernicus
-            WorldDEM-30, or OS Terrain 50 for Great Britain. Its licence notice will appear here when the first figures
-            do.
+            Elevation profiles and climb figures are on the way. They will be produced from Copernicus WorldDEM-30, and
+            its licence notice will appear here when the first figures do.
           </p>
         </LicenceSection>
       </main>

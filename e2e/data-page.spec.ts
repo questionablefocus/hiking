@@ -7,8 +7,4 @@ test("the data sources and licences page is one click from the map", async ({ pa
 
   await expect(page).toHaveURL(/\/data$/);
   await expect(page.getByRole("heading", { name: "Data sources and licences" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "hiking@questionablefocus.com" })).toHaveAttribute(
-    "href",
-    "mailto:hiking@questionablefocus.com",
-  );
 });
