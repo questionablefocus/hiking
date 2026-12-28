@@ -1,4 +1,5 @@
 import { AppHeader } from "~/components/AppHeader";
+import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { HikingMap } from "~/components/HikingMap";
 import { RoutePanel } from "~/components/RoutePanel";
 import { RouteSearchPlaceholder } from "~/components/RouteSearchPlaceholder";
@@ -22,6 +23,7 @@ export default function Home() {
       <div className="relative flex min-h-0 flex-1">
         <RoutePanel>
           <RouteSearchPlaceholder />
+          <DataSourcesFooter />
         </RoutePanel>
         <main className="relative min-w-0 flex-1">
           <HikingMap />
