@@ -436,7 +436,7 @@ Sources: [Limits](https://developers.cloudflare.com/d1/platform/limits/) (2026-1
 | Simultaneous D1 connections per invocation | 6 |
 | `LIKE`/`GLOB` pattern | 50 bytes max |
 | Compound `SELECT` terms | 5 max |
-| Batch limits | Per-statement limits apply to each statement inside `db.batch()`. A batch is atomic. D1 rejects `BEGIN`/`COMMIT`. |
+| Batch limits | Per-statement limits apply to each statement inside `db.batch()`. A batch is one transaction: "If a statement fails or D1 cannot commit the transaction, none of the changes in the batch take effect" ([D1 Worker API](https://developers.cloudflare.com/d1/worker-api/d1-database/)). D1 rejects `BEGIN`/`COMMIT`. |
 | FTS5 | **Yes.** "FTS5 module for full-text search (including `fts5vocab`)." |
 | JSON and math functions | Yes |
 | R*Tree | **⚠ Not on the D1 reference pages.** A Cloudflare changelog entry (2026-11-12) talks about exporting databases with "spatial index tables using the `R*Tree` module", which implies it's enabled. Test `CREATE VIRTUAL TABLE … USING rtree` before relying on it. |
@@ -597,6 +597,8 @@ Sources: [Limits and instance types](https://developers.cloudflare.com/container
 
 ## Attribution snippets
 
+These are the canonical strings to copy into the app. The sections above quote the sources as evidence. The OS and Natural England strings contain a year: use the release year of the data we import, and update it when an import moves to a newer release.
+
 ### App footer / `/data` page
 
 Short footer line, which links to the full page:
@@ -659,9 +661,22 @@ Full notices for the `/data` page. Copy them verbatim, and remove the lines for 
   </p>
 
   <!-- Later: hillshade and weather -->
-  <p>Hillshade: <a href="https://mapterhorn.com/attribution">© Mapterhorn and its sources</a>.</p>
+  <p>
+    Hillshade: <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>, using Copernicus GLO-30 (notice above),
+    and LiDAR terrain data © Environment Agency, Scottish Government, and Welsh Government and NRW, licensed under the
+    <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence v3.0</a>.
+  </p>
   <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (CC BY 4.0).</p>
 </section>
+```
+
+Caption under the elevation profile on route pages. This is the Copernicus Article 6(b) notice, shown where the adapted data appears:
+
+```html
+<p class="elevation-credit">
+  Elevation produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018
+  provided under COPERNICUS by the European Union and ESA; all rights reserved.
+</p>
 ```
 
 On the map, give our overlay sources their own `attribution` so the OSM credit doesn't depend on the basemap style:
@@ -699,6 +714,8 @@ GPX 1.1 allows one `<copyright>` element and any number of `<link>` elements in 
   <time>{GENERATED_AT_ISO8601}</time>
 </metadata>
 ```
+
+`{ROUTE_NAME}` comes from OSM `name` tags, which can contain `&`, `<` and quote marks. XML-escape it, or build the file with an XML serialiser rather than string templates, so a route name can't break or inject into the file.
 
 If OS Terrain 50 supplies the elevation, replace the Copernicus sentences in `<desc>` with: "Elevation contains OS data © Crown copyright and database right 2026, licensed under the Open Government Licence v3.0: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/".
 
