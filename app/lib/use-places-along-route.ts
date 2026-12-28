@@ -40,8 +40,12 @@ export function usePlacesAlongRoute(slug: string): PlacesAlongRoute {
   const fetchedCategories: PlaceCategory[] = showsUsefulStops
     ? [...PLACES_TO_STAY, ...USEFUL_STOPS]
     : [...PLACES_TO_STAY];
-  const path = `/api/routes/${encodeURIComponent(slug)}/places?radius=${radiusM}&categories=${fetchedCategories.join(",")}`;
-  const { data, isLoading } = useApiJson<{ places: PlaceAlongRoute[] }>(path);
+  const routePlacesPath = `/api/routes/${encodeURIComponent(slug)}/places`;
+  const path = `${routePlacesPath}?radius=${radiusM}&categories=${fetchedCategories.join(",")}`;
+  const fetched = useApiJson<{ places: PlaceAlongRoute[] }>(path);
+  // While another route's places load (moving to a stage, say), show none rather than the last route's.
+  const data = fetched.dataPath?.startsWith(`${routePlacesPath}?`) ? fetched.data : null;
+  const { isLoading } = fetched;
 
   const places = useMemo(() => {
     const isShown = (category: PlaceCategory) =>

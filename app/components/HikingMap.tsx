@@ -116,7 +116,20 @@ export function HikingMap({
 
   const selectedPlace = places?.find((place) => place.id === selectedPlaceId) ?? null;
   useEffect(() => {
-    if (loadedMap) loadedMap.showSelectedPlace(loadedMap.map, selectedPlace);
+    const container = containerRef.current;
+    if (!loadedMap || !container) return;
+    const { map } = loadedMap;
+    // The marker's screen position, once any pan has finished, is kept on the element for end-to-end tests.
+    const recordSelectedPlacePixel = () => {
+      const pixel = selectedPlace ? map.project([selectedPlace.lon, selectedPlace.lat]) : null;
+      container.dataset.selectedPlacePixel = pixel ? `${Math.round(pixel.x)},${Math.round(pixel.y)}` : "";
+    };
+    loadedMap.showSelectedPlace(map, selectedPlace);
+    recordSelectedPlacePixel();
+    map.on("moveend", recordSelectedPlacePixel);
+    return () => {
+      map.off("moveend", recordSelectedPlacePixel);
+    };
   }, [loadedMap, selectedPlace]);
 
   // Keyed by value, so re-rendering with the same point doesn't redraw it. The marker's screen position is kept

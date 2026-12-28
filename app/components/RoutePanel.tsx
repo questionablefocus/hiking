@@ -20,6 +20,8 @@ export function RoutePanel({
   return (
     <section
       data-testid="route-panel"
+      // Tells the map which part of it the sheet covers (COVERS_MAP_ATTRIBUTE in map-overlays.client.ts).
+      data-covers-map
       data-sheet-position={position}
       aria-label="Route panel"
       style={sheetHeightStyle}

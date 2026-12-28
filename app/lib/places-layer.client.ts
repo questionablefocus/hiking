@@ -1,6 +1,6 @@
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 
-import { addOverlayLayer, OSM_ATTRIBUTION } from "./map-overlays.client";
+import { addOverlayLayer, bringIntoUncoveredView, OSM_ATTRIBUTION } from "./map-overlays.client";
 import { PLACE_CATEGORY_COLOURS, type PlaceAlongRoute } from "./place-data";
 
 // Browser-only (.client), like hiking-map.client.ts. Places along the route as markers, one colour per category.
@@ -53,11 +53,11 @@ export function showPlaces(map: MapLibreMap, places: PlaceAlongRoute[]) {
   else addPlacesLayers(map, places);
 }
 
-/** Enlarges one place's marker (or none, for null), and brings it into view if it's off screen. */
+/** Enlarges one place's marker (or none, for null), and brings it into view if it's off screen or under the sheet. */
 export function showSelectedPlace(map: MapLibreMap, place: PlaceAlongRoute | null) {
   if (!map.getLayer("places-selected")) return;
   map.setFilter("places-selected", ["==", ["get", "id"], place?.id ?? NO_PLACE]);
-  if (place && !map.getBounds().contains([place.lon, place.lat])) map.easeTo({ center: [place.lon, place.lat] });
+  if (place) bringIntoUncoveredView(map, [place.lon, place.lat]);
 }
 
 /** Calls `onSelect` with the ID of a place whose marker is clicked or tapped. */

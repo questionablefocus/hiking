@@ -87,3 +87,44 @@ test("choosing a place in the list marks it on the map", async ({ page }) => {
 
   await expect(page.getByTestId("map")).toHaveAttribute("data-selected-place", "osm:way:365077500");
 });
+
+test("a place chosen in the list is brought into the part of the map the panel doesn't cover", async ({ page }) => {
+  await openSouthDownsWay(page);
+  const map = page.getByTestId("map");
+  await expect(map).not.toHaveAttribute("data-places", "0", { timeout: 20_000 });
+  const zoomIn = page.getByRole("button", { name: "Zoom in" });
+  await zoomIn.click();
+  await zoomIn.click();
+  await zoomIn.click();
+
+  await placesList(page).getByRole("button").last().click();
+
+  const panelBox = (await page.getByRole("region", { name: "Route panel" }).boundingBox())!;
+  const mapBox = (await map.boundingBox())!;
+  const uncoveredHeight = Math.min(mapBox.height, panelBox.y > mapBox.y ? panelBox.y - mapBox.y : mapBox.height);
+  await expect
+    .poll(async () => {
+      const [x, y] = ((await map.getAttribute("data-selected-place-pixel")) ?? "").split(",").map(Number);
+      return x > 0 && x < mapBox.width && y > 0 && y < uncoveredHeight;
+    })
+    .toBe(true);
+});
+
+test("moving to a stage never shows the route's places while the stage's load", async ({ page }) => {
+  await page.goto("/routes/west-highland-way");
+  await expect(placesList(page)).toBeVisible({ timeout: 20_000 });
+  await page.route("**/api/routes/west-highland-way-milngavie-to-drymen/places?*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+
+  await page
+    .getByRole("list", { name: "Stages" })
+    .getByRole("link", { name: /Milngavie to Drymen/ })
+    .click();
+
+  await expect(page.getByText("A stage of West Highland Way")).toBeVisible();
+  await expect(placesSection(page).locator("output")).toHaveText("Finding places along the route…");
+  await expect(placesList(page)).toBeHidden();
+  await expect(placesSection(page).locator("output")).toHaveText(/^\d+ places? within/, { timeout: 10_000 });
+});
