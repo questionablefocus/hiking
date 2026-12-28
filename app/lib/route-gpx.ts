@@ -1,10 +1,5 @@
+import type { Position, RouteGeometry } from "./route-data";
 import type { ElevationProfile } from "./walking-time";
-
-/** A route line as stored in R2: one inner line per walkable piece, in walking order. */
-export interface RouteGeometry {
-  type: "Feature";
-  geometry: { type: "MultiLineString"; coordinates: [number, number][][] };
-}
 
 export interface RouteGpxInput {
   name: string;
@@ -40,7 +35,7 @@ function toRadians(degrees: number): number {
   return (degrees * Math.PI) / 180;
 }
 
-function metresBetween([lon1, lat1]: [number, number], [lon2, lat2]: [number, number]): number {
+function metresBetween([lon1, lat1]: Position, [lon2, lat2]: Position): number {
   const deltaLat = toRadians(lat2 - lat1);
   const deltaLon = toRadians(lon2 - lon1);
   const a =
@@ -56,7 +51,7 @@ function heightBetweenSamples(profile: ElevationProfile, index: number, distance
   return elevations[index] + fraction * (elevations[index + 1] - elevations[index]);
 }
 
-function lengthsAlong(points: [number, number][]): number[] {
+function lengthsAlong(points: Position[]): number[] {
   const lengths = [0];
   for (let index = 1; index < points.length; index++) {
     lengths.push(lengths[index - 1] + metresBetween(points[index - 1], points[index]));
@@ -68,7 +63,7 @@ function lengthsAlong(points: [number, number][]): number[] {
  * Heights for each point of one piece of the line. The simplified line is slightly shorter than the profile's
  * full-resolution line, so each point is placed by its share of the piece's length.
  */
-function heightsAlongPiece(points: [number, number][], profile: ElevationProfile, pieceIndex: number): number[] {
+function heightsAlongPiece(points: Position[], profile: ElevationProfile, pieceIndex: number): number[] {
   const distances = profile.distances_m;
   const firstIndex = pieceIndex === 0 ? 0 : profile.piece_starts[pieceIndex - 1];
   const lastIndex = (profile.piece_starts[pieceIndex] ?? distances.length) - 1;
@@ -87,7 +82,7 @@ function heightsAlongPiece(points: [number, number][], profile: ElevationProfile
   });
 }
 
-function trackSegment(points: [number, number][], heights: number[] | null): string {
+function trackSegment(points: Position[], heights: number[] | null): string {
   const trackPoints = points.map(([lon, lat], index) => {
     const elevation = heights ? `<ele>${heights[index].toFixed(1)}</ele>` : "";
     return `<trkpt lat="${lat}" lon="${lon}">${elevation}</trkpt>`;

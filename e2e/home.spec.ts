@@ -70,7 +70,7 @@ test("remembers the chosen distance units after a reload", async ({ page }) => {
   await expect(units.getByRole("radio", { name: "Kilometres" })).toBeChecked();
 
   await units.getByText("mi", { exact: true }).click();
-  await expect(page.getByText("Distances will be shown in miles.")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Routes" })).toContainText("101.6 mi");
 
   await page.reload();
   await expect(units.getByRole("radio", { name: "Miles" })).toBeChecked();
@@ -83,7 +83,7 @@ test.describe("on mobile", () => {
 
   test("the route panel is a bottom sheet over the map", async ({ page }) => {
     const panel = page.getByRole("region", { name: "Route panel" });
-    await expect(panel.getByRole("heading", { name: "Search routes" })).toBeVisible();
+    await expect(panel.getByRole("searchbox", { name: "Search routes by name" })).toBeVisible();
     const panelBox = await boundingBoxOf(panel);
     expect(panelBox.width).toBe(page.viewportSize()?.width);
     expect(panelBox.y).toBeGreaterThan((page.viewportSize()?.height ?? 0) / 2);
@@ -131,7 +131,7 @@ test.describe("on desktop", () => {
 
   test("the route panel is a side panel next to the map", async ({ page }) => {
     const panel = page.getByRole("region", { name: "Route panel" });
-    await expect(panel.getByRole("heading", { name: "Search routes" })).toBeVisible();
+    await expect(panel.getByRole("searchbox", { name: "Search routes by name" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Expand panel" })).toBeHidden();
     const panelBox = await boundingBoxOf(panel);
     const mapBox = await boundingBoxOf(page.getByTestId("map"));

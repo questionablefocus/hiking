@@ -24,7 +24,7 @@ export default defineConfig({
     { name: "mobile", use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
-    command: `pnpm preview --port ${PORT} --strictPort`,
+    command: `pnpm db:migrate:local && pnpm db:seed:local && pnpm preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: !isCI,
     timeout: 120_000,

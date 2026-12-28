@@ -1,7 +1,15 @@
 import { env } from "cloudflare:workers";
 
-import type { BoundingBox, LengthShare, RouteDetail, RouteKind, RouteLink, RouteSummary } from "./route-data";
-import type { RouteGeometry } from "./route-gpx";
+import {
+  type BoundingBox,
+  DEFAULT_ROUTE_LIST_LIMIT,
+  type LengthShare,
+  type RouteDetail,
+  type RouteGeometry,
+  type RouteKind,
+  type RouteLink,
+  type RouteSummary,
+} from "./route-data";
 import { type ElevationProfile, estimateWalkingSeconds } from "./walking-time";
 
 /** Reads `core.routes` (D1) and the route geometry and profiles (R2). Columns are described in docs/schema.md. */
@@ -18,7 +26,6 @@ export interface RouteFilters {
   limit?: number;
 }
 
-export const DEFAULT_ROUTE_LIST_LIMIT = 50;
 const WALKING_TIME_CACHE_TTL_SECONDS = 90 * 24 * 60 * 60;
 
 interface RouteSummaryRow {

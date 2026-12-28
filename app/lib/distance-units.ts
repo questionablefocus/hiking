@@ -1,8 +1,25 @@
 import { useSyncExternalStore } from "react";
 
+/** Each choice covers distances and heights: kilometres with metres, or miles with feet. */
 export const DISTANCE_UNITS = {
-  km: { abbreviation: "km", name: "Kilometres", pluralNoun: "kilometres", scaleUnit: "metric" },
-  mi: { abbreviation: "mi", name: "Miles", pluralNoun: "miles", scaleUnit: "imperial" },
+  km: {
+    abbreviation: "km",
+    name: "Kilometres",
+    pluralNoun: "kilometres",
+    scaleUnit: "metric",
+    metresPerUnit: 1000,
+    heightAbbreviation: "m",
+    metresPerHeightUnit: 1,
+  },
+  mi: {
+    abbreviation: "mi",
+    name: "Miles",
+    pluralNoun: "miles",
+    scaleUnit: "imperial",
+    metresPerUnit: 1609.344,
+    heightAbbreviation: "ft",
+    metresPerHeightUnit: 0.3048,
+  },
 } as const;
 
 export type DistanceUnits = keyof typeof DISTANCE_UNITS;
