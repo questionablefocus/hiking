@@ -6,4 +6,7 @@ export default [
   route("api/health", "routes/api.health.ts"),
   route("api/routes", "routes/api.routes.ts"),
   route("api/routes/:slug", "routes/api.route.ts"),
+  route("api/routes/:slug/geometry", "routes/api.route-geometry.ts"),
+  route("api/routes/:slug/profile", "routes/api.route-profile.ts"),
+  route("api/routes/:slug/gpx", "routes/api.route-gpx.ts"),
 ] satisfies RouteConfig;
