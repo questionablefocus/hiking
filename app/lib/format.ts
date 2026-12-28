@@ -35,3 +35,13 @@ export function formatWalkingTime(seconds: number): string {
   const minutes = totalMinutes % 60;
   return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
 }
+
+/** "28 December 2026", from an ISO 8601 time, in UTC so the server and browser agree. */
+export function formatDate(isoTime: string): string {
+  return new Date(isoTime).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}

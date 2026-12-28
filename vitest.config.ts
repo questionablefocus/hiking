@@ -11,7 +11,10 @@ export default defineConfig({
       wrangler: { configPath: "./build/server/wrangler.json" },
       remoteBindings: false,
       miniflare: {
-        bindings: { CORE_DB_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, "migrations/core")) },
+        bindings: {
+          CORE_DB_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, "migrations/core")),
+          PLACES_GB_DB_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, "migrations/places-gb")),
+        },
       },
     })),
   ],

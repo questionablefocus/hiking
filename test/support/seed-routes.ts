@@ -1,4 +1,4 @@
-// Runs before each test file: migrates the local core database and loads the seed routes into D1 and R2,
+// Runs before each test file: migrates the local databases and loads the seed routes into D1 and R2,
 // the same data `pnpm db:seed:local` loads for development.
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
@@ -19,5 +19,8 @@ async function uploadSeedObjects() {
   );
 }
 
-await applyD1Migrations(env.CORE_DB, env.CORE_DB_MIGRATIONS);
+await Promise.all([
+  applyD1Migrations(env.CORE_DB, env.CORE_DB_MIGRATIONS),
+  applyD1Migrations(env.PLACES_GB_DB, env.PLACES_GB_DB_MIGRATIONS),
+]);
 await Promise.all([insertRoutes(SEED_ROUTES), uploadSeedObjects()]);

@@ -1,7 +1,22 @@
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { DATA_REQUEST_EMAIL } from "../app/site-config";
+
+async function recordImportRun(
+  database: D1Database,
+  dataset: string,
+  sourceTimestamp: string | null,
+  finishedAt: string,
+) {
+  await database
+    .prepare(
+      `INSERT INTO import_runs (dataset, source, source_timestamp, started_at, finished_at, row_count, status)
+       VALUES (?, 'geofabrik:europe/united-kingdom', ?, ?, ?, 99, 'succeeded')`,
+    )
+    .bind(dataset, sourceTimestamp, finishedAt, finishedAt)
+    .run();
+}
 
 async function fetchPage(path: string) {
   const response = await exports.default.fetch(`https://hiking.test${path}`);
@@ -47,11 +62,36 @@ describe("data sources and licences page", () => {
     expect(html).toContain(`href="mailto:${DATA_REQUEST_EMAIL}"`);
   });
 
-  it("lists elevation as coming soon", async () => {
+  it("gives the full Copernicus notice for the elevation data, with its liability disclaimer", async () => {
     const text = readableTextOf((await fetchPage("/data")).html);
 
-    expect(text).toContain("Coming soon: elevation");
-    expect(text).toContain("Copernicus WorldDEM-30");
+    expect(text).toContain(
+      "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.",
+    );
+  });
+
+  it("says which extract each dataset was built from and when it was imported", async () => {
+    await recordImportRun(env.CORE_DB, "routes", "2026-12-27T21:21:02Z", "2026-12-28T16:40:11Z");
+    await recordImportRun(env.CORE_DB, "routes", "2026-12-20T21:00:00Z", "2026-12-21T05:30:00Z");
+    await recordImportRun(env.PLACES_GB_DB, "places", null, "2026-12-28T15:02:00Z");
+
+    const text = readableTextOf((await fetchPage("/data")).html);
+
+    expect(text).toContain(
+      "Routes built from the Geofabrik europe/united-kingdom extract dated 27 December 2026, imported 28 December 2026.",
+    );
+    expect(text).toContain(
+      "Places to stay and other points of interest built from the Geofabrik europe/united-kingdom extract, imported 28 December 2026.",
+    );
+  });
+
+  it("says when a dataset hasn't been imported yet", async () => {
+    await Promise.all([env.CORE_DB.exec("DELETE FROM import_runs"), env.PLACES_GB_DB.exec("DELETE FROM import_runs")]);
+
+    const text = readableTextOf((await fetchPage("/data")).html);
+
+    expect(text).toContain("Routes: not imported yet.");
+    expect(text).toContain("Places to stay and other points of interest: not imported yet.");
   });
 
   it("is linked from the home page's credits footer", async () => {

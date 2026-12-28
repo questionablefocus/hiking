@@ -1,4 +1,4 @@
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { insertRoutes, seedRoute } from "./support/routes";
@@ -80,11 +80,26 @@ describe("route page", () => {
     expect(await attributeOf(html, 'a[href="https://www.openstreetmap.org/relation/16287"]', "href")).toBeTruthy();
   });
 
-  it("says how fresh the data is", async () => {
+  it("says how fresh the data is, before any import has been recorded", async () => {
+    await env.CORE_DB.exec("DELETE FROM import_runs");
+
     const { html } = await fetchRoutePage("west-highland-way");
 
     expect(await textOf(html, "article")).toContain(
       "Route data last edited on OpenStreetMap on 13 December 2026, imported 28 December 2026.",
+    );
+  });
+
+  it("names the extract the route data was built from, once an import has been recorded", async () => {
+    await env.CORE_DB.prepare(
+      `INSERT INTO import_runs (dataset, source, source_timestamp, started_at, finished_at, row_count, status)
+       VALUES ('routes', 'geofabrik:europe/united-kingdom', '2026-12-27T21:21:02Z', '2026-12-28T16:30:00Z', '2026-12-28T16:40:11Z', 99, 'succeeded')`,
+    ).run();
+
+    const { html } = await fetchRoutePage("west-highland-way");
+
+    expect(await textOf(html, "article")).toContain(
+      "Route data last edited on OpenStreetMap on 13 December 2026, built from the Geofabrik europe/united-kingdom extract dated 27 December 2026, imported 28 December 2026.",
     );
   });
 
