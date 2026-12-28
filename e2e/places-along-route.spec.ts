@@ -1,0 +1,89 @@
+import { expect, type Page, test } from "@playwright/test";
+
+function placesSection(page: Page) {
+  return page.getByRole("region", { name: "Places along the route" });
+}
+
+function placesList(page: Page) {
+  return page.getByRole("list", { name: "Places along the route" });
+}
+
+/** How many places the section says it found. */
+async function placesFound(page: Page): Promise<number> {
+  const summary = placesSection(page).locator("output");
+  await expect(summary).toHaveText(/^\d+ places? within/);
+  return Number((await summary.textContent())!.match(/^\d+/)![0]);
+}
+
+async function openSouthDownsWay(page: Page) {
+  await page.goto("/routes/south-downs-way");
+  await expect(placesList(page)).toBeVisible({ timeout: 20_000 });
+}
+
+test("the South Downs Way lists places to stay in the order you reach them, including YHA Truleigh Hill", async ({
+  page,
+}) => {
+  await openSouthDownsWay(page);
+
+  const truleighHill = placesList(page).getByRole("listitem").filter({ hasText: "YHA Truleigh Hill" }).first();
+  await expect(truleighHill).toContainText("Hostel · 30 m off the route");
+  await expect(truleighHill.getByRole("link", { name: "Website" })).toHaveAttribute(
+    "href",
+    "https://www.yha.org.uk/hostel/yha-truleigh-hill",
+  );
+  const kmMarks = (
+    await placesList(page).getByRole("listitem").locator("button > span:first-child").allTextContents()
+  ).map((mark) => Number(mark.replace("km ", "")));
+  expect(kmMarks).toEqual(kmMarks.toSorted((a, b) => a - b));
+  await expect(page.getByTestId("map")).not.toHaveAttribute("data-places", "0", { timeout: 20_000 });
+});
+
+test("places without a website link to OpenStreetMap instead", async ({ page }) => {
+  await openSouthDownsWay(page);
+
+  const linkToOsm = placesList(page).getByRole("link", { name: "View on OpenStreetMap" }).first();
+  await expect(linkToOsm).toHaveAttribute("href", /^https:\/\/www\.openstreetmap\.org\/(node|way|relation)\/\d+$/);
+});
+
+test("useful stops are off to start with, and turning them on adds pubs, cafés and the like", async ({ page }) => {
+  await openSouthDownsWay(page);
+  const placesToStay = await placesFound(page);
+  await expect(placesList(page)).not.toContainText("Pub ·");
+
+  await placesSection(page)
+    .getByRole("button", { name: /^Useful stops/ })
+    .click();
+
+  await expect.poll(() => placesFound(page)).toBeGreaterThan(placesToStay);
+  await expect(placesList(page)).toContainText(/(Pub|Café|Shop) ·/);
+});
+
+test("turning a kind of place off hides it", async ({ page }) => {
+  await openSouthDownsWay(page);
+  await expect(placesList(page)).toContainText("Hotel ·");
+
+  await placesSection(page).getByRole("button", { name: "Hotels" }).click();
+
+  await expect(placesList(page)).not.toContainText("Hotel ·");
+});
+
+test("a wider distance from the route finds more places", async ({ page }) => {
+  await openSouthDownsWay(page);
+  const within2km = await placesFound(page);
+
+  await placesSection(page).getByText("5 km", { exact: true }).click();
+
+  await expect(placesSection(page).locator("output")).toContainText("within 5 km");
+  await expect.poll(() => placesFound(page)).toBeGreaterThan(within2km);
+});
+
+test("choosing a place in the list marks it on the map", async ({ page }) => {
+  await openSouthDownsWay(page);
+  await expect(page.getByTestId("map")).not.toHaveAttribute("data-places", "0", { timeout: 20_000 });
+
+  await placesList(page)
+    .getByRole("button", { name: /YHA Truleigh Hill.*Hostel/ })
+    .click();
+
+  await expect(page.getByTestId("map")).toHaveAttribute("data-selected-place", "osm:way:365077500");
+});

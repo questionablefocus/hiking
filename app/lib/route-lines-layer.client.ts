@@ -1,40 +1,34 @@
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 
+import { addOverlayLayer, OSM_ATTRIBUTION } from "./map-overlays.client";
 import { ROUTE_LINE_COLOUR } from "./route-colours";
 import type { Position, RouteLines } from "./route-data";
 
 // Browser-only (.client), like hiking-map.client.ts.
 
 const SOURCE_ID = "route-lines";
-const LINE_LAYER_ID = "route-lines";
 const TAP_TARGET_LAYER_ID = "route-lines-tap-target";
 const HIGHLIGHT_SOURCE_ID = "route-highlight";
-
-/**
- * Our own overlay carries the OpenStreetMap credit itself, so it never depends on the basemap's (PLAN 1.12).
- * Written exactly as OpenFreeMap writes it, so MapLibre shows it once while that basemap's credit is there.
- */
-const OSM_ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
 
 function addRouteLinesLayers(map: MapLibreMap, lines: RouteLines) {
   map.addSource(SOURCE_ID, { type: "geojson", data: lines, attribution: OSM_ATTRIBUTION });
   const layout = { "line-join": "round", "line-cap": "round" } as const;
-  map.addLayer({
-    id: `${LINE_LAYER_ID}-casing`,
+  addOverlayLayer(map, {
+    id: "route-lines-casing",
     type: "line",
     source: SOURCE_ID,
     layout,
     paint: { "line-color": "#ffffff", "line-width": 7 },
   });
-  map.addLayer({
-    id: LINE_LAYER_ID,
+  addOverlayLayer(map, {
+    id: "route-lines",
     type: "line",
     source: SOURCE_ID,
     layout,
     paint: { "line-color": ROUTE_LINE_COLOUR, "line-width": 4 },
   });
   // Wide and invisible, so a route is easy to tap on a phone.
-  map.addLayer({
+  addOverlayLayer(map, {
     id: TAP_TARGET_LAYER_ID,
     type: "line",
     source: SOURCE_ID,
@@ -87,7 +81,7 @@ export function showHighlightedPoint(map: MapLibreMap, position: Position | null
     return;
   }
   map.addSource(HIGHLIGHT_SOURCE_ID, { type: "geojson", data });
-  map.addLayer({
+  addOverlayLayer(map, {
     id: HIGHLIGHT_SOURCE_ID,
     type: "circle",
     source: HIGHLIGHT_SOURCE_ID,

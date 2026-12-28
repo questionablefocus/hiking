@@ -53,3 +53,15 @@ export function formatWalkingEffort(walkingSeconds: number): string {
     ? `${recommendedDays(walkingSeconds)} days`
     : `about ${formatWalkingTime(walkingSeconds)}`;
 }
+
+/** A short distance, such as how far a place is off the route: "350 m" or "1.2 km", "0.2 mi" or "1.2 mi". */
+export function formatShortDistance(metres: number, units: DistanceUnits): string {
+  if (units === "km" && metres < 1000) return `${Math.round(metres / 10) * 10} m`;
+  return formatDistance(metres, units);
+}
+
+/** A distance chosen from a few round values: "1 km", "2 km", "5 km", or "0.6 mi", "1.2 mi", "3.1 mi". */
+export function formatRoundDistance(metres: number, units: DistanceUnits): string {
+  const distance = Math.round(distanceInUnits(metres, units) * 10) / 10;
+  return `${distance.toLocaleString("en-GB")} ${DISTANCE_UNITS[units].abbreviation}`;
+}

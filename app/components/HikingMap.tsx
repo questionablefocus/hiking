@@ -4,6 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
+import type { PlaceAlongRoute } from "~/lib/place-data";
 import type { BoundingBox, Position, RouteLines } from "~/lib/route-data";
 
 interface HikingMapProps {
@@ -19,6 +20,12 @@ interface HikingMapProps {
   highlightedPosition?: Position | null;
   /** Called with the position under the pointer on a route line (or tapped), and null when it leaves the line. */
   onRoutePointed?: (position: Position | null) => void;
+  /** Places to mark, such as places to stay along the route. */
+  places?: PlaceAlongRoute[] | null;
+  /** The place whose marker to enlarge (and bring into view). */
+  selectedPlaceId?: string | null;
+  /** Called with the ID of a place whose marker is clicked or tapped. */
+  onPlaceSelect?: (placeId: string) => void;
 }
 
 interface LoadedMap {
@@ -26,6 +33,8 @@ interface LoadedMap {
   scaleControl: ScaleControl;
   showRouteLines: (map: MapLibreMap, lines: RouteLines) => void;
   showHighlightedPoint: (map: MapLibreMap, position: Position | null) => void;
+  showPlaces: (map: MapLibreMap, places: PlaceAlongRoute[]) => void;
+  showSelectedPlace: (map: MapLibreMap, place: PlaceAlongRoute | null) => void;
   fitTo: (bounds: BoundingBox) => void;
 }
 
@@ -42,6 +51,9 @@ export function HikingMap({
   onRouteSelect,
   highlightedPosition,
   onRoutePointed,
+  places,
+  selectedPlaceId,
+  onPlaceSelect,
 }: HikingMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [units] = useDistanceUnits();
@@ -50,33 +62,39 @@ export function HikingMap({
   const reportView = useEffectEvent((map: MapLibreMap) => onViewChange?.(visibleBoundingBox(map)));
   const reportRouteSelected = useEffectEvent((slug: string) => onRouteSelect?.(slug));
   const reportRoutePointed = useEffectEvent((position: Position | null) => onRoutePointed?.(position));
+  const reportPlaceSelected = useEffectEvent((placeId: string) => onPlaceSelect?.(placeId));
   const initialBounds = useEffectEvent(() => focusBounds);
 
   useEffect(() => {
     let removeMap: (() => void) | undefined;
     let isUnmounted = false;
 
-    Promise.all([import("~/lib/hiking-map.client"), import("~/lib/route-lines-layer.client")]).then(
-      ([{ createHikingMap, routeFitOptions }, routeLinesLayer]) => {
-        const container = containerRef.current;
-        if (isUnmounted || !container) return;
-        const { map, scaleControl } = createHikingMap(container, initialBounds());
-        removeMap = () => map.remove();
-        routeLinesLayer.onRouteLineSelected(map, reportRouteSelected);
-        routeLinesLayer.onRouteLinePointed(map, reportRoutePointed);
-        map.on("moveend", () => reportView(map));
-        map.once("load", () => {
-          setLoadedMap({
-            map,
-            scaleControl,
-            showRouteLines: routeLinesLayer.showRouteLines,
-            showHighlightedPoint: routeLinesLayer.showHighlightedPoint,
-            fitTo: (bounds) => map.fitBounds(bounds, routeFitOptions(container)),
-          });
-          reportView(map);
+    Promise.all([
+      import("~/lib/hiking-map.client"),
+      import("~/lib/route-lines-layer.client"),
+      import("~/lib/places-layer.client"),
+    ]).then(([{ createHikingMap, routeFitOptions }, routeLinesLayer, placesLayer]) => {
+      const container = containerRef.current;
+      if (isUnmounted || !container) return;
+      const { map, scaleControl } = createHikingMap(container, initialBounds());
+      removeMap = () => map.remove();
+      routeLinesLayer.onRouteLineSelected(map, reportRouteSelected);
+      routeLinesLayer.onRouteLinePointed(map, reportRoutePointed);
+      placesLayer.onPlaceMarkerSelected(map, reportPlaceSelected);
+      map.on("moveend", () => reportView(map));
+      map.once("load", () => {
+        setLoadedMap({
+          map,
+          scaleControl,
+          showRouteLines: routeLinesLayer.showRouteLines,
+          showHighlightedPoint: routeLinesLayer.showHighlightedPoint,
+          showPlaces: placesLayer.showPlaces,
+          showSelectedPlace: placesLayer.showSelectedPlace,
+          fitTo: (bounds) => map.fitBounds(bounds, routeFitOptions(container)),
         });
-      },
-    );
+        reportView(map);
+      });
+    });
 
     return () => {
       isUnmounted = true;
@@ -91,6 +109,15 @@ export function HikingMap({
   useEffect(() => {
     if (loadedMap && routeLines) loadedMap.showRouteLines(loadedMap.map, routeLines);
   }, [loadedMap, routeLines]);
+
+  useEffect(() => {
+    if (loadedMap && places) loadedMap.showPlaces(loadedMap.map, places);
+  }, [loadedMap, places]);
+
+  const selectedPlace = places?.find((place) => place.id === selectedPlaceId) ?? null;
+  useEffect(() => {
+    if (loadedMap) loadedMap.showSelectedPlace(loadedMap.map, selectedPlace);
+  }, [loadedMap, selectedPlace]);
 
   // Keyed by value, so re-rendering with the same point doesn't redraw it. The marker's screen position is kept
   // on the element for end-to-end tests, which can't reach inside the map's canvas.
@@ -119,6 +146,8 @@ export function HikingMap({
         data-testid="map"
         data-loaded={loadedMap !== null}
         data-route-lines={loadedMap && routeLines ? routeLines.features.length : 0}
+        data-places={loadedMap && places ? places.length : 0}
+        data-selected-place={loadedMap ? (selectedPlace?.id ?? "") : ""}
         className="h-full w-full bg-stone-100"
       />
     </div>

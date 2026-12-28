@@ -1,13 +1,9 @@
 import type { RouteDetail } from "~/lib/route-data";
+import { isWebLink } from "~/lib/web-links";
 
 import { TextLink } from "../TextLink";
 
 const OSM_BROWSE_URL = "https://www.openstreetmap.org";
-
-/** OSM tags are free text, so only http and https links are shown. */
-function isWebLink(url: string | null): url is string {
-  return url !== null && /^https?:\/\//i.test(url);
-}
 
 /** GPX download, and links to the route's operator, its website and its source on OpenStreetMap. */
 export function RouteLinks({ route }: { route: RouteDetail }) {

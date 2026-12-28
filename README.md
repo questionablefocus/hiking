@@ -27,9 +27,12 @@ Items marked *(built)* are live. The rest are planned.
 - *(built)* GPX download, with the data licence notices inside.
 - *(built)* Share-friendly route pages: server-rendered, with a description and Open Graph tags for link previews. A link-preview image is planned.
 
+### Places along a route
+- *(built)* Places to stay (campsites, bothies, huts, hostels, B&Bs, hotels) within 1, 2 or 5 km of a route, listed in the order you reach them with the distance off the route, and marked on the map. Choosing one in the list marks it on the map, and the other way round. Water, shops, pubs, cafés and stations can be added. Each place links to its website, or to OpenStreetMap when it has none.
+
 ### Multi-day planning
 - Split a long route into daily stages, either automatically (from a target distance or time per day, adjustable for each day, with rest days) or by hand.
-- Show campsites, huts, shelters, hostels and other places to stay near the route, and pick one for each night.
+- Pick a place to stay near the route for each night.
 - A day-by-day itinerary: distance, climb, estimated time and where you're sleeping.
 - Share a plan by link and export it as GPX with the overnight stops as waypoints.
 - Save a planned trip for offline use on the trail: map, itinerary and your position on the route.
