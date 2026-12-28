@@ -2,12 +2,14 @@
 
 import argparse
 
-from . import download, extract, routes
+from . import dem_sources, download, extract, profiles, routes
 
 STEPS = {
     "download-osm": download.download_osm,
     "extract": extract.extract_all,
     "stitch": routes.stitch_pilot_routes,
+    "download-dem": dem_sources.download_dems,
+    "elevation": profiles.build_profiles,
 }
 
 
