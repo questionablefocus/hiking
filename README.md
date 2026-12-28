@@ -1,12 +1,12 @@
 # Hiking
 
-**Live at:** https://hiking.questionablefocus.com (not deployed yet)
+**Live at:** https://hiking.questionablefocus.com
 
 A web app for finding hiking trails and planning hikes, especially multi-day trips. Search or browse trails on a map, check how long they are and how hilly, then break a long route into daily stages with somewhere to sleep at the end of each one.
 
 It's for anyone from occasional day hikers to experienced long-distance walkers. It covers official, named routes (for example the West Highland Way or the Pennine Way). It starts with the UK, with global coverage as the long-term goal.
 
-> Status: **planning**. Nothing is built yet. See [PLAN.md](./PLAN.md) for the roadmap and open questions.
+> Status: **early development.** The app skeleton is live: a map with a mobile bottom sheet or desktop side panel, and a km/miles toggle. Route data is being imported next. See [PLAN.md](./PLAN.md) for the roadmap.
 
 ## What it does
 
@@ -40,13 +40,13 @@ It's for anyone from occasional day hikers to experienced long-distance walkers.
 - Drawing custom routes. The app only covers named, official routes.
 - Booking places to stay. We link to each place's own website.
 
-## How it's built (proposed)
+## How it's built
 
 Everything runs on Cloudflare:
 
 | Concern | Cloudflare product |
 |---|---|
-| Web app and API | Workers: React Router v7 with server-rendered pages and API routes |
+| Web app and API | Workers: React Router v8 with server-rendered pages and API routes |
 | Routes, plans, route books | D1: one global `core` database |
 | Places to stay and other points of interest | D1: one database per country |
 | Route geometry, elevation profiles, map tiles (PMTiles) | R2 |

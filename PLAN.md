@@ -93,7 +93,7 @@ Booking and live availability are out of scope. We link to each place's own webs
                         hiking.questionablefocus.com
                                      │
                  ┌───────────────────▼────────────────────┐
-                 │ Worker: React Router v7 (SSR + API)    │
+                 │ Worker: React Router v8 (SSR + API)    │
                  │ static assets, /api/* resource routes, │
                  │ /admin (behind Cloudflare Access)      │
                  └───┬───────────────┬──────────┬─────────┘
@@ -117,7 +117,7 @@ Booking and live availability are out of scope. We link to each place's own webs
 
 | Layer | Choice | Notes |
 |---|---|---|
-| Frontend and API | **React Router v7 (framework mode) on Workers**, built with `@cloudflare/vite-plugin` | Server-rendered route pages. API endpoints are resource routes in the same Worker. Tailwind for styling. |
+| Frontend and API | **React Router v8 (framework mode) on Workers**, built with `@cloudflare/vite-plugin` | Server-rendered route pages. API endpoints are resource routes in the same Worker. Tailwind for styling. |
 | Map | **MapLibre GL JS** | Basemap: a free hosted one (OpenFreeMap or Protomaps) to start. We move to a self-hosted Protomaps basemap (PMTiles on R2) before offline mode, because offline needs map tiles we're allowed to download in bulk. |
 | Relational data | **D1**, split as in 1.7 | Full-text search (FTS5) for route names. |
 | Large blobs | **R2** | Route geometry and elevation profiles, one object per route. Map tiles later. |
@@ -193,7 +193,7 @@ No branding yet, so a clean outdoor look:
 ### 1.11 Testing
 
 Outside-in and behaviour-focused:
-- **API and page behaviour tests** run against the real Worker (`@cloudflare/vitest-pool-workers`) with seeded local D1 and R2. Example: "the West Highland Way page shows 154 km and about 3,800 m of ascent".
+- **API and page behaviour tests** run against the real Worker (`@cloudflare/vitest-plugin`) with seeded local D1 and R2. Example: "the West Highland Way page shows 154 km and about 3,800 m of ascent".
 - **End-to-end tests** (Playwright, mobile and desktop viewports) for key journeys: search, view a route, see places to stay, plan stages, export GPX, save offline.
 - **Import tests** against small checked-in OSM fixtures, checking the outputs: the joined line is continuous, the distance is within tolerance of the official figure, and variants are handled.
 
@@ -226,16 +226,19 @@ After Phase 1, the **Data** and **App** tracks run in parallel. App work uses wh
 - [x] Check the licences on the Natural England, NatureScot and Mountain Bothies Association datasets. See [docs/data-sources.md](docs/data-sources.md).
 - **Output:** a findings section in this file.
 
-### Phase 1: Skeleton and deploy
+### Phase 1: Skeleton and deploy ✅ *(done, PRs #5–#11)*
 **Goal:** a mobile-friendly map live at `hiking.questionablefocus.com`.
 - [x] GitHub repo: `questionablefocus/hiking` (private).
-- [ ] React Router v7 + Cloudflare Vite plugin, TypeScript, pnpm, Tailwind, lint and format.
-- [ ] Basic layout (1.9): full-screen MapLibre map, bottom sheet on mobile and side panel on desktop, hosted basemap, attribution, units toggle.
-- [ ] D1 `core` and `places-gb` (with migrations), R2 and KV bindings.
-- [ ] Test harness: vitest-pool-workers and Playwright (mobile and desktop), with one passing test each.
-- [ ] GitHub Actions: tests, deploy to production on merge to `main`, and a preview per PR on the `hiking-preview` Worker (1.10).
-- [ ] Custom domain (check nothing else already uses `hiking.` on the zone).
-- [ ] README "Development" section.
+- [x] React Router v8 (the successor to v7's framework mode) + Cloudflare Vite plugin v1, TypeScript, pnpm, Tailwind, oxlint and oxfmt.
+- [x] Basic layout (1.9): full-screen MapLibre map, bottom sheet on mobile and side panel on desktop, OpenFreeMap basemap, attribution, units toggle.
+- [x] D1 `core` and `places-gb` (with migrations), R2 and KV bindings, plus `hiking-preview-*` copies for previews.
+- [x] Test harness: `@cloudflare/vitest-plugin` and Playwright (mobile and desktop).
+- [x] GitHub Actions: lint, typecheck, tests and end-to-end on every PR. Production deploy on merge to `main`, with a health check. Workers Previews per PR (1.10). Ruff and pytest for `data-spike/`.
+- [x] Dependabot (npm, GitHub Actions, uv), with alerts and security updates switched on.
+- [x] Custom domain.
+- [x] README "Development" section.
+
+**Follow-ups in progress:** attribution visible in every mobile sheet position, the `/data` licences page, and branch protection on `main`.
 
 ### Data track
 **D1. Route import v1 (pilot)**
@@ -364,3 +367,4 @@ None right now. New questions get added here as they come up.
 | — | Research: UK extract includes Northern Ireland. Bothies from OSM only. Cross-check against Natural England and NRW (OGL). Previews use Workers Previews. Licence obligations in 1.12. | 2026-12-28 |
 | Q31 | ODbL 4.6: **keep the repo private and provide a database dump on request.** The `/data` page states the offer and gives a contact address. | 2026-12-28 |
 | Q32 | **No ads, ever. Possibly paid features later.** Third-party services must allow commercial use, or we budget for their paid plans (e.g. Open-Meteo). | 2026-12-28 |
+| — | React Router **v8** (current release) instead of v7. Cloudflare Vite plugin pinned to v1, because v2 needs the `cf` CLI. Health endpoint reports a build-time commit SHA. | 2026-12-28 |
