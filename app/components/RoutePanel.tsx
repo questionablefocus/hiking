@@ -1,0 +1,35 @@
+import { useBottomSheetDrag } from "./use-bottom-sheet-drag";
+
+type SheetHeightStyle = React.CSSProperties & Record<"--sheet-height", string>;
+
+/**
+ * The panel for search results, route details and itineraries.
+ * A draggable bottom sheet over the map on small screens, a side panel next to the map from `md` up.
+ */
+export function RoutePanel({ children }: { children: React.ReactNode }) {
+  const { position, isDragging, sheetHeight, handleProps } = useBottomSheetDrag();
+  const sheetHeightStyle: SheetHeightStyle = { "--sheet-height": sheetHeight };
+
+  return (
+    <section
+      data-testid="route-panel"
+      data-sheet-position={position}
+      aria-label="Route panel"
+      style={sheetHeightStyle}
+      className={`absolute inset-x-0 bottom-0 z-10 flex h-(--sheet-height) flex-col rounded-t-2xl bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.15)] md:static md:h-auto md:w-96 md:shrink-0 md:rounded-none md:border-r md:border-stone-200 md:shadow-none ${
+        isDragging ? "" : "transition-[height] duration-200 ease-out"
+      }`}
+    >
+      <button
+        type="button"
+        aria-label={position === "full" ? "Collapse panel" : "Expand panel"}
+        aria-expanded={position !== "peek"}
+        {...handleProps}
+        className="flex h-8 w-full shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing md:hidden"
+      >
+        <span className="h-1.5 w-12 rounded-full bg-stone-300" />
+      </button>
+      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+    </section>
+  );
+}

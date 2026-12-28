@@ -7,7 +7,20 @@
   --color-accent-800: #1c4428;
 }
 
+:root {
+  /* Height of the collapsed bottom sheet on mobile. */
+  --sheet-peek-height: 7rem;
+}
+
 html,
 body {
   @apply h-full bg-white text-stone-900 antialiased;
+}
+
+/* Keep the map's bottom controls (scale, attribution) clear of the collapsed bottom sheet on mobile. */
+@media (width < 48rem) {
+  .maplibregl-map .maplibregl-ctrl-bottom-left,
+  .maplibregl-map .maplibregl-ctrl-bottom-right {
+    bottom: var(--sheet-peek-height);
+  }
 }
