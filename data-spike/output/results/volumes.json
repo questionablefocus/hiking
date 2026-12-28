@@ -1,0 +1,228 @@
+{
+  "route_relations": {
+    "total": 5645,
+    "by_network": {
+      "lwn": 3839,
+      "rwn": 826,
+      "none": 622,
+      "nwn": 266,
+      "iwn": 35,
+      "other (lcn)": 32,
+      "other (UEA Active Campus)": 6,
+      "other (UK:Nottingham:Colwick Park)": 4,
+      "other (MAFF Conservation Walks)": 2,
+      "other (parkrun)": 2,
+      "other (rhn)": 2,
+      "other (Arlingham Paths)": 1,
+      "other (Avon Walkway)": 1,
+      "other (rwm)": 1,
+      "other (UK:Parkrun)": 1,
+      "other (ncn)": 1,
+      "other (Orkney Walks)": 1,
+      "other (lhn)": 1,
+      "other (local)": 1,
+      "other (Wheathampstead Heritage Trails)": 1
+    },
+    "by_type": {
+      "route": 5539,
+      "superroute": 106
+    },
+    "by_route_tag": {
+      "foot": 3050,
+      "hiking": 2590,
+      "bicycle": 2,
+      "null": 2,
+      "detour": 1
+    },
+    "by_network_and_type": {
+      "rwn": {
+        "route": 758,
+        "superroute": 68
+      },
+      "lwn": {
+        "route": 3834,
+        "superroute": 5
+      },
+      "none": {
+        "route": 622
+      },
+      "nwn": {
+        "route": 254,
+        "superroute": 12
+      },
+      "other (lcn)": {
+        "route": 32
+      },
+      "other (Arlingham Paths)": {
+        "route": 1
+      },
+      "other (Avon Walkway)": {
+        "route": 1
+      },
+      "iwn": {
+        "route": 15,
+        "superroute": 20
+      },
+      "other (rwm)": {
+        "route": 1
+      },
+      "other (MAFF Conservation Walks)": {
+        "route": 2
+      },
+      "other (UK:Nottingham:Colwick Park)": {
+        "route": 4
+      },
+      "other (UK:Parkrun)": {
+        "route": 1
+      },
+      "other (parkrun)": {
+        "route": 2
+      },
+      "other (UEA Active Campus)": {
+        "route": 6
+      },
+      "other (ncn)": {
+        "route": 1
+      },
+      "other (Orkney Walks)": {
+        "route": 1
+      },
+      "other (lhn)": {
+        "route": 1
+      },
+      "other (local)": {
+        "superroute": 1
+      },
+      "other (Wheathampstead Heritage Trails)": {
+        "route": 1
+      },
+      "other (rhn)": {
+        "route": 2
+      }
+    }
+  },
+  "stitching_quality": {
+    "iwn": {
+      "stitched": 34,
+      "no_missing_gaps_pct": 82.4,
+      "one_to_four_missing_gaps_pct": 11.8,
+      "five_or_more_missing_gaps_pct": 5.9,
+      "median_length_km": 214.6,
+      "total_length_km": 13161
+    },
+    "nwn": {
+      "stitched": 258,
+      "no_missing_gaps_pct": 87.6,
+      "one_to_four_missing_gaps_pct": 11.2,
+      "five_or_more_missing_gaps_pct": 1.2,
+      "median_length_km": 26.9,
+      "total_length_km": 21139
+    },
+    "rwn": {
+      "stitched": 824,
+      "no_missing_gaps_pct": 76.1,
+      "one_to_four_missing_gaps_pct": 21.2,
+      "five_or_more_missing_gaps_pct": 2.7,
+      "median_length_km": 20.3,
+      "total_length_km": 36941
+    },
+    "lwn": {
+      "stitched": 3820,
+      "no_missing_gaps_pct": 88.7,
+      "one_to_four_missing_gaps_pct": 10.7,
+      "five_or_more_missing_gaps_pct": 0.7,
+      "median_length_km": 2.2,
+      "total_length_km": 16603
+    },
+    "all": {
+      "stitched": 5594,
+      "no_missing_gaps_pct": 85.5,
+      "one_to_four_missing_gaps_pct": 13.3,
+      "five_or_more_missing_gaps_pct": 1.2,
+      "median_length_km": 2.8,
+      "total_length_km": 91270
+    }
+  },
+  "object_sizes": {
+    "by_network": {
+      "iwn": {
+        "routes": 34,
+        "median_raw_vertices": 7520,
+        "median_simplified_vertices": 1393,
+        "median_raw_geojson_kb": 174.8,
+        "median_simplified_geojson_kb": 27.1,
+        "max_simplified_geojson_kb": 184.2,
+        "total_raw_geojson_mb": 10.6,
+        "total_simplified_geojson_mb": 1.6,
+        "total_simplified_geojson_gzip_mb": 0.5,
+        "median_profile_kb": 101.4,
+        "total_profile_mb": 6.1
+      },
+      "nwn": {
+        "routes": 258,
+        "median_raw_vertices": 1267,
+        "median_simplified_vertices": 216,
+        "median_raw_geojson_kb": 28.7,
+        "median_simplified_geojson_kb": 4.3,
+        "max_simplified_geojson_kb": 286.8,
+        "total_raw_geojson_mb": 19.3,
+        "total_simplified_geojson_mb": 2.8,
+        "total_simplified_geojson_gzip_mb": 0.9,
+        "median_profile_kb": 12.7,
+        "total_profile_mb": 9.8
+      },
+      "rwn": {
+        "routes": 824,
+        "median_raw_vertices": 741,
+        "median_simplified_vertices": 138,
+        "median_raw_geojson_kb": 17.3,
+        "median_simplified_geojson_kb": 2.8,
+        "max_simplified_geojson_kb": 90.9,
+        "total_raw_geojson_mb": 29.1,
+        "total_simplified_geojson_mb": 4.6,
+        "total_simplified_geojson_gzip_mb": 1.5,
+        "median_profile_kb": 9.6,
+        "total_profile_mb": 17.1
+      },
+      "lwn": {
+        "routes": 3820,
+        "median_raw_vertices": 91,
+        "median_simplified_vertices": 19,
+        "median_raw_geojson_kb": 2.3,
+        "median_simplified_geojson_kb": 0.5,
+        "max_simplified_geojson_kb": 23.3,
+        "total_raw_geojson_mb": 15.7,
+        "total_simplified_geojson_mb": 3.0,
+        "total_simplified_geojson_gzip_mb": 1.3,
+        "median_profile_kb": 1.0,
+        "total_profile_mb": 7.7
+      },
+      "all": {
+        "routes": 5594,
+        "median_raw_vertices": 116,
+        "median_simplified_vertices": 23,
+        "median_raw_geojson_kb": 2.9,
+        "median_simplified_geojson_kb": 0.6,
+        "max_simplified_geojson_kb": 286.8,
+        "total_raw_geojson_mb": 77.7,
+        "total_simplified_geojson_mb": 12.7,
+        "total_simplified_geojson_gzip_mb": 4.4,
+        "median_profile_kb": 1.3,
+        "total_profile_mb": 42.2
+      }
+    },
+    "profile_bytes_per_sample": 12.1
+  },
+  "databases": {
+    "places_gb": {
+      "rows": 455229,
+      "size_mb": 96.1,
+      "bytes_per_row": 221
+    },
+    "core_routes_gb": {
+      "rows": 5594,
+      "size_mb": 2.9,
+      "bytes_per_row": 552
+    }
+  }
+}
