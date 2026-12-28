@@ -126,6 +126,45 @@ describe("route page", () => {
     expect(await textOf(html, '[aria-label="Surface"]')).toBe("SurfaceGround55%Fine gravel25%Asphalt20%");
   });
 
+  it("leaves out a breakdown when the tag isn't recorded for more than half of the route", async () => {
+    await insertRoutes([
+      {
+        ...seedRoute("pennine-way"),
+        sac_scale_share: JSON.stringify({ unknown: 50.1, hiking: 49.9 }),
+        surface_share: JSON.stringify({ unknown: 50, ground: 30, grass: 20 }),
+      },
+    ]);
+
+    const { html } = await fetchRoutePage("pennine-way");
+
+    expect(await textOf(html, '[aria-label="Difficulty"]')).toBe("");
+    expect(await textOf(html, '[aria-label="Surface"]')).toBe("SurfaceNot recorded50%Ground30%Grass20%");
+  });
+
+  it("keeps the unrecorded share as its own row when the rest is grouped as Other", async () => {
+    await insertRoutes([
+      {
+        ...seedRoute("pennine-way"),
+        surface_share: JSON.stringify({
+          asphalt: 30,
+          unknown: 20,
+          grass: 15,
+          ground: 10,
+          gravel: 9,
+          dirt: 8,
+          rock: 5,
+          sand: 3,
+        }),
+      },
+    ]);
+
+    const { html } = await fetchRoutePage("pennine-way");
+
+    expect(await textOf(html, '[aria-label="Surface"]')).toBe(
+      "SurfaceAsphalt30%Not recorded20%Grass15%Ground10%Gravel9%Dirt8%Other8%",
+    );
+  });
+
   it("lists a route's stages in walking order and its variants, and links each back to its route", async () => {
     const routePage = await fetchRoutePage("west-highland-way");
     expect(await textOf(routePage.html, '[aria-label="Stages"]')).toMatch(

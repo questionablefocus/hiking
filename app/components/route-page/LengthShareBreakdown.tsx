@@ -1,17 +1,37 @@
 import type { LengthShare } from "~/lib/route-data";
 
-const MOST_ROWS_SHOWN = 5;
+const MOST_TAGGED_ROWS_SHOWN = 5;
 const OTHER = "Other";
+/** The share of the route with no value for the tag (`unknown` in the import's breakdowns). */
+const NOT_RECORDED = "unknown";
+/** A breakdown that leaves more than this share of the route unrecorded says too little to be worth showing. */
+const MOST_NOT_RECORDED_PERCENT = 50;
 
-/** The biggest shares, largest first, with any beyond the first few added together as "Other". */
-function largestShares(shares: LengthShare): [string, number][] {
-  const sorted = Object.entries(shares).toSorted(([, a], [, b]) => b - a);
-  if (sorted.length <= MOST_ROWS_SHOWN + 1) return sorted;
-  const otherPercent = sorted.slice(MOST_ROWS_SHOWN).reduce((total, [, percent]) => total + percent, 0);
-  return [...sorted.slice(0, MOST_ROWS_SHOWN), [OTHER, otherPercent]];
+/** A tag value and its share of the route's length, in percent. */
+type ShareRow = [tagValue: string, percent: number];
+
+function largestFirst(rows: ShareRow[]): ShareRow[] {
+  return rows.toSorted(([, a], [, b]) => b - a);
 }
 
-/** How much of the route has each value of an OSM tag (difficulty or surface), as labelled bars. */
+/**
+ * The rows to show: the biggest tagged values, largest first, with the unrecorded share in its place among them,
+ * and any tagged values beyond the first few added together as "Other" at the end.
+ */
+function breakdownRows(shares: LengthShare): ShareRow[] {
+  const { [NOT_RECORDED]: notRecordedPercent, ...tagged } = shares;
+  const taggedRows = largestFirst(Object.entries(tagged));
+  const notRecordedRows: ShareRow[] = notRecordedPercent === undefined ? [] : [[NOT_RECORDED, notRecordedPercent]];
+  if (taggedRows.length <= MOST_TAGGED_ROWS_SHOWN + 1) return largestFirst([...taggedRows, ...notRecordedRows]);
+
+  const otherPercent = taggedRows.slice(MOST_TAGGED_ROWS_SHOWN).reduce((total, [, percent]) => total + percent, 0);
+  return [...largestFirst([...taggedRows.slice(0, MOST_TAGGED_ROWS_SHOWN), ...notRecordedRows]), [OTHER, otherPercent]];
+}
+
+/**
+ * How much of the route has each value of an OSM tag (difficulty or surface), as labelled bars.
+ * Hidden when the tag is missing from more than half of the route.
+ */
 export function LengthShareBreakdown({
   title,
   shares,
@@ -21,7 +41,8 @@ export function LengthShareBreakdown({
   shares: LengthShare;
   labelFor: (tagValue: string) => string;
 }) {
-  const rows = largestShares(shares).filter(([, percent]) => percent >= 0.5);
+  if ((shares[NOT_RECORDED] ?? 0) > MOST_NOT_RECORDED_PERCENT) return null;
+  const rows = breakdownRows(shares).filter(([, percent]) => percent >= 0.5);
   if (rows.length === 0) return null;
 
   return (

@@ -69,12 +69,20 @@ test("a route's page lists its stages, and a stage's page links back to the rout
   await expect(page.getByRole("heading", { level: 2, name: "West Highland Way" })).toBeVisible();
 });
 
-test("the difficulty and surface of the route are broken down by share of its length", async ({ page }) => {
+test("the surface is broken down by share of the route's length, and unrecorded difficulty is left out", async ({
+  page,
+}) => {
   await page.goto("/routes/hadrians-wall-path");
 
   const surface = page.getByRole("region", { name: "Surface" });
-  await expect(surface.getByRole("listitem")).toHaveCount(6);
-  await expect(surface.getByRole("listitem").first()).toHaveText("Asphalt28%");
-  await expect(surface.getByRole("listitem").last()).toHaveText("Other8%");
-  await expect(page.getByRole("region", { name: "Difficulty" })).toContainText("Not recorded100%");
+  await expect(surface.getByRole("listitem")).toHaveText([
+    "Asphalt28%",
+    "Grass27%",
+    "Not recorded26%",
+    "Dirt8%",
+    "Paving stones3%",
+    "Ground3%",
+    "Other5%",
+  ]);
+  await expect(page.getByRole("region", { name: "Difficulty" })).toHaveCount(0);
 });
