@@ -12,6 +12,7 @@ import { RoutePanel } from "~/components/RoutePanel";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { findRouteBySlug } from "~/lib/routes.server";
+import { tripOverlayOf } from "~/lib/trip-overlay";
 import { useRouteLines } from "~/lib/use-route-lines";
 import { useTripPlanner } from "~/lib/use-trip-planner";
 
@@ -54,6 +55,10 @@ export default function PlanTrip() {
     if (distanceM !== null) setLastPointed({ slug: route.slug, distanceM });
   };
   const locator = planner.routeProfile?.locator ?? null;
+  const tripOverlay = useMemo(
+    () => (planner.plan && locator ? tripOverlayOf(planner.plan, locator) : null),
+    [planner.plan, locator],
+  );
 
   return (
     <div className="flex h-dvh flex-col">
@@ -95,6 +100,7 @@ export default function PlanTrip() {
                 profile={planner.routeProfile?.profile ?? null}
                 actions={{
                   stayAt: (day, placeId) => planner.setDayEnd(day, { kind: "place", placeId }),
+                  endDayNear: (day, km) => planner.setDayEnd(day, { kind: "km", km }),
                   toggleRestAfterNight: planner.toggleRestAfterNight,
                   restAfterNights: planner.inputs?.restAfterNights ?? [],
                 }}
@@ -111,6 +117,7 @@ export default function PlanTrip() {
             routeLines={routeLines}
             highlightedPosition={locator && pointedDistanceM !== null ? locator.positionAt(pointedDistanceM) : null}
             onRoutePointed={(position) => pointAt(locator && position ? locator.distanceNearest(position) : null)}
+            tripOverlay={tripOverlay}
           />
         </main>
       </div>

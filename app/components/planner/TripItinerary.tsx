@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
 import { formatDistance, formatHeight, formatShortDistance, formatWalkingTime } from "~/lib/format";
 import { PLACE_CATEGORY_COLOURS, PLACE_CATEGORY_LABELS } from "~/lib/place-data";
@@ -8,6 +10,8 @@ import { isWebLink } from "~/lib/web-links";
 /** What the itinerary can change about a day. Absent on a saved plan's read-only itinerary. */
 export interface ItineraryActions {
   stayAt: (walkingDayNumber: number, placeId: string) => void;
+  /** Ends a day around a point on the route (route km), choosing the best place near it. */
+  endDayNear: (walkingDayNumber: number, km: number) => void;
   toggleRestAfterNight: (night: number) => void;
   restAfterNights: number[];
 }
@@ -69,6 +73,48 @@ function MiniProfile({ profile, day }: { profile: ElevationProfile; day: Walking
         vectorEffect="non-scaling-stroke"
       />
     </svg>
+  );
+}
+
+/**
+ * Drag (or use the arrow keys) to end the day sooner or later, up to where the next day ends. The planner then
+ * picks the best place near the new point and re-plans the days after it.
+ */
+function DayEndSlider({
+  day,
+  longestDistanceM,
+  units,
+  onMove,
+}: {
+  day: WalkingDay;
+  longestDistanceM: number;
+  units: DistanceUnits;
+  onMove: (km: number) => void;
+}) {
+  const [draggedDistanceM, setDraggedDistanceM] = useState<number | null>(null);
+  const shownDistanceM = draggedDistanceM ?? day.distanceM;
+  const direction = day.toKm >= day.fromKm ? 1 : -1;
+  const commit = () => {
+    if (draggedDistanceM === null) return;
+    onMove(day.fromKm + (direction * draggedDistanceM) / 1000);
+    setDraggedDistanceM(null);
+  };
+  return (
+    <label className="block">
+      <span className="text-sm text-stone-800">{`Move this day's end: ${formatDistance(shownDistanceM, units)} today`}</span>
+      <input
+        type="range"
+        min={1000}
+        max={Math.round(longestDistanceM)}
+        step={100}
+        value={Math.round(shownDistanceM)}
+        onChange={(event) => setDraggedDistanceM(Number(event.target.value))}
+        onPointerUp={commit}
+        onKeyUp={commit}
+        onBlur={commit}
+        className="h-11 w-full accent-accent-700"
+      />
+    </label>
   );
 }
 
@@ -171,11 +217,14 @@ function StopsOnTheWayList({ stops }: { stops: StopsOnTheWay }) {
 
 function WalkingDayCard({
   day,
+  nextDay,
   profile,
   units,
   actions,
 }: {
   day: WalkingDay;
+  /** The walking day after this one, if there is one: this day's end can move as far as its end. */
+  nextDay: WalkingDay | undefined;
   profile: ElevationProfile | null;
   units: DistanceUnits;
   actions?: ItineraryActions;
@@ -194,6 +243,15 @@ function WalkingDayCard({
       </p>
       <p className="font-semibold text-stone-900">{facts.join(" · ")}</p>
       {profile && <MiniProfile profile={profile} day={day} />}
+      {actions && nextDay && (
+        <DayEndSlider
+          key={day.toKm}
+          day={day}
+          longestDistanceM={day.distanceM + nextDay.distanceM - 1000}
+          units={units}
+          onMove={(km) => actions.endDayNear(day.walkingDayNumber, km)}
+        />
+      )}
       <StopsOnTheWayList stops={day.stops} />
       <OvernightStop day={day} units={units} actions={actions} />
     </li>
@@ -245,7 +303,14 @@ export function TripItinerary({
       <ol className="space-y-0">
         {plan.days.map((day) =>
           day.kind === "walk" ? (
-            <WalkingDayCard key={day.dayNumber} day={day} profile={profile} units={units} actions={actions} />
+            <WalkingDayCard
+              key={day.dayNumber}
+              day={day}
+              nextDay={walkingDays[walkingDays.indexOf(day) + 1]}
+              profile={profile}
+              units={units}
+              actions={actions}
+            />
           ) : (
             <RestDayCard key={day.dayNumber} day={day} actions={actions} />
           ),

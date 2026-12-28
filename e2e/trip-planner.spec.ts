@@ -83,3 +83,28 @@ test("a trip can start part way along, at a point chosen on the profile", async 
   await expect(settings(page)).toContainText(/From 8\d\.\d km to 163\.6 km/);
   await expect(itinerary(page)).not.toContainText("· 163.6 km ·");
 });
+
+test("the map shows each day's stretch and the nights between them", async ({ page }) => {
+  await openPlanner(page);
+
+  const map = page.getByTestId("map");
+  await expect(map).toHaveAttribute("data-trip-days", "7", { timeout: 20_000 });
+  await expect(map).toHaveAttribute("data-trip-nights", "6");
+});
+
+test("dragging a day's end along its profile ends the day sooner and re-plans the next", async ({ page }) => {
+  await openPlanner(page);
+  const firstDay = day(page, 1);
+  const slider = firstDay.getByRole("slider", { name: /^Move this day's end/ });
+  const before = await slider.inputValue();
+
+  await slider.focus();
+  await page.keyboard.down("PageDown");
+  await page.keyboard.up("PageDown");
+
+  await expect
+    .poll(async () => Number(await firstDay.getByRole("slider", { name: /^Move this day's end/ }).inputValue()))
+    .toBeLessThan(Number(before) - 2000);
+  const firstDayEnd = (await firstDay.locator("p").first().textContent())!.match(/to (\d+\.\d) km/)![1];
+  await expect(day(page, 2)).toContainText(`${firstDayEnd} km to`);
+});

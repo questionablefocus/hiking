@@ -92,6 +92,8 @@ export interface RouteLocator {
   positionAt(distanceM: number): Position;
   /** The distance along the route of the point on the line nearest to `position`. */
   distanceNearest(position: Position): number;
+  /** The line between two distances along the route (either way round), one line per piece it crosses. */
+  lineBetween(fromM: number, toM: number): Position[][];
 }
 
 function interpolate(from: Position, to: Position, fraction: number): Position {
@@ -118,18 +120,34 @@ export function createRouteLocator(geometry: RouteGeometry, profile: ElevationPr
   if (!distancesByPiece) return null;
   const pieces = geometry.geometry.coordinates;
 
+  const positionInPiece = (pieceIndex: number, distanceM: number): Position => {
+    const points = pieces[pieceIndex];
+    const distances = distancesByPiece[pieceIndex];
+    const index = lastIndexAtMost(distances, distanceM, 0, distances.length - 1);
+    if (index === distances.length - 1) return points[index];
+    const span = distances[index + 1] - distances[index];
+    return interpolate(points[index], points[index + 1], span > 0 ? (distanceM - distances[index]) / span : 0);
+  };
+
   return {
     positionAt(distanceM) {
       const pieceIndex = Math.max(
         0,
         distancesByPiece.findLastIndex((distances) => distances[0] <= distanceM),
       );
-      const points = pieces[pieceIndex];
-      const distances = distancesByPiece[pieceIndex];
-      const index = lastIndexAtMost(distances, distanceM, 0, distances.length - 1);
-      if (index === distances.length - 1) return points[index];
-      const span = distances[index + 1] - distances[index];
-      return interpolate(points[index], points[index + 1], span > 0 ? (distanceM - distances[index]) / span : 0);
+      return positionInPiece(pieceIndex, distanceM);
+    },
+
+    lineBetween(fromM, toM) {
+      const lowM = Math.min(fromM, toM);
+      const highM = Math.max(fromM, toM);
+      return distancesByPiece.flatMap((distances, pieceIndex) => {
+        if (distances.at(-1)! <= lowM || distances[0] >= highM) return [];
+        const inside = pieces[pieceIndex].filter((_, index) => distances[index] > lowM && distances[index] < highM);
+        const start = positionInPiece(pieceIndex, Math.max(lowM, distances[0]));
+        const end = positionInPiece(pieceIndex, Math.min(highM, distances.at(-1)!));
+        return [[start, ...inside, end]];
+      });
     },
 
     distanceNearest(position) {
