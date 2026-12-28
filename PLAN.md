@@ -202,7 +202,7 @@ Outside-in and behaviour-focused:
 Full research is in [docs/data-sources.md](docs/data-sources.md), including ready-to-use attribution snippets. Our obligations:
 - **"© OpenStreetMap" on every map**, linked to the copyright page. It must be visible without the user interacting, and it applies offline too. Attach it to our own route and places layers as well as the basemap.
 - **Elevation credit wherever a profile or ascent figure appears.** Use Copernicus's "produced using…" notice, or the OS credit if we choose OS Terrain 50.
-- **A `/data` licences page**, linked from the footer, with every source's full notice. It also states that our routes and places data is an ODbL *derivative database*, and either links to the import method or offers the data on request (ODbL 4.6; see Q31).
+- **A `/data` licences page**, linked from the footer, with every source's full notice. It also states that our routes and places data is an ODbL *derivative database*, and offers a copy of that data on request (ODbL 4.6). The repo stays private, so the page needs a contact address for requests (to set up with the `/data` page).
 - **Licence notices inside every GPX file**, which we treat as ODbL database extracts.
 - **Don't mix sources** within a property. For example, never fill elevation gaps from OSM `ele` tags.
 
@@ -313,7 +313,7 @@ After Phase 1, the **Data** and **App** tracks run in parallel. App work uses wh
 - **Precompute and cache** places-near-route and other slow queries, once the UX settles.
 - **Cycling suitability** (1.13).
 - **Analytics** (to decide then).
-- **Extras:** weather per stage (Open-Meteo), sunrise and sunset, public transport to trailheads, natural-language search (Workers AI).
+- **Extras:** weather per stage (Open-Meteo; a paid plan once any paid features exist), sunrise and sunset, public transport to trailheads, natural-language search (Workers AI).
 
 ---
 
@@ -321,16 +321,7 @@ After Phase 1, the **Data** and **App** tracks run in parallel. App work uses wh
 
 Answered questions have moved to the decisions log. Numbers are kept stable.
 
-**Q31. ODbL "offer the data" obligation:** our route and places data counts as an ODbL derivative database. Because we use it publicly, we must offer either the data itself or the method used to build it (licence clause 4.6). The repo is private. Options:
-- **(a)** publish just the import scripts in a small public repo (simplest and standard)
-- **(b)** make the whole repo public
-- **(c)** keep everything private and send a database dump to anyone who asks
-
-My recommendation is (a).
-> Answer:
-
-**Q32. Ads or paid features, ever?** Open-Meteo's free tier (for the later weather feature) is for non-commercial use. Ads or paid features would mean paying for it, roughly tens of euros a month.
-> Answer:
+None right now. New questions get added here as they come up.
 
 ---
 
@@ -371,3 +362,5 @@ My recommendation is (a).
 | Q29 | Code in the `questionablefocus/hiking` GitHub repo (private, owned by the questionablefocus org). | 2026-12-28 |
 | Q30 | App name: **Hiking**. | 2026-12-28 |
 | — | Research: UK extract includes Northern Ireland. Bothies from OSM only. Cross-check against Natural England and NRW (OGL). Previews use Workers Previews. Licence obligations in 1.12. | 2026-12-28 |
+| Q31 | ODbL 4.6: **keep the repo private and provide a database dump on request.** The `/data` page states the offer and gives a contact address. | 2026-12-28 |
+| Q32 | **No ads, ever. Possibly paid features later.** Third-party services must allow commercial use, or we budget for their paid plans (e.g. Open-Meteo). | 2026-12-28 |
