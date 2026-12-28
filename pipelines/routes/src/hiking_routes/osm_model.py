@@ -63,6 +63,15 @@ def load_route_data(osm_path: Path) -> OsmRouteData:
     return OsmRouteData(ways=ways, relations=relations)
 
 
+def extract_timestamp(osm_path: Path) -> str | None:
+    """When the extract's data was cut, from its header (osmosis_replication_timestamp, as Geofabrik writes it)."""
+    reader = osmium.io.Reader(str(osm_path), osmium.osm.osm_entity_bits.NOTHING)
+    try:
+        return reader.header().get("osmosis_replication_timestamp") or None
+    finally:
+        reader.close()
+
+
 def utc_iso(moment: datetime | None) -> str | None:
     """ISO 8601 in UTC with a trailing Z, e.g. 2026-12-28T14:40:00Z."""
     if moment is None:

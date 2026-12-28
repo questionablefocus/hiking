@@ -4,11 +4,11 @@ The D1 tables, by database. Migrations live in `migrations/<database>/` and are 
 
 ## core
 
-The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country live here; plans and route books will join them later.
+The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country live here; plans and route books will join them later. Migrations: [`0002_routes.sql`](../migrations/core/0002_routes.sql) and [`0003_routes_import.sql`](../migrations/core/0003_routes_import.sql).
 
 ### `routes`
 
-One row per route, stage or variant. Written only by the routes import job (`pipelines/routes`), which upserts by `id` and deletes rows that drop out of a run. Geometry and elevation profiles are R2 objects, not columns. Migration: [`migrations/core/0002_routes.sql`](../migrations/core/0002_routes.sql).
+One row per route, stage or variant. Written only by the routes import job (`pipelines/routes`), which upserts by `id` and deletes rows that drop out of a run. Geometry and elevation profiles are R2 objects, not columns.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -68,6 +68,26 @@ Old route IDs that now point at another route, so links and saved plans survive 
 | `old_id` | TEXT, primary key | A route ID that no longer exists in `routes`. |
 | `new_id` | TEXT | The route that replaced it. Indexed. |
 | `created_at` | TEXT | ISO 8601 UTC time the alias was recorded. |
+
+### `routes_staging`
+
+Same columns as `routes`, with no indexes, checks or triggers. The import job loads each run here, then in a few set-based statements records aliases, deletes routes it didn't see, upserts into `routes` and rebuilds `routes_fts` (the steps are in `pipelines/routes/src/hiking_routes/d1_import.py`). It's empty between runs.
+
+### `import_runs`
+
+One row per successful import run, so the app can say which extract and date the data was built from. The routes job writes it as the last statement of its load, so a failed load leaves no row. (`places-gb` has its own `import_runs` for the places job.)
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | INTEGER, primary key | Run number. |
+| `dataset` | TEXT | `routes`. |
+| `source` | TEXT | The extract the run read, e.g. `geofabrik:europe/united-kingdom`. |
+| `source_timestamp` | TEXT or NULL | ISO 8601 UTC time the extract's data was cut (its `osmosis_replication_timestamp`). |
+| `started_at`, `finished_at` | TEXT | ISO 8601 UTC. `started_at` is also every row's `imported_at`; `finished_at` is when the load into D1 finished. |
+| `row_count` | INTEGER | Rows in `routes` after the run. |
+| `status` | TEXT | `succeeded`. |
+
+Index `import_runs_dataset_finished_at (dataset, finished_at)`. The latest data: `SELECT * FROM import_runs WHERE dataset = 'routes' ORDER BY finished_at DESC LIMIT 1`.
 
 ## places
 
