@@ -3,7 +3,8 @@
 Order matters, so the app never sees a row whose objects aren't there yet:
 1. upload the R2 objects that changed;
 2. run the D1 import SQL (upsert, delete routes that dropped out);
-3. delete the R2 objects of routes that dropped out;
+3. delete the R2 objects of routes that dropped out, and check the name search index (rebuilding it only if it
+   has drifted, e.g. after a VACUUM renumbered rowids);
 4. save the manifest: every object's key and SHA-256, so the next run uploads only what changed. A run with
    unchanged OSM data produces identical bytes, so a weekly run uploads only the routes that were edited.
    Delete routes/_manifest.json from the bucket to force a full upload.
@@ -65,12 +66,27 @@ def publish(target: Target, objects: list[R2Object], objects_root: Path, import_
         list(pool.map(lambda obj: put_object(target, obj, objects_root / obj.key), changed))
     print(f"Loading {import_sql.name} into {target.database} ({target.name})")
     _wrangler("d1", "execute", target.database, target.location_flag, "--yes", "--file", str(import_sql.resolve()))
+    repair_search_index_if_needed(target)
     stale_keys = sorted(previous_keys - manifest.keys())
     if stale_keys:
         print(f"Deleting {len(stale_keys)} objects of routes that dropped out")
         with ThreadPoolExecutor(target.upload_threads) as pool:
             list(pool.map(lambda key: delete_object(target, key), stale_keys))
     write_manifest(target, manifest)
+
+
+def repair_search_index_if_needed(target: Target) -> None:
+    """routes_fts is kept in step by triggers. Its integrity check fails if it has drifted from routes (its
+    external content is keyed on rowid), and only then is it rebuilt: a rebuild rewrites the whole index."""
+    try:
+        _d1_command(target, "INSERT INTO routes_fts (routes_fts) VALUES ('integrity-check')")
+    except RuntimeError:
+        print("Name search index had drifted from routes; rebuilding it")
+        _d1_command(target, "INSERT INTO routes_fts (routes_fts) VALUES ('rebuild')")
+
+
+def _d1_command(target: Target, sql: str) -> str:
+    return _wrangler("d1", "execute", target.database, target.location_flag, "--json", "--command", sql, capture=True)
 
 
 def read_manifest(target: Target) -> dict[str, str]:
@@ -99,16 +115,7 @@ def _sha256(body: bytes) -> str:
 def existing_object_keys(target: Target) -> set[str]:
     """R2 keys of the routes already loaded. The database is the index: R2 holds nothing else under routes/
     except the manifest."""
-    output = _wrangler(
-        "d1",
-        "execute",
-        target.database,
-        target.location_flag,
-        "--json",
-        "--command",
-        "SELECT geometry_key, profile_key FROM routes",
-        capture=True,
-    )
+    output = _d1_command(target, "SELECT geometry_key, profile_key FROM routes")
     rows = json.loads(output)[0]["results"]
     return {key for row in rows for key in (row["geometry_key"], row["profile_key"])}
 
