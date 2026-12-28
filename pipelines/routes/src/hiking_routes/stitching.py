@@ -106,19 +106,8 @@ class StitchedLine:
         return sum(gap.distance_m for gap in self.missing_gaps)
 
 
-def stitch_main_line(relation_id: int, data: OsmRouteData, start: LonLat) -> StitchedLine:
-    """The relation's main line (through any stages), joined from start. Ways with other roles are left out."""
-    return _stitch_ways(collect_route_members(relation_id, data).main_way_ids, data, start)
-
-
-def stitch_variant(relation_id: int, data: OsmRouteData, start: LonLat) -> StitchedLine:
-    """A variant relation, joined from start. Every way in it is the variant, whatever its role says."""
-    members = collect_route_members(relation_id, data)
-    return _stitch_ways(members.main_way_ids + members.alternative_way_ids, data, start)
-
-
-def _stitch_ways(way_ids: list[int], data: OsmRouteData, start: LonLat) -> StitchedLine:
-    ways = [data.ways[way_id] for way_id in dict.fromkeys(way_ids)]
+def stitch_ways(ways: list[OsmWay], start: LonLat) -> StitchedLine:
+    """Join the ways from start with both strategies, and keep the better line."""
     return choose_stitched_line([stitch_route(ways, start, strategy) for strategy in STRATEGIES])
 
 

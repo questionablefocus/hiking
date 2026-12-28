@@ -4,7 +4,24 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
+from hiking_routes.config import ConfiguredRoute, NamedPoint
+
 LAT = 51.0
+ROUTE_ID = 1
+WEST_END = (0.0, LAT)
+EAST_END = (0.01, LAT)
+
+
+def configured_route(variant_relation_ids=(), relation_id=ROUTE_ID, slug="test-way") -> ConfiguredRoute:
+    """A route walked west to east, from longitude 0 to 0.01 (about 700 m)."""
+    return ConfiguredRoute(
+        slug=slug,
+        name="Test Way",
+        relation_id=relation_id,
+        variant_relation_ids=list(variant_relation_ids),
+        start=NamedPoint("West end", *WEST_END),
+        end=NamedPoint("East end", *EAST_END),
+    )
 
 
 @dataclass

@@ -3,16 +3,14 @@
 import pytest
 
 from hiking_routes.osm_model import load_route_data
-from hiking_routes.stitching import stitch_main_line, stitch_variant
+from hiking_routes.route_family import stitch_route_family
 
-from .osm_fixtures import LAT, OsmFixture
-
-ROUTE_ID = 1
-WEST_END = (0.0, LAT)
+from .osm_fixtures import LAT, ROUTE_ID, WEST_END, OsmFixture, configured_route
 
 
-def stitch(fixture: OsmFixture, tmp_path, relation_id=ROUTE_ID, stitcher=stitch_main_line):
-    return stitcher(relation_id, load_route_data(fixture.write(tmp_path / "route.osm")), WEST_END)
+def stitch(fixture: OsmFixture, tmp_path):
+    data = load_route_data(fixture.write(tmp_path / "route.osm"))
+    return stitch_route_family(configured_route(), data).route.line
 
 
 def test_members_listed_out_of_order_and_reversed_still_join_into_one_line_from_the_start(tmp_path):
@@ -56,33 +54,6 @@ def test_ferry_crossings_are_not_walking_distance_and_are_reported_separately(tm
     assert line.length_m == pytest.approx(560, abs=5)
     assert line.missing_gaps == []
     assert len(line.pieces) == 2
-
-
-def test_stages_are_joined_in_walking_order_and_alternative_relations_stay_off_the_main_line(tmp_path):
-    osm = OsmFixture()
-    osm.path_along(10, 100, [0.000, 0.005])
-    osm.path_along(11, 200, [0.005, 0.010])
-    osm.path_along(20, 300, [0.002, 0.0035, 0.002])  # a short alternative loop
-    osm.relation(2, [("w", 10, "")], type="route", route="hiking", name="Test Way (stage 1)")
-    osm.relation(3, [("w", 11, "main")], type="route", route="hiking", name="Test Way (stage 2)")
-    osm.relation(4, [("w", 20, "alternative")], type="route", route="hiking", name="Test Way (alternative)")
-    osm.relation(ROUTE_ID, [("r", 3, ""), ("r", 2, ""), ("r", 4, "alternative")], type="superroute", route="hiking")
-
-    line = stitch(osm, tmp_path)
-
-    assert len(line.pieces) == 1
-    assert line.length_m == pytest.approx(700, abs=5)
-
-
-def test_a_variant_relation_keeps_ways_whatever_their_role(tmp_path):
-    osm = OsmFixture()
-    osm.path_along(20, 300, [0.002, 0.004])
-    osm.path_along(21, 400, [0.004, 0.006])
-    osm.relation(4, [("w", 20, "alternative"), ("w", 21, "")], type="route", route="hiking")
-
-    line = stitch(osm, tmp_path, relation_id=4, stitcher=stitch_variant)
-
-    assert line.length_m == pytest.approx(280, abs=5)
 
 
 def test_spurs_listed_in_the_relation_do_not_break_the_main_line(tmp_path):
