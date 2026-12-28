@@ -28,3 +28,35 @@ export function addOverlayLayer(map: MapLibreMap, layer: LayerSpecification & { 
     layersAbove.find((id) => map.getLayer(id)),
   );
 }
+
+/** Elements laid over the map, such as the bottom sheet on small screens, carry this attribute. */
+export const COVERS_MAP_ATTRIBUTE = "data-covers-map";
+const VISIBLE_MARGIN_PX = 40;
+
+/** How far down the map stays uncovered, in pixels from its top: above the bottom sheet, wherever it is. */
+function uncoveredMapHeight(map: MapLibreMap): number {
+  const mapBox = map.getContainer().getBoundingClientRect();
+  let uncoveredBottom = mapBox.bottom;
+  for (const overlay of document.querySelectorAll(`[${COVERS_MAP_ATTRIBUTE}]`)) {
+    const box = overlay.getBoundingClientRect();
+    const coversMapBottom = box.left < mapBox.right && box.right > mapBox.left && box.bottom >= mapBox.bottom;
+    if (coversMapBottom) uncoveredBottom = Math.min(uncoveredBottom, box.top);
+  }
+  return Math.max(0, uncoveredBottom - mapBox.top);
+}
+
+/**
+ * Pans the map, if needed, so a point sits in the part of the map that isn't covered by the bottom sheet:
+ * centred in that part if it was off screen or hidden.
+ */
+export function bringIntoUncoveredView(map: MapLibreMap, position: [number, number]) {
+  const uncoveredHeight = uncoveredMapHeight(map);
+  const { x, y } = map.project(position);
+  const { width, height } = map.getContainer().getBoundingClientRect();
+  const isInView =
+    x >= VISIBLE_MARGIN_PX &&
+    x <= width - VISIBLE_MARGIN_PX &&
+    y >= VISIBLE_MARGIN_PX &&
+    y <= uncoveredHeight - VISIBLE_MARGIN_PX;
+  if (!isInView) map.easeTo({ center: position, offset: [0, (uncoveredHeight - height) / 2] });
+}
