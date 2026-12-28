@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 
 import type { BoundingBox, LengthShare, RouteDetail, RouteKind, RouteLink, RouteSummary } from "./route-data";
+import type { RouteGeometry } from "./route-gpx";
 import { type ElevationProfile, estimateWalkingSeconds } from "./walking-time";
 
 /** Reads `core.routes` (D1) and the route geometry and profiles (R2). Columns are described in docs/schema.md. */
@@ -227,4 +228,32 @@ export async function findRouteBySlug(slug: string): Promise<RouteDetail | null>
     stages,
     variants,
   };
+}
+
+export interface RouteFiles {
+  slug: string;
+  name: string;
+  geometryKey: string;
+  profileKey: string;
+}
+
+/** Where a route's geometry and elevation profile are stored in R2. */
+export async function findRouteFiles(slug: string): Promise<RouteFiles | null> {
+  return env.CORE_DB.prepare(
+    "SELECT slug, name, geometry_key AS geometryKey, profile_key AS profileKey FROM routes WHERE slug = ?",
+  )
+    .bind(slug)
+    .first<RouteFiles>();
+}
+
+export function readRouteGeometry(geometryKey: string): Promise<RouteGeometry | null> {
+  return readJsonObject<RouteGeometry>(geometryKey);
+}
+
+/**
+ * Reads a route file for sending on as it is. Pass the request's headers so a conditional request
+ * (If-None-Match) whose copy is still current gets the object's metadata without its body.
+ */
+export function readRouteFile(key: string, requestHeaders: Headers): Promise<R2ObjectBody | R2Object | null> {
+  return env.ASSETS_BUCKET.get(key, { onlyIf: requestHeaders });
 }
