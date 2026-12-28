@@ -1,13 +1,18 @@
 """Load a run into D1 and R2 with Wrangler, for one target: local, preview or production.
 
 Order matters, so the app never sees a row whose objects aren't there yet:
-1. upload every R2 object;
+1. upload the R2 objects that changed;
 2. run the D1 import SQL (upsert, delete routes that dropped out);
-3. delete the R2 objects of routes that dropped out.
+3. delete the R2 objects of routes that dropped out;
+4. save the manifest: every object's key and SHA-256, so the next run uploads only what changed. A run with
+   unchanged OSM data produces identical bytes, so a weekly run uploads only the routes that were edited.
+   Delete routes/_manifest.json from the bucket to force a full upload.
 """
 
+import hashlib
 import json
 import subprocess
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +21,7 @@ from typing import Literal
 from .r2_objects import R2Object
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
+MANIFEST_KEY = "routes/_manifest.json"
 REMOTE_UPLOAD_THREADS = 8  # local R2 state can't take parallel writers
 ATTEMPTS = 3
 
@@ -49,20 +55,50 @@ TARGETS: dict[TargetName, Target] = {
 
 def publish(target: Target, objects: list[R2Object], objects_root: Path, import_sql: Path) -> None:
     previous_keys = existing_object_keys(target)
-    print(f"Uploading {len(objects)} objects to {target.bucket} ({target.name})")
+    manifest = {obj.key: _sha256(obj.body) for obj in objects}
+    uploaded = read_manifest(target)
+    changed = [obj for obj in objects if uploaded.get(obj.key) != manifest[obj.key]]
+    print(
+        f"Uploading {len(changed)} of {len(objects)} objects to {target.bucket} ({target.name}); the rest are unchanged"
+    )
     with ThreadPoolExecutor(target.upload_threads) as pool:
-        list(pool.map(lambda obj: put_object(target, obj, objects_root / obj.key), objects))
+        list(pool.map(lambda obj: put_object(target, obj, objects_root / obj.key), changed))
     print(f"Loading {import_sql.name} into {target.database} ({target.name})")
     _wrangler("d1", "execute", target.database, target.location_flag, "--yes", "--file", str(import_sql.resolve()))
-    stale_keys = sorted(previous_keys - {obj.key for obj in objects})
+    stale_keys = sorted(previous_keys - manifest.keys())
     if stale_keys:
         print(f"Deleting {len(stale_keys)} objects of routes that dropped out")
         with ThreadPoolExecutor(target.upload_threads) as pool:
             list(pool.map(lambda key: delete_object(target, key), stale_keys))
+    write_manifest(target, manifest)
+
+
+def read_manifest(target: Target) -> dict[str, str]:
+    """Key → SHA-256 of the objects the last successful run uploaded. Empty (upload everything) if there's none."""
+    try:
+        body = _wrangler(
+            "r2", "object", "get", f"{target.bucket}/{MANIFEST_KEY}", target.location_flag, "--pipe", capture=True
+        )
+        return json.loads(body)
+    except (RuntimeError, json.JSONDecodeError):
+        return {}
+
+
+def write_manifest(target: Target, manifest: dict[str, str]) -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "manifest.json"
+        body = json.dumps(manifest, sort_keys=True).encode()
+        path.write_bytes(body)
+        put_object(target, R2Object(MANIFEST_KEY, "application/json", body), path)
+
+
+def _sha256(body: bytes) -> str:
+    return hashlib.sha256(body).hexdigest()
 
 
 def existing_object_keys(target: Target) -> set[str]:
-    """R2 keys of the routes already loaded. The database is the index: R2 holds nothing else under routes/."""
+    """R2 keys of the routes already loaded. The database is the index: R2 holds nothing else under routes/
+    except the manifest."""
     output = _wrangler(
         "d1",
         "execute",
