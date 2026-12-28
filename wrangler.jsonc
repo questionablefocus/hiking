@@ -10,6 +10,12 @@
   },
   "upload_source_maps": true,
   "version_metadata": { "binding": "VERSION_METADATA" },
+
+  // Production is served only from the custom domain. Previews get their own workers.dev URLs.
+  "workers_dev": false,
+  "preview_urls": true,
+  "routes": [{ "pattern": "hiking.questionablefocus.com", "custom_domain": true }],
+
   "vars": { "APP_ENVIRONMENT": "production" },
   "d1_databases": [
     {
@@ -27,4 +33,25 @@
   ],
   "r2_buckets": [{ "binding": "ASSETS_BUCKET", "bucket_name": "hiking-assets" }],
   "kv_namespaces": [{ "binding": "CACHE", "id": "7b91c5ac70e44103b0ef632173ddf6d3" }],
+
+  // PR previews (Workers Previews). Previews don't inherit production bindings,
+  // so every binding is redeclared here against the hiking-preview-* resources.
+  "previews": {
+    "version_metadata": { "binding": "VERSION_METADATA" },
+    "vars": { "APP_ENVIRONMENT": "preview" },
+    "d1_databases": [
+      {
+        "binding": "CORE_DB",
+        "database_name": "hiking-preview-core",
+        "database_id": "bb9c405d-979a-4751-90ae-e0fe55d50711",
+      },
+      {
+        "binding": "PLACES_GB_DB",
+        "database_name": "hiking-preview-places-gb",
+        "database_id": "717739f3-100b-43e5-934d-08f5b1809c3d",
+      },
+    ],
+    "r2_buckets": [{ "binding": "ASSETS_BUCKET", "bucket_name": "hiking-preview-assets" }],
+    "kv_namespaces": [{ "binding": "CACHE", "id": "2c9f61a5650f4b689f91d218bd41fa41" }],
+  },
 }

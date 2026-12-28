@@ -1,0 +1,11 @@
+name: Require the Cloudflare API token
+description: Fails with a clear message when the CLOUDFLARE_API_TOKEN repository secret is missing. Reads CLOUDFLARE_API_TOKEN from the job environment.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+          echo "::error title=Missing CLOUDFLARE_API_TOKEN secret::Deploys need the CLOUDFLARE_API_TOKEN repository secret. See README.md > Development > GitHub secret for the token permissions."
+          exit 1
+        fi

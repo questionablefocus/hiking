@@ -6,12 +6,16 @@ on:
     branches: [main]
 
 concurrency:
+  # Shared with preview-cleanup.yml, so closing a PR cancels its in-flight preview deploy.
   group: ${{ github.event.pull_request.number && format('pull-request-{0}', github.event.pull_request.number) || format('ci-{0}', github.ref) }}
-  # Superseded PR runs are cancelled. Runs on main always finish.
+  # Superseded PR runs are cancelled. Runs on main always finish, so production deploys never stop halfway.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
+
+env:
+  PRODUCTION_URL: https://hiking.questionablefocus.com
 
 jobs:
   lint:
@@ -57,3 +61,81 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  deploy-preview:
+    name: Deploy PR preview
+    needs: [lint, test, e2e]
+    # Forked and Dependabot PRs don't get repository secrets.
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/require-cloudflare-token
+      - uses: ./.github/actions/setup
+      - run: pnpm db:migrate:preview
+      - run: pnpm build
+        env:
+          APP_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+      - id: deploy
+        name: Deploy preview
+        env:
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.ndjson
+        run: |
+          pnpm exec wrangler preview --name "$PREVIEW_NAME" --tag "${HEAD_SHA::7}"
+          url=$(jq -er 'select(.type == "preview") | .preview_urls[0]' "$WRANGLER_OUTPUT_FILE_PATH")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Comment the preview URL on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          gh pr comment "$PR_NUMBER" --edit-last --create-if-none \
+            --body "Preview deployed: $PREVIEW_URL (commit ${HEAD_SHA::7}). Health check: $PREVIEW_URL/api/health"
+
+  deploy-production:
+    name: Deploy to production
+    needs: [lint, test, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/require-cloudflare-token
+      - uses: ./.github/actions/setup
+      - run: pnpm db:migrate:production
+      - run: pnpm build
+        env:
+          APP_COMMIT_SHA: ${{ github.sha }}
+      - run: pnpm exec wrangler deploy --tag "${GITHUB_SHA::7}" --message "Deploy ${GITHUB_SHA::7} from GitHub Actions"
+      - name: Check production reports the new commit
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsS "$PRODUCTION_URL/api/health" | jq -e --arg commit "$GITHUB_SHA" '.status == "ok" and .commit == $commit'; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::$PRODUCTION_URL/api/health did not report commit $GITHUB_SHA"
+          exit 1
