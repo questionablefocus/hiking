@@ -2,11 +2,9 @@
 
 import pytest
 
-from hiking_routes.osm_model import load_route_data
-from hiking_routes.route_family import stitch_route_family
-from hiking_routes.slugs import SlugRequest, assign_slugs
+from hiking_routes.slugs import CONFIGURED_TIER, SlugRequest, assign_slugs
 
-from .osm_fixtures import LAT, ROUTE_ID, OsmFixture, configured_route
+from .osm_fixtures import LAT, ROUTE_ID, OsmFixture, configured_route, stitch_configured_family
 
 
 def test_stages_are_numbered_in_walking_order_whatever_order_the_route_lists_them(tmp_path):
@@ -20,7 +18,7 @@ def test_stages_are_numbered_in_walking_order_whatever_order_the_route_lists_the
     osm.relation(3, [("w", 12, "main")], type="route", name="Test Way (stage 2)")
     osm.relation(ROUTE_ID, [("r", 3, ""), ("r", 2, "")], type="superroute", route="hiking", name="Test Way")
 
-    family = stitch_route_family(configured_route(), load_route_data(osm.write(tmp_path / "route.osm")))
+    family = stitch_configured_family(osm, tmp_path, configured_route())
 
     assert family.route.line.length_m == pytest.approx(700, abs=5)
     assert [(stage.relation.id, stage.position) for stage in family.stages] == [(2, 0), (3, 1)]
@@ -41,9 +39,7 @@ def test_variants_listed_by_the_route_or_named_in_the_config_run_in_the_routes_d
     osm.relation(5, [("w", 30, "alternative"), ("w", 31, "")], type="route", name="Test Way (low route)")
     osm.relation(ROUTE_ID, [("w", 10, ""), ("r", 4, "alternative")], type="route", route="hiking", name="Test Way")
 
-    family = stitch_route_family(
-        configured_route(variant_relation_ids=[5]), load_route_data(osm.write(tmp_path / "route.osm"))
-    )
+    family = stitch_configured_family(osm, tmp_path, configured_route(variant_relation_ids=[5]))
 
     assert family.route.line.length_m == pytest.approx(700, abs=5)
     assert [(variant.relation.id, variant.position) for variant in family.variants] == [(5, 0), (4, 1)]
@@ -58,9 +54,7 @@ def test_a_variant_missing_from_the_extract_is_skipped(tmp_path):
     osm.path_along(10, 100, [0.000, 0.010])
     osm.relation(ROUTE_ID, [("w", 10, "")], type="route", route="hiking", name="Test Way")
 
-    family = stitch_route_family(
-        configured_route(variant_relation_ids=[99]), load_route_data(osm.write(tmp_path / "route.osm"))
-    )
+    family = stitch_configured_family(osm, tmp_path, configured_route(variant_relation_ids=[99]))
 
     assert family.variants == []
 
@@ -68,12 +62,12 @@ def test_a_variant_missing_from_the_extract_is_skipped(tmp_path):
 def test_stages_and_variants_get_slugs_from_their_names_and_clashes_get_the_relation_id():
     slugs = assign_slugs(
         [
-            SlugRequest(1, "Pennine Way", parent_slug=None, configured_slug="pennine-way"),
-            SlugRequest(2, "Pennine Way (Edale to Crowden)", parent_slug="pennine-way"),
-            SlugRequest(3, "Pennine Way", parent_slug="pennine-way"),
-            SlugRequest(4, "Bowes Loop", parent_slug="pennine-way"),
-            SlugRequest(5, "High Route", parent_slug="pennine-way"),
-            SlugRequest(6, "High Route", parent_slug="pennine-way"),
+            SlugRequest(1, "Pennine Way", CONFIGURED_TIER, configured_slug="pennine-way"),
+            SlugRequest(2, "Pennine Way (Edale to Crowden)", CONFIGURED_TIER, parent_id=1),
+            SlugRequest(3, "Pennine Way", CONFIGURED_TIER, parent_id=1),
+            SlugRequest(4, "Bowes Loop", CONFIGURED_TIER, parent_id=1),
+            SlugRequest(5, "High Route", CONFIGURED_TIER, parent_id=1),
+            SlugRequest(6, "High Route", CONFIGURED_TIER, parent_id=1),
         ]
     )
 
@@ -89,4 +83,9 @@ def test_stages_and_variants_get_slugs_from_their_names_and_clashes_get_the_rela
 
 def test_two_configured_routes_cannot_share_a_slug():
     with pytest.raises(ValueError, match="test-way"):
-        assign_slugs([SlugRequest(1, "A", None, "test-way"), SlugRequest(2, "B", None, "test-way")])
+        assign_slugs(
+            [
+                SlugRequest(1, "A", CONFIGURED_TIER, configured_slug="test-way"),
+                SlugRequest(2, "B", CONFIGURED_TIER, configured_slug="test-way"),
+            ]
+        )

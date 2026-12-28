@@ -1,7 +1,7 @@
-"""The run config: which country extract to read, and which routes to import from it (see pilot-routes.json)."""
+"""The run config: which extract to read, which networks to import, and per-route overrides (pilot-routes.json)."""
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .osm_model import LonLat
@@ -29,16 +29,22 @@ class ConfiguredRoute:
 
 
 @dataclass(frozen=True)
+class Exclusion:
+    relation_id: int
+    reason: str
+    name: str | None = None  # for the quality report
+
+
+@dataclass(frozen=True)
 class RunConfig:
+    """The extract, the networks to import every route of, and overrides: configured routes and exclusions."""
+
     country: str
     source: str  # the extract, for provenance, e.g. "geofabrik:europe/united-kingdom"
     extract_url: str
     routes: list[ConfiguredRoute]
-
-    @property
-    def relation_ids(self) -> list[int]:
-        """Every relation the run reads directly. Stage sub-relations come with their parents."""
-        return [rid for route in self.routes for rid in (route.relation_id, *route.variant_relation_ids)]
+    discover_networks: list[str] = field(default_factory=list)
+    exclusions: list[Exclusion] = field(default_factory=list)
 
 
 def load_run_config(path: Path) -> RunConfig:
@@ -58,4 +64,6 @@ def load_run_config(path: Path) -> RunConfig:
             )
             for route in config["routes"]
         ],
+        discover_networks=config.get("discover", {}).get("networks", []),
+        exclusions=[Exclusion(item["relation_id"], item["reason"]) for item in config.get("exclude", [])],
     )

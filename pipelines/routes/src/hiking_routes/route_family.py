@@ -1,8 +1,9 @@
-"""A configured route and the rows that hang off it: its stages and its variants, each stitched and in order.
+"""A planned route and the rows that hang off it: its stages and its variants, each stitched and in order.
 
-- Stages are the route's direct stage sub-relations (main roles). Nested parts of a stage stay inside it.
-- Variants are relations the route lists with another role (e.g. "alternative"), plus the ones the config names.
-- Each stage and variant is walked in the parent's direction and numbered by where it starts along the parent.
+Which relations are stages and variants is decided by the run plan (discovery.py). Here:
+- The route is walked from its configured official start or, without one, from the outer end of its first
+  main member way (the end not shared with the next way): OSM member order usually starts at one end.
+- Each stage and variant is walked in the route's direction and numbered by where it starts along the route.
 """
 
 from dataclasses import dataclass
@@ -10,10 +11,10 @@ from typing import Literal
 
 import shapely
 
-from .config import ConfiguredRoute
+from .discovery import RoutePlan
 from .geo import MetricProjection
 from .osm_model import LonLat, OsmRelation, OsmRouteData, OsmWay
-from .stitching import StitchedLine, collect_route_members, is_main_role, stitch_ways
+from .stitching import StitchedLine, collect_route_members, stitch_ways
 
 Kind = Literal["route", "stage", "variant"]
 
@@ -37,9 +38,13 @@ class StitchedRelation:
         return max((t for t in timestamps if t), default=None)
 
 
+class UnjoinableRouteError(ValueError):
+    """The route has no ways in the extract to stitch into a line."""
+
+
 @dataclass
 class RouteFamily:
-    configured: ConfiguredRoute
+    plan: RoutePlan
     route: StitchedRelation
     stages: list[StitchedRelation]
     variants: list[StitchedRelation]
@@ -49,29 +54,29 @@ class RouteFamily:
         return [self.route, *self.stages, *self.variants]
 
 
-def stitch_route_family(configured: ConfiguredRoute, data: OsmRouteData) -> RouteFamily:
-    if configured.relation_id not in data.relations:
-        raise LookupError(f"{configured.name}: relation {configured.relation_id} isn't in the extract")
-    route = _stitch_relation(configured.relation_id, "route", data, configured.start.lonlat)
+def stitch_route_family(plan: RoutePlan, data: OsmRouteData) -> RouteFamily:
+    start = plan.configured.start.lonlat if plan.configured else _outer_end_of_first_way(plan.relation_id, data)
+    if start is None:
+        raise UnjoinableRouteError(f"relation {plan.relation_id} has no ways in the extract")
+    route = _stitch_relation(plan.relation_id, "route", data, start)
     if not route.line.pieces:
-        raise ValueError(f"{configured.name}: relation {configured.relation_id} has no ways to stitch")
+        raise UnjoinableRouteError(f"relation {plan.relation_id} has no ways to stitch")
     along_route = _PositionAlong(route.line)
-    stages = _in_walking_order(
-        [_stitch_along(relation_id, "stage", data, along_route) for relation_id in _stage_ids(route.relation)],
-        along_route,
-    )
-    variant_ids = dict.fromkeys([*collect_route_members(route.relation.id, data).variant_relation_ids])
-    variant_ids |= dict.fromkeys(configured.variant_relation_ids)
+    stages = _in_walking_order([_stitch_along(rid, "stage", data, along_route) for rid in plan.stage_ids], along_route)
     variants = _in_walking_order(
-        [_stitch_along(relation_id, "variant", data, along_route) for relation_id in variant_ids], along_route
+        [_stitch_along(rid, "variant", data, along_route) for rid in plan.variant_ids], along_route
     )
-    return RouteFamily(configured, route, stages, variants)
+    return RouteFamily(plan, route, stages, variants)
 
 
-def _stage_ids(relation: OsmRelation) -> list[int]:
-    return list(
-        dict.fromkeys(m.ref for m in relation.members if m.type == "r" and is_main_role(m.role.strip().lower()))
-    )
+def _outer_end_of_first_way(relation_id: int, data: OsmRouteData) -> LonLat | None:
+    way_ids = [way_id for way_id in collect_route_members(relation_id, data).main_way_ids if way_id in data.ways]
+    ways = [data.ways[way_id] for way_id in way_ids if len(data.ways[way_id].coords) >= 2]
+    if not ways:
+        return None
+    first = ways[0]
+    next_nodes = set(ways[1].node_ids) if len(ways) > 1 else set()
+    return first.coords[-1] if first.node_ids[0] in next_nodes else first.coords[0]
 
 
 def _stitch_relation(relation_id: int, kind: Kind, data: OsmRouteData, start: LonLat) -> StitchedRelation:
