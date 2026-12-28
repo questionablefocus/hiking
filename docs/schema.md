@@ -2,6 +2,73 @@
 
 The D1 tables, by database. Migrations live in `migrations/<database>/` and are applied by `scripts/apply-d1-migrations.ts` (see the README's Deploys section). The design is in [PLAN.md](../PLAN.md) 1.7.
 
+## core
+
+The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country live here; plans and route books will join them later.
+
+### `routes`
+
+One row per route, stage or variant. Written only by the routes import job (`pipelines/routes`), which upserts by `id` and deletes rows that drop out of a run. Geometry and elevation profiles are R2 objects, not columns. Migration: [`migrations/core/0002_routes.sql`](../migrations/core/0002_routes.sql).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT, primary key | Source-prefixed ID: `osm:relation:<relation id>`. Not guaranteed stable (OSM relations get deleted and recreated), so public URLs use `slug`. |
+| `slug` | TEXT, unique | URL slug, e.g. `south-downs-way`. Generated deterministically from the name by the import job. |
+| `kind` | TEXT | `route` (a whole route), `stage` (a stage sub-relation of a route) or `variant` (an official alternative or deviation). |
+| `parent_id` | TEXT or NULL | For stages and variants, the `id` of the route they belong to. NULL exactly when `kind = 'route'` (enforced by a check). Not a foreign key, so the import can write rows in any order. |
+| `position` | INTEGER or NULL | 0-based order of a stage within its parent, in walking order. Variants may use it for display order. NULL for `kind = 'route'`. |
+| `source` | TEXT | Where the row came from: `osm`. |
+| `source_ref` | TEXT | The object in the source: `relation/<id>`. |
+| `countries` | TEXT (JSON array) | ISO 3166-1 alpha-2 codes, lower case, of the countries the route passes through, e.g. `["gb"]`. Tells the app which `places-<cc>` databases to query. |
+| `name` | TEXT | Route name (OSM `name`). |
+| `ref` | TEXT or NULL | Short reference (OSM `ref`), e.g. `SWCP`. |
+| `network` | TEXT or NULL | OSM `network`: `iwn`, `nwn`, `rwn` or `lwn` (international, national, regional, local). |
+| `operator` | TEXT or NULL | OSM `operator`, e.g. `National Trails`. |
+| `website` | TEXT or NULL | OSM `website`. |
+| `waymark` | TEXT or NULL | OSM `osmc:symbol`, e.g. `black:brown:white_circle`. |
+| `distance_m` | INTEGER | Walking distance in metres, measured on the full-resolution line. Excludes ferry crossings and holes in the data. |
+| `distance_official_m` | INTEGER or NULL | The official distance, parsed from the OSM `distance` tag (km unless the tag says otherwise). Shown as "official distance" and used in quality checks. |
+| `ferry_m` | INTEGER | Total length of ferry crossings, in metres. 0 for most routes. |
+| `piece_count` | INTEGER | Number of continuous walkable pieces. 1 means the route joined into a single line. Holes in the data and ferry crossings each start a new piece. |
+| `max_gap_m` | INTEGER | Largest hole in the data between two pieces, in metres (ferries not counted). 0 when there are none. |
+| `ascent_m`, `descent_m` | INTEGER or NULL | Total climb and descent in metres: Copernicus GLO-30 heights every 25 m, counting only rises and falls of 3 m or more (the climb rule in PLAN 1.4). |
+| `min_ele_m`, `max_ele_m` | INTEGER or NULL | Lowest and highest point, in metres above sea level. |
+| `roundtrip` | INTEGER (0 or 1) | 1 for loops (OSM `roundtrip=yes`). |
+| `sac_scale_share` | TEXT (JSON object) | Share of the route's length per OSM `sac_scale` value, in percent, e.g. `{"hiking": 81.2, "mountain_hiking": 12.5, "unknown": 6.3}`. Untagged ways count as `unknown`. Replaces the spike's `sac_scale_max`, which one mistagged way could skew. |
+| `surface_share` | TEXT (JSON object) | Share of the route's length per OSM `surface` value, in percent, same shape as `sac_scale_share`. |
+| `min_lon`, `min_lat`, `max_lon`, `max_lat` | REAL | Bounding box in WGS84 degrees. Indexed (`routes_bbox`) for "routes in this map view" queries. |
+| `geometry_key` | TEXT | R2 key of the simplified route line: `routes/osm-relation-<id>/geometry.geojson`. |
+| `profile_key` | TEXT | R2 key of the elevation profile: `routes/osm-relation-<id>/profile.json`. |
+| `imported_at` | TEXT | ISO 8601 UTC time of the import run that last wrote the row. |
+| `source_updated_at` | TEXT or NULL | ISO 8601 UTC time of the latest edit to the relation, its stages or its ways. |
+
+Indexes: `routes_bbox (min_lon, max_lon, min_lat, max_lat)` and `routes_parent (parent_id, kind, position)` for listing a route's stages and variants in order.
+
+The R2 object formats (GeoJSON pieces, the 25 m profile and how to compute climb for a stretch of it) are documented in [`data-spike/output/seed/README.md`](../data-spike/output/seed/README.md), and the import job writes the same formats.
+
+### `routes_fts`
+
+An FTS5 index on `routes.name` and `routes.ref`, for route name search. It's an external-content table (`content = 'routes'`, `content_rowid = 'rowid'`), so it holds no copy of the text: triggers on `routes` keep it in step on insert, delete and on updates to `name` or `ref`. Join back with `routes.rowid = routes_fts.rowid`:
+
+```sql
+SELECT routes.* FROM routes_fts JOIN routes ON routes.rowid = routes_fts.rowid
+WHERE routes_fts MATCH 'downs' ORDER BY rank;
+```
+
+Write to `routes` with `INSERT … ON CONFLICT (id) DO UPDATE`, never `INSERT OR REPLACE`: a replace deletes the old row without firing the delete trigger (SQLite only fires it with recursive triggers on), which would leave a stale entry in the index. `wrangler d1 export` can't export databases with virtual tables, so drop `routes_fts` from a copy first if you need an export.
+
+The import job also rebuilds the index at the end of each run (`INSERT INTO routes_fts (routes_fts) VALUES ('rebuild')`). That costs little and repairs it if `routes` rowids ever change (a `VACUUM` can renumber them, because the primary key is text).
+
+### `route_aliases`
+
+Old route IDs that now point at another route, so links and saved plans survive an OSM relation being deleted and recreated under a new ID.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `old_id` | TEXT, primary key | A route ID that no longer exists in `routes`. |
+| `new_id` | TEXT | The route that replaced it. Indexed. |
+| `created_at` | TEXT | ISO 8601 UTC time the alias was recorded. |
+
 ## places
 
 One database per country: `places-<cc>` (`hiking-places-gb` in production, `hiking-preview-places-gb` for previews). Places to stay and other points of interest from OpenStreetMap, written only by the places import job (`pipelines/places`). Nothing here refers to routes.
