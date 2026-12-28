@@ -17,7 +17,7 @@ BNG_TO_LONLAT = Transformer.from_crs(BRITISH_NATIONAL_GRID, "EPSG:4326", always_
 def geodesic_length_m(coords: Sequence[LonLat]) -> float:
     if len(coords) < 2:
         return 0.0
-    lons, lats = zip(*coords)
+    lons, lats = zip(*coords, strict=True)
     return WGS84_GEOD.line_length(lons, lats)
 
 
@@ -27,15 +27,15 @@ def geodesic_distance_m(a: LonLat, b: LonLat) -> float:
 
 
 def to_bng(coords: Sequence[LonLat]) -> list[tuple[float, float]]:
-    lons, lats = zip(*coords)
+    lons, lats = zip(*coords, strict=True)
     xs, ys = LONLAT_TO_BNG.transform(lons, lats)
-    return list(zip(xs, ys))
+    return list(zip(xs, ys, strict=True))
 
 
 def to_lonlat(coords: Sequence[tuple[float, float]]) -> list[LonLat]:
-    xs, ys = zip(*coords)
+    xs, ys = zip(*coords, strict=True)
     lons, lats = BNG_TO_LONLAT.transform(xs, ys)
-    return list(zip(lons, lats))
+    return list(zip(lons, lats, strict=True))
 
 
 EARTH_RADIUS_M = 6_371_008.8

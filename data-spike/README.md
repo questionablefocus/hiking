@@ -22,7 +22,11 @@ cd data-spike
 uv sync
 uv run spike all          # every step, in order (about 4 minutes after the downloads)
 uv run pytest             # tests
+uv run ruff check --fix   # lint (rules in pyproject.toml)
+uv run ruff format        # format
 ```
+
+CI (`.github/workflows/python.yml`) runs `ruff check`, `ruff format --check` and `pytest` on every PR that touches `data-spike/`.
 
 Downloads go to `~/.cache/hiking-data/` (override with `HIKING_DATA_CACHE`), outside the repo: about 2.3 GB of OSM data, 1 GB of Copernicus tiles and 0.7 GB of OS Terrain 50.
 

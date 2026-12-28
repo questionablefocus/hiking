@@ -16,3 +16,11 @@
 /test-results/
 /blob-report/
 /worker-configuration.d.ts
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/

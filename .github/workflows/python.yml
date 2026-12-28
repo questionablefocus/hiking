@@ -1,0 +1,41 @@
+name: Python
+
+on:
+  pull_request:
+    paths:
+      - "data-spike/**"
+      - ".github/workflows/python.yml"
+  push:
+    branches: [main]
+    paths:
+      - "data-spike/**"
+      - ".github/workflows/python.yml"
+
+concurrency:
+  group: ${{ github.event.pull_request.number && format('python-pull-request-{0}', github.event.pull_request.number) || format('python-{0}', github.ref) }}
+  # Superseded PR runs are cancelled. Runs on main always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  data-spike:
+    name: Data spike (ruff and pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: data-spike
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          working-directory: data-spike
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run pytest
