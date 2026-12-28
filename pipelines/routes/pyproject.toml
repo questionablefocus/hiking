@@ -1,0 +1,23 @@
+[project]
+name = "hiking-routes"
+version = "0.1.0"
+description = "Route import job: OSM route relations to stitched lines, distances and elevation profiles"
+readme = "README.md"
+authors = [{ name = "Marcus Mo" }]
+requires-python = ">=3.13"
+dependencies = ["numpy>=2.5.5", "osmium>=4.4.0", "pyproj>=3.8.0", "rasterio>=1.5.2", "shapely>=2.2.0"]
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest>=9.2.0", "ruff>=0.17.8"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, import order, pyupgrade, bugbear, simplify, comprehensions, ruff-specific
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "C4", "RUF"]

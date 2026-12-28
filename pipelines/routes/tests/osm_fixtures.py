@@ -1,0 +1,60 @@
+"""Build tiny OSM files for tests: ways laid out along a line of latitude, about 70 m per 0.001 degrees of longitude."""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from xml.sax.saxutils import quoteattr
+
+LAT = 51.0
+
+
+@dataclass
+class OsmFixture:
+    nodes: dict[int, tuple[float, float]] = field(default_factory=dict)
+    ways: dict[int, tuple[list[int], dict]] = field(default_factory=dict)
+    relations: dict[int, tuple[list[tuple[str, int, str]], dict]] = field(default_factory=dict)
+
+    def node(self, node_id: int, lon: float, lat: float = LAT) -> int:
+        self.nodes[node_id] = (lon, lat)
+        return node_id
+
+    def way(self, way_id: int, node_ids: list[int], **tags) -> int:
+        self.ways[way_id] = (node_ids, tags)
+        return way_id
+
+    def path_along(self, way_id: int, first_node_id: int, lons: list[float], **tags) -> int:
+        """A way along the fixture's line of latitude, reusing the node already at a longitude (so ways connect)."""
+        node_ids = []
+        for offset, lon in enumerate(lons):
+            existing = next((nid for nid, (x, _) in self.nodes.items() if abs(x - lon) < 1e-9), None)
+            node_ids.append(existing if existing is not None else self.node(first_node_id + offset, lon))
+        return self.way(way_id, node_ids, **tags)
+
+    def relation(self, relation_id: int, members: list[tuple[str, int, str]], **tags) -> int:
+        self.relations[relation_id] = (members, tags)
+        return relation_id
+
+    def write(self, path: Path) -> Path:
+        lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<osm version="0.6" generator="tests">']
+        stamp = 'version="1" timestamp="2026-01-01T00:00:00Z"'
+        for node_id, (lon, lat) in sorted(self.nodes.items()):
+            lines.append(f'<node id="{node_id}" {stamp} lat="{lat}" lon="{lon}"/>')
+        for way_id, (node_ids, tags) in sorted(self.ways.items()):
+            lines.append(f'<way id="{way_id}" {stamp}>')
+            lines += [f'<nd ref="{n}"/>' for n in node_ids]
+            lines += _tags(tags)
+            lines.append("</way>")
+        for relation_id, (members, tags) in sorted(self.relations.items()):
+            lines.append(f'<relation id="{relation_id}" {stamp}>')
+            type_names = {"n": "node", "w": "way", "r": "relation"}
+            lines += [
+                f'<member type="{type_names[t]}" ref="{ref}" role={quoteattr(role)}/>' for t, ref, role in members
+            ]
+            lines += _tags(tags)
+            lines.append("</relation>")
+        lines.append("</osm>")
+        path.write_text("\n".join(lines))
+        return path
+
+
+def _tags(tags: dict) -> list[str]:
+    return [f"<tag k={quoteattr(k)} v={quoteattr(str(v))}/>" for k, v in tags.items()]
