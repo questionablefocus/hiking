@@ -27,6 +27,9 @@ def slugify(text: str) -> str:
 
 def assign_slugs(requests: list[SlugRequest]) -> dict[int, str]:
     fixed = {request.relation_id: request.configured_slug for request in requests if request.configured_slug}
+    repeated = sorted(slug for slug, count in Counter(fixed.values()).items() if count > 1)
+    if repeated:
+        raise ValueError(f"The config gives more than one route the slug {', '.join(repeated)}")
     wanted = {
         request.relation_id: _wanted_slug(request.name, request.parent_slug)
         for request in requests

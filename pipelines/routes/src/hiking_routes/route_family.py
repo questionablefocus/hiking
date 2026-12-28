@@ -69,7 +69,9 @@ def stitch_route_family(configured: ConfiguredRoute, data: OsmRouteData) -> Rout
 
 
 def _stage_ids(relation: OsmRelation) -> list[int]:
-    return list(dict.fromkeys(m.ref for m in relation.members if m.type == "r" and is_main_role(m.role.strip())))
+    return list(
+        dict.fromkeys(m.ref for m in relation.members if m.type == "r" and is_main_role(m.role.strip().lower()))
+    )
 
 
 def _stitch_relation(relation_id: int, kind: Kind, data: OsmRouteData, start: LonLat) -> StitchedRelation:

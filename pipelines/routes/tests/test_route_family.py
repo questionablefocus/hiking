@@ -1,9 +1,10 @@
-"""A route's stages and variants: which relations they are, which way they run, and in what order."""
+"""A route's stages and variants: which relations they are, which way they run, their order and their slugs."""
 
 import pytest
 
 from hiking_routes.osm_model import load_route_data
 from hiking_routes.route_family import stitch_route_family
+from hiking_routes.slugs import SlugRequest, assign_slugs
 
 from .osm_fixtures import LAT, ROUTE_ID, OsmFixture, configured_route
 
@@ -62,3 +63,30 @@ def test_a_variant_missing_from_the_extract_is_skipped(tmp_path):
     )
 
     assert family.variants == []
+
+
+def test_stages_and_variants_get_slugs_from_their_names_and_clashes_get_the_relation_id():
+    slugs = assign_slugs(
+        [
+            SlugRequest(1, "Pennine Way", parent_slug=None, configured_slug="pennine-way"),
+            SlugRequest(2, "Pennine Way (Edale to Crowden)", parent_slug="pennine-way"),
+            SlugRequest(3, "Pennine Way", parent_slug="pennine-way"),
+            SlugRequest(4, "Bowes Loop", parent_slug="pennine-way"),
+            SlugRequest(5, "High Route", parent_slug="pennine-way"),
+            SlugRequest(6, "High Route", parent_slug="pennine-way"),
+        ]
+    )
+
+    assert slugs == {
+        1: "pennine-way",
+        2: "pennine-way-edale-to-crowden",
+        3: "pennine-way-3",
+        4: "pennine-way-bowes-loop",
+        5: "pennine-way-high-route-5",
+        6: "pennine-way-high-route-6",
+    }
+
+
+def test_two_configured_routes_cannot_share_a_slug():
+    with pytest.raises(ValueError, match="test-way"):
+        assign_slugs([SlugRequest(1, "A", None, "test-way"), SlugRequest(2, "B", None, "test-way")])
