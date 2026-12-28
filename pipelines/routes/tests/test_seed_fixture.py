@@ -1,20 +1,17 @@
 """The committed seed (fixtures/seed/routes/) matches core.routes and the documented object formats."""
 
 import json
-import sqlite3
 
 from hiking_routes.route_rows import RouteRow
 from hiking_routes.seed import DEFAULT_SEED_DIR
 
-from .test_import_run import MIGRATIONS
+from .core_database import migrated_core_database
 
 ROWS = json.loads((DEFAULT_SEED_DIR / "routes.json").read_text())
 
 
 def test_every_row_loads_into_core_routes_as_it_is():
-    database = sqlite3.connect(":memory:")
-    for migration in MIGRATIONS:
-        database.executescript(migration.read_text())
+    database = migrated_core_database()
     columns = RouteRow.columns()
 
     database.executemany(
@@ -22,7 +19,7 @@ def test_every_row_loads_into_core_routes_as_it_is():
         [[row[column] for column in columns] for row in ROWS],
     )
 
-    kinds = dict(database.execute("SELECT kind, count(*) FROM routes GROUP BY kind").fetchall())
+    kinds = {row["kind"]: row["n"] for row in database.execute("SELECT kind, count(*) AS n FROM routes GROUP BY kind")}
     assert kinds == {"route": 9, "stage": 74, "variant": 16}
 
 
