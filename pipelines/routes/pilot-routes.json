@@ -75,7 +75,7 @@
       "name": "Coast to Coast (Wainwright's)",
       "relation_id": 12145,
       "variant_relation_ids": [],
-      "start": { "name": "St Bees", "lon": -3.6375, "lat": 54.4925 },
+      "start": { "name": "St Bees beach", "lon": -3.6067, "lat": 54.4907 },
       "end": { "name": "Robin Hood's Bay", "lon": -0.534, "lat": 54.434 }
     }
   ]
