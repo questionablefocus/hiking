@@ -149,6 +149,7 @@ describe("planning a trip", () => {
     expect(withRest.days).toHaveLength(baseline.days.length + 1);
     expect(restDay.kind).toBe("rest");
     expect(restDay.dayNumber).toBe(4);
+    expect(restDay.afterNight).toBe(3);
     expect(restDay.overnight).toEqual((withRest.days[2] as WalkingDay).overnight);
     expect(totalDistanceM(withRest)).toBe(totalDistanceM(baseline));
     expect(walkingDays(withRest).map((day) => day.toKm)).toEqual(walkingDays(baseline).map((day) => day.toKm));

@@ -1,0 +1,85 @@
+import { expect, type Page, test } from "@playwright/test";
+
+function itinerary(page: Page) {
+  return page.getByRole("region", { name: "Itinerary" });
+}
+
+function settings(page: Page) {
+  return page.getByRole("region", { name: "Trip settings" });
+}
+
+function day(page: Page, dayNumber: number) {
+  return itinerary(page).getByRole("listitem", { name: `Day ${dayNumber}`, exact: true });
+}
+
+async function openPlanner(page: Page) {
+  await page.goto("/routes/south-downs-way/plan");
+  await expect(itinerary(page)).toBeVisible({ timeout: 20_000 });
+}
+
+test("planning a trip from a route page splits the South Downs Way into 7 days with somewhere to stay each night", async ({
+  page,
+}) => {
+  await page.goto("/routes/south-downs-way");
+  await page.getByRole("link", { name: "Plan a trip" }).click();
+
+  await expect(page).toHaveURL(/\/routes\/south-downs-way\/plan$/);
+  await expect(itinerary(page)).toContainText("7 days · 163.6 km", { timeout: 20_000 });
+  await expect(itinerary(page).getByText(/^Night \d$/)).toHaveText([1, 2, 3, 4, 5, 6].map((night) => `Night ${night}`));
+  await expect(itinerary(page)).not.toContainText("No accommodation found nearby");
+  await expect(day(page, 7)).toContainText("You've arrived.");
+});
+
+test("a different number of days re-plans the trip", async ({ page }) => {
+  await openPlanner(page);
+
+  await settings(page).getByRole("spinbutton", { name: "Days" }).fill("9");
+
+  await expect(itinerary(page)).toContainText("9 days · 163.6 km");
+});
+
+test("walking in reverse starts at the far end", async ({ page }) => {
+  await openPlanner(page);
+
+  await settings(page).getByText("Reverse", { exact: true }).click();
+
+  await expect(day(page, 1)).toContainText("163.6 km to");
+});
+
+test("staying somewhere else on a night moves that day's end", async ({ page }) => {
+  await openPlanner(page);
+  const dayWithChoices = itinerary(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByText(/^Other places nearby/) })
+    .first();
+  await dayWithChoices.getByText(/^Other places nearby/).click();
+  const alternative = dayWithChoices.getByRole("listitem").first();
+  const alternativeName = (await alternative.locator("span > span").first().textContent())!;
+
+  await alternative.getByRole("button", { name: "Stay here" }).click();
+
+  await expect(dayWithChoices.locator("p.font-semibold").filter({ hasText: alternativeName }).first()).toBeVisible();
+});
+
+test("a rest day adds a day without adding distance", async ({ page }) => {
+  await openPlanner(page);
+
+  await day(page, 3).getByLabel("Rest day after this night").check();
+
+  await expect(itinerary(page)).toContainText("8 days · including 1 rest day · 163.6 km");
+  await expect(day(page, 4)).toContainText("Day 4: rest day");
+});
+
+test("a trip can start part way along, at a point chosen on the profile", async ({ page }) => {
+  await openPlanner(page);
+  const profile = page.getByRole("slider", { name: /^Elevation profile, / });
+  const box = (await profile.boundingBox())!;
+  await profile.click({ position: { x: box.width / 2, y: box.height / 2 } });
+
+  await settings(page)
+    .getByRole("button", { name: /^Start at / })
+    .click();
+
+  await expect(settings(page)).toContainText(/From 8\d\.\d km to 163\.6 km/);
+  await expect(itinerary(page)).not.toContainText("· 163.6 km ·");
+});
