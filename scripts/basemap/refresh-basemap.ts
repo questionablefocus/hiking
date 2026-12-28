@@ -93,20 +93,24 @@ async function extractUkArchive(build: string, workDirectory: string): Promise<s
   return archivePath;
 }
 
+function archiveKeyFor(build: string): string {
+  return `${ARCHIVE_PREFIX}${build}.pmtiles`;
+}
+
 async function readCurrentBuild(bucket: RemoteBucket): Promise<BasemapBuild | null> {
   const object = await bucket.get(CURRENT_BASEMAP_BUILD_KEY);
   return object ? JSON.parse(await object.text()) : null;
 }
 
 /** Uploads the build's archive unless it's already in the bucket. Returns its size. */
-async function publishArchive(bucket: RemoteBucket, options: RefreshOptions & { build: string }): Promise<number> {
-  const archiveKey = `${ARCHIVE_PREFIX}${options.build}.pmtiles`;
+async function publishArchive(bucket: RemoteBucket, build: string, options: RefreshOptions): Promise<number> {
+  const archiveKey = archiveKeyFor(build);
   const uploaded = await bucket.head(archiveKey);
   if (uploaded && !options.force) {
     console.log(`${archiveKey} is already uploaded.`);
     return uploaded.size;
   }
-  const archivePath = await extractUkArchive(options.build, options.workDirectory);
+  const archivePath = await extractUkArchive(build, options.workDirectory);
   console.log(`Uploading ${archiveKey}…`);
   await uploadLargeFile(bucket, archiveKey, archivePath, "application/vnd.pmtiles");
   return statSync(archivePath).size;
@@ -129,13 +133,13 @@ async function refreshBasemap(options: RefreshOptions) {
       console.log(`The ${options.target} basemap is already build ${build}.`);
       return;
     }
-    const archiveBytes = await publishArchive(bucket, { ...options, build });
+    const archiveBytes = await publishArchive(bucket, build, options);
     if (current?.assetsCommit !== BASEMAP_ASSETS_COMMIT || options.force)
       await uploadBasemapAssets(bucket, options.workDirectory);
 
     const next: BasemapBuild = {
       build,
-      archiveKey: `${ARCHIVE_PREFIX}${build}.pmtiles`,
+      archiveKey: archiveKeyFor(build),
       archiveBytes,
       assetsCommit: BASEMAP_ASSETS_COMMIT,
     };

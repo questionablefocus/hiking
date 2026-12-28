@@ -9,6 +9,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import { BASEMAP_ASSETS_PREFIX } from "../../app/lib/basemap-build.ts";
+import { forEachInParallel } from "../lib/for-each-in-parallel.ts";
 import type { RemoteBucket } from "./remote-bucket.ts";
 
 export const BASEMAP_ASSETS_COMMIT = "028c18f713baecad011301ff7a69acc39bcc2ae7";
@@ -60,17 +61,12 @@ function assetFilesIn(repositoryRoot: string): AssetFile[] {
 export async function uploadBasemapAssets(bucket: RemoteBucket, workDirectory: string) {
   const repositoryRoot = await downloadBasemapAssets(workDirectory);
   const filesToUpload = assetFilesIn(repositoryRoot);
-  const total = filesToUpload.length;
-  const uploadRemaining = async (): Promise<void> => {
-    const file = filesToUpload.shift();
-    if (!file) return;
+  await forEachInParallel(filesToUpload, PARALLEL_UPLOADS, async (file) => {
     await bucket.put(
       `${BASEMAP_ASSETS_PREFIX}${file.repositoryPath}`,
       readFileSync(path.join(repositoryRoot, file.repositoryPath)),
       { httpMetadata: { contentType: file.contentType } },
     );
-    return uploadRemaining();
-  };
-  await Promise.all(Array.from({ length: PARALLEL_UPLOADS }, uploadRemaining));
-  console.log(`Uploaded ${total} font, sprite and licence files to ${BASEMAP_ASSETS_PREFIX}.`);
+  });
+  console.log(`Uploaded ${filesToUpload.length} font, sprite and licence files to ${BASEMAP_ASSETS_PREFIX}.`);
 }

@@ -4,11 +4,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
  * Wrangler login (or `CLOUDFLARE_API_TOKEN`), not separate R2 access keys. Unlike `wrangler r2 object put`, which
  * stops at 300 MiB, the binding can do multipart uploads.
  */
-import { open } from "node:fs/promises";
+import { type FileHandle, open } from "node:fs/promises";
 import path from "node:path";
 
 import { getPlatformProxy } from "wrangler";
 
+import { forEachInParallel } from "../lib/for-each-in-parallel.ts";
 import { readWranglerConfig } from "../lib/preview-wrangler-config.ts";
 
 export type BucketTarget = "production" | "preview";
@@ -76,33 +77,27 @@ export async function withRemoteBucket<T>(target: BucketTarget, work: (bucket: R
   }
 }
 
+async function readPart(file: FileHandle, partNumber: number, fileSize: number): Promise<Uint8Array> {
+  const offset = (partNumber - 1) * MULTIPART_PART_BYTES;
+  const part = new Uint8Array(Math.min(MULTIPART_PART_BYTES, fileSize - offset));
+  await file.read(part, 0, part.length, offset);
+  return part;
+}
+
 /** Uploads a large local file in parts, a few at a time. Aborts the upload if any part fails. */
 export async function uploadLargeFile(bucket: RemoteBucket, key: string, filePath: string, contentType: string) {
   const file = await open(filePath);
   const { size } = await file.stat();
-  const partCount = Math.ceil(size / MULTIPART_PART_BYTES);
+  const partNumbers = Array.from({ length: Math.ceil(size / MULTIPART_PART_BYTES) }, (_, index) => index + 1);
   const upload = await bucket.createMultipartUpload(key, { httpMetadata: { contentType } });
   const uploadedParts: UploadedPart[] = [];
-  let nextPartNumber = 1;
-  let hasFailed = false;
-
-  const uploadRemainingParts = async (): Promise<void> => {
-    const partNumber = nextPartNumber++;
-    if (hasFailed || partNumber > partCount) return;
-    const part = new Uint8Array(Math.min(MULTIPART_PART_BYTES, size - (partNumber - 1) * MULTIPART_PART_BYTES));
-    await file.read(part, 0, part.length, (partNumber - 1) * MULTIPART_PART_BYTES);
-    uploadedParts.push(await upload.uploadPart(partNumber, part));
-    console.log(`  ${key}: part ${uploadedParts.length} of ${partCount}`);
-    return uploadRemainingParts();
-  };
-
   try {
-    await Promise.all(Array.from({ length: PARALLEL_PART_UPLOADS }, uploadRemainingParts));
-    uploadedParts.sort((a, b) => a.partNumber - b.partNumber);
-    const uploaded = await upload.complete(uploadedParts);
-    if (uploaded.size !== size) throw new Error(`${key} uploaded as ${uploaded.size} bytes, expected ${size}`);
+    await forEachInParallel(partNumbers, PARALLEL_PART_UPLOADS, async (partNumber) => {
+      uploadedParts.push(await upload.uploadPart(partNumber, await readPart(file, partNumber, size)));
+      console.log(`  ${key}: part ${uploadedParts.length} of ${partNumbers.length}`);
+    });
+    await upload.complete(uploadedParts.toSorted((a, b) => a.partNumber - b.partNumber));
   } catch (error) {
-    hasFailed = true;
     await upload.abort();
     throw error;
   } finally {
