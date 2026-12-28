@@ -42,7 +42,7 @@ export function routeFitOptions(container: HTMLElement): FitBoundsOptions {
 async function basemapStyle(basemap: Basemap): Promise<StyleSpecification | string> {
   if (basemap === "openfreemap") return OPENFREEMAP_STYLE_URL;
   const { protomapsStyle } = await import("./protomaps-style.client");
-  return protomapsStyle(window.location.origin);
+  return protomapsStyle();
 }
 
 /** A map of Great Britain, or of `bounds` if given. */

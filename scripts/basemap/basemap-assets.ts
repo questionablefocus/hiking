@@ -8,9 +8,9 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { BASEMAP_ASSETS_PREFIX } from "../../app/lib/basemap-build.ts";
+import { BASEMAP_ASSETS_PREFIX } from "../../app/lib/protomaps-basemap.ts";
 import { forEachInParallel } from "../lib/for-each-in-parallel.ts";
-import type { AssetsBucket } from "./assets-bucket.ts";
+import type { PublicBucket } from "./public-bucket.ts";
 
 export const BASEMAP_ASSETS_COMMIT = "028c18f713baecad011301ff7a69acc39bcc2ae7";
 /** The font stacks the light style uses for Latin-script labels. */
@@ -18,6 +18,10 @@ const FONT_STACKS = ["Noto Sans Regular", "Noto Sans Medium", "Noto Sans Italic"
 const SPRITE_FILES = ["light.json", "light.png", "light@2x.json", "light@2x.png"];
 const LICENCE_FILES = ["README.md", "fonts/OFL.txt"];
 const PARALLEL_UPLOADS = 16;
+/** Fonts and sprites only change when BASEMAP_ASSETS_COMMIT does, so browsers and the edge can keep them a week. */
+const ASSET_CACHE_CONTROL = "public, max-age=604800";
+/** Every asset records the commit it came from; the refresh checks this one to see if they're up to date. */
+const ASSET_TO_CHECK = `${BASEMAP_ASSETS_PREFIX}sprites/v4/light.json`;
 
 const runCommand = promisify(execFile);
 
@@ -57,15 +61,24 @@ function assetFilesIn(repositoryRoot: string): AssetFile[] {
   }));
 }
 
+/** True if the fonts and sprites in the bucket came from BASEMAP_ASSETS_COMMIT. */
+export async function areBasemapAssetsCurrent(bucket: PublicBucket): Promise<boolean> {
+  const uploaded = await bucket.head(ASSET_TO_CHECK);
+  return uploaded?.customMetadata?.assetsCommit === BASEMAP_ASSETS_COMMIT;
+}
+
 /** Uploads the style's fonts and sprites to `basemap/assets/`, keyed as in the basemaps-assets repository. */
-export async function uploadBasemapAssets(bucket: AssetsBucket, workDirectory: string) {
+export async function uploadBasemapAssets(bucket: PublicBucket, workDirectory: string) {
   const repositoryRoot = await downloadBasemapAssets(workDirectory);
   const filesToUpload = assetFilesIn(repositoryRoot);
   await forEachInParallel(filesToUpload, PARALLEL_UPLOADS, async (file) => {
     await bucket.put(
       `${BASEMAP_ASSETS_PREFIX}${file.repositoryPath}`,
       readFileSync(path.join(repositoryRoot, file.repositoryPath)),
-      { httpMetadata: { contentType: file.contentType } },
+      {
+        httpMetadata: { contentType: file.contentType, cacheControl: ASSET_CACHE_CONTROL },
+        customMetadata: { assetsCommit: BASEMAP_ASSETS_COMMIT },
+      },
     );
   });
   console.log(`Uploaded ${filesToUpload.length} font, sprite and licence files to ${BASEMAP_ASSETS_PREFIX}.`);

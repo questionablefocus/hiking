@@ -1,15 +1,21 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { BASEMAP_ARCHIVE_KEY, PUBLIC_BASEMAP_ORIGIN } from "../app/lib/protomaps-basemap";
+
+const PUBLIC_ARCHIVE_URL = `${PUBLIC_BASEMAP_ORIGIN}/${BASEMAP_ARCHIVE_KEY}`;
+
 function mapCredits(page: Page) {
   return page.locator(".maplibregl-ctrl-attrib");
 }
 
 test.describe("the Protomaps basemap, chosen with ?basemap=protomaps", () => {
-  test("is drawn from our own tiles and credits Protomaps and OpenStreetMap", async ({ page }) => {
-    const tileJson = page.waitForResponse((response) => new URL(response.url()).pathname === "/tiles/basemap.json");
+  test("reads our own archive straight from the public bucket and credits Protomaps and OpenStreetMap", async ({
+    page,
+  }) => {
+    const archiveRead = page.waitForResponse((response) => response.url() === PUBLIC_ARCHIVE_URL);
     await page.goto("/?basemap=protomaps");
 
-    expect((await tileJson).status()).toBe(200);
+    expect((await archiveRead).status()).toBe(206);
     await expect(mapCredits(page).getByRole("link", { name: "Protomaps" })).toBeVisible();
     await expect(mapCredits(page).getByRole("link", { name: "OpenStreetMap" })).toBeVisible();
     await expect(mapCredits(page).getByRole("link", { name: "OpenFreeMap" })).toHaveCount(0);

@@ -3,8 +3,6 @@ import { useLoaderData } from "react-router";
 import { AppHeader } from "~/components/AppHeader";
 import { TextLink } from "~/components/TextLink";
 import type { Basemap } from "~/lib/basemap";
-import { publishedProtomapsBuildDate } from "~/lib/basemap.server";
-import { formatDate } from "~/lib/format";
 import { describeImportRun, type ImportRun } from "~/lib/import-runs";
 import { latestImportRun } from "~/lib/import-runs.server";
 import { useBasemap } from "~/lib/use-basemap";
@@ -23,12 +21,8 @@ export function meta(): Route.MetaDescriptors {
 }
 
 export async function loader() {
-  const [routesImport, placesImport, protomapsBuildDate] = await Promise.all([
-    latestImportRun("routes"),
-    latestImportRun("places"),
-    publishedProtomapsBuildDate(),
-  ]);
-  return { routesImport, placesImport, protomapsBuildDate };
+  const [routesImport, placesImport] = await Promise.all([latestImportRun("routes"), latestImportRun("places")]);
+  return { routesImport, placesImport };
 }
 
 function ImportFreshness({ dataset, run }: { dataset: string; run: ImportRun | null }) {
@@ -45,7 +39,7 @@ function LicenceSection({ title, children }: { title: string; children: React.Re
 }
 
 /** The credit for whichever basemap the map is showing. */
-function BasemapCredit({ basemap, protomapsBuildDate }: { basemap: Basemap; protomapsBuildDate: string | null }) {
+function BasemapCredit({ basemap }: { basemap: Basemap }) {
   if (basemap === "openfreemap")
     return (
       <p>
@@ -54,13 +48,12 @@ function BasemapCredit({ basemap, protomapsBuildDate }: { basemap: Basemap; prot
         <TextLink href="https://www.openstreetmap.org/copyright">OpenStreetMap</TextLink>.
       </p>
     );
-  const build = protomapsBuildDate ? ` (the daily build of ${formatDate(protomapsBuildDate)})` : "";
   return (
     <>
       <p>
         <TextLink href="https://protomaps.com">Protomaps</TextLink> ©{" "}
         <TextLink href="https://www.openstreetmap.org/copyright">OpenStreetMap</TextLink>. Map tiles from the Protomaps
-        basemap{build}, available under the{" "}
+        basemap's daily build, refreshed monthly, available under the{" "}
         <TextLink href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</TextLink>, served by Hiking. Map design by
         Protomaps (CC0).
       </p>
@@ -74,7 +67,7 @@ function BasemapCredit({ basemap, protomapsBuildDate }: { basemap: Basemap; prot
 }
 
 export default function DataSourcesAndLicences() {
-  const { routesImport, placesImport, protomapsBuildDate } = useLoaderData<typeof loader>();
+  const { routesImport, placesImport } = useLoaderData<typeof loader>();
   const basemap = useBasemap();
   return (
     <div className="flex min-h-dvh flex-col">
@@ -105,7 +98,7 @@ export default function DataSourcesAndLicences() {
         </LicenceSection>
 
         <LicenceSection title="Basemap">
-          <BasemapCredit basemap={basemap} protomapsBuildDate={protomapsBuildDate} />
+          <BasemapCredit basemap={basemap} />
         </LicenceSection>
 
         <LicenceSection title="Elevation">

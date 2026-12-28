@@ -1,62 +1,58 @@
 /**
- * Builds the self-hosted Protomaps basemap and publishes it to R2:
+ * Builds the self-hosted Protomaps basemap and publishes it to the public R2 bucket (`hiking-public`):
  *
- *   node scripts/basemap/refresh-basemap.ts production|preview|local [--build YYYYMMDD] [--work-dir DIR] [--force]
- *
- * `local` loads it into local development's R2, so `pnpm dev` can show the Protomaps basemap (`?basemap=protomaps`).
+ *   node scripts/basemap/refresh-basemap.ts [--build YYYYMMDD] [--work-dir DIR] [--force]
  *
  * 1. Extracts the UK and Ireland, zoom 0–15, from a Protomaps daily planet build (the latest unless `--build`),
  *    with the `pmtiles` CLI, which reads only the byte ranges it needs from the remote planet file.
- * 2. Uploads it to the target's `ASSETS_BUCKET` as `basemap/uk-<build>.pmtiles`, in parts.
- * 3. Uploads the style's fonts and sprites to `basemap/assets/`.
- * 4. Points `basemap/current.json` at the new build, then deletes all but it and the build it replaced.
+ * 2. Uploads it in parts over `basemap/uk.pmtiles`. R2 swaps it in when the upload completes, so there's only ever one
+ *    archive (about 3.2 GB), plus the parts of the next one while it uploads. The build is kept in the object's
+ *    custom metadata.
+ * 3. Uploads the style's fonts and sprites to `basemap/assets/`, unless they're already from the pinned commit.
  *
- * Steps already done are skipped, so running it again is cheap, and a failed run can simply be repeated. The extract
- * is kept in the work folder, so publishing the same build to the other target doesn't extract it again.
+ * Production, PR previews and local development all read this one bucket. Steps already done are skipped, so running
+ * it again is cheap, and a failed run can simply be repeated.
  */
 import { execFile } from "node:child_process";
 import { existsSync, renameSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseArgs, promisify } from "node:util";
 
-import { type BasemapBuild, CURRENT_BASEMAP_BUILD_KEY } from "../../app/lib/basemap-build.ts";
-import { type BucketTarget, listKeys, type AssetsBucket, uploadLargeFile, withBucket } from "./assets-bucket.ts";
-import { BASEMAP_ASSETS_COMMIT, uploadBasemapAssets } from "./basemap-assets.ts";
+import { BASEMAP_ARCHIVE_KEY } from "../../app/lib/protomaps-basemap.ts";
+import { areBasemapAssetsCurrent, uploadBasemapAssets } from "./basemap-assets.ts";
+import { type PublicBucket, uploadLargeFile, withPublicBucket } from "./public-bucket.ts";
 
 const PROTOMAPS_BUILDS_URL = "https://build-metadata.protomaps.dev/builds.json";
 const PROTOMAPS_BUILD_URL = (build: string) => `https://build.protomaps.com/${build}.pmtiles`;
 /** West, south, east, north: Great Britain, Ireland, Shetland and the Scilly Isles. */
 const UK_AND_IRELAND_BBOX = "-11.0,49.8,2.0,61.0";
 const MAX_ZOOM = 15;
-const ARCHIVE_PREFIX = "basemap/uk-";
+/**
+ * The archive is too big for Cloudflare's edge cache (512 MB at most on our plan), so each range request reaches R2.
+ * Browsers may keep ranges for a day; after a refresh the pmtiles library spots the new ETag and reloads.
+ */
+const ARCHIVE_CACHE_CONTROL = "public, max-age=86400";
 const DEFAULT_WORK_DIRECTORY = ".wrangler/tmp/basemap";
 
 const runCommand = promisify(execFile);
 
 interface RefreshOptions {
-  target: BucketTarget;
   build?: string;
   workDirectory: string;
   force: boolean;
 }
 
 function parseOptions(): RefreshOptions {
-  const { positionals, values } = parseArgs({
-    allowPositionals: true,
+  const { values } = parseArgs({
     options: {
       build: { type: "string" },
       "work-dir": { type: "string", default: DEFAULT_WORK_DIRECTORY },
       force: { type: "boolean", default: false },
     },
   });
-  const [target] = positionals;
-  if (target !== "production" && target !== "preview" && target !== "local")
-    throw new Error(
-      "Usage: node scripts/basemap/refresh-basemap.ts production|preview|local [--build YYYYMMDD] [--force]",
-    );
   if (values.build !== undefined && !/^\d{8}$/.test(values.build))
     throw new Error(`--build must be YYYYMMDD (got "${values.build}")`);
-  return { target, build: values.build, workDirectory: values["work-dir"], force: values.force };
+  return { build: values.build, workDirectory: values["work-dir"], force: values.force };
 }
 
 async function latestProtomapsBuild(): Promise<string> {
@@ -97,64 +93,28 @@ async function extractUkArchive(build: string, workDirectory: string): Promise<s
   return archivePath;
 }
 
-function archiveKeyFor(build: string): string {
-  return `${ARCHIVE_PREFIX}${build}.pmtiles`;
-}
-
-async function readCurrentBuild(bucket: AssetsBucket): Promise<BasemapBuild | null> {
-  const object = await bucket.get(CURRENT_BASEMAP_BUILD_KEY);
-  return object ? JSON.parse(await object.text()) : null;
-}
-
-/** Uploads the build's archive unless it's already in the bucket. Returns its size. */
-async function publishArchive(bucket: AssetsBucket, build: string, options: RefreshOptions): Promise<number> {
-  const archiveKey = archiveKeyFor(build);
-  const uploaded = await bucket.head(archiveKey);
-  if (uploaded && !options.force) {
-    console.log(`${archiveKey} is already uploaded.`);
-    return uploaded.size;
+/** Replaces the archive with the given build, unless it's that build already. */
+async function publishArchive(bucket: PublicBucket, build: string, options: RefreshOptions) {
+  const published = await bucket.head(BASEMAP_ARCHIVE_KEY);
+  if (published?.customMetadata?.build === build && !options.force) {
+    console.log(`${BASEMAP_ARCHIVE_KEY} is already build ${build} (${published.size} bytes).`);
+    return;
   }
   const archivePath = await extractUkArchive(build, options.workDirectory);
-  console.log(`Uploading ${archiveKey}…`);
-  await uploadLargeFile(bucket, archiveKey, archivePath, "application/vnd.pmtiles");
-  return statSync(archivePath).size;
-}
-
-/** Deletes archives other than the ones named, so a bad build can still be rolled back to the one before. */
-async function deleteArchivesExcept(bucket: AssetsBucket, keysToKeep: string[]) {
-  const archiveKeys = await listKeys(bucket, ARCHIVE_PREFIX);
-  const keysToDelete = archiveKeys.filter((key) => !keysToKeep.includes(key));
-  if (keysToDelete.length === 0) return;
-  await bucket.delete(keysToDelete);
-  console.log(`Deleted ${keysToDelete.join(", ")}.`);
+  console.log(`Uploading build ${build} over ${BASEMAP_ARCHIVE_KEY}…`);
+  await uploadLargeFile(bucket, BASEMAP_ARCHIVE_KEY, archivePath, {
+    httpMetadata: { contentType: "application/vnd.pmtiles", cacheControl: ARCHIVE_CACHE_CONTROL },
+    customMetadata: { build },
+  });
+  console.log(`${BASEMAP_ARCHIVE_KEY} is now build ${build} (${statSync(archivePath).size} bytes).`);
 }
 
 async function refreshBasemap(options: RefreshOptions) {
   const build = options.build ?? (await latestProtomapsBuild());
-  await withBucket(options.target, async (bucket) => {
-    const current = await readCurrentBuild(bucket);
-    if (current?.build === build && current.assetsCommit === BASEMAP_ASSETS_COMMIT && !options.force) {
-      console.log(`The ${options.target} basemap is already build ${build}.`);
-      return;
-    }
-    const archiveBytes = await publishArchive(bucket, build, options);
-    if (current?.assetsCommit !== BASEMAP_ASSETS_COMMIT || options.force)
+  await withPublicBucket(async (bucket) => {
+    await publishArchive(bucket, build, options);
+    if (options.force || !(await areBasemapAssetsCurrent(bucket)))
       await uploadBasemapAssets(bucket, options.workDirectory);
-
-    const next: BasemapBuild = {
-      build,
-      archiveKey: archiveKeyFor(build),
-      archiveBytes,
-      assetsCommit: BASEMAP_ASSETS_COMMIT,
-    };
-    await bucket.put(CURRENT_BASEMAP_BUILD_KEY, JSON.stringify(next, null, 2), {
-      httpMetadata: { contentType: "application/json" },
-    });
-    console.log(`The ${options.target} basemap is now build ${build} (${archiveBytes} bytes).`);
-    await deleteArchivesExcept(
-      bucket,
-      [next.archiveKey, current?.archiveKey].filter((key) => key !== undefined),
-    );
   });
 }
 

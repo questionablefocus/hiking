@@ -1,5 +1,13 @@
 import { LIGHT, layers } from "@protomaps/basemaps";
-import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
+import { addProtocol, type LayerSpecification, type StyleSpecification } from "maplibre-gl";
+import { Protocol } from "pmtiles";
+
+import {
+  BASEMAP_ARCHIVE_KEY,
+  BASEMAP_ASSETS_PREFIX,
+  PROTOMAPS_ATTRIBUTION,
+  PUBLIC_BASEMAP_ORIGIN,
+} from "./protomaps-basemap";
 
 // Browser-only (.client), and loaded only when the Protomaps basemap is chosen.
 
@@ -24,14 +32,33 @@ function withVisibleFootpaths(layer: LayerSpecification): LayerSpecification {
   };
 }
 
-/** The Protomaps basemap, with tiles, fonts and sprites all served by our Worker from R2. */
-export function protomapsStyle(origin: string): StyleSpecification {
+const ASSETS_URL = `${PUBLIC_BASEMAP_ORIGIN}/${BASEMAP_ASSETS_PREFIX}`;
+let isPmtilesProtocolAdded = false;
+
+/** Lets MapLibre read `pmtiles://` sources: tiles come from byte ranges of one archive, not a tile server. */
+function addPmtilesProtocolOnce() {
+  if (isPmtilesProtocolAdded) return;
+  addProtocol("pmtiles", new Protocol().tile);
+  isPmtilesProtocolAdded = true;
+}
+
+/**
+ * The Protomaps basemap. The browser reads tiles, fonts and sprites straight from the public R2 bucket, so they cost no
+ * Worker requests.
+ */
+export function protomapsStyle(): StyleSpecification {
+  addPmtilesProtocolOnce();
   return {
     version: 8,
-    glyphs: `${origin}/tiles/basemap/assets/fonts/{fontstack}/{range}.pbf`,
-    sprite: `${origin}/tiles/basemap/assets/sprites/v4/light`,
-    // The TileJSON carries the attribution: "Protomaps © OpenStreetMap".
-    sources: { protomaps: { type: "vector", url: `${origin}/tiles/basemap.json` } },
+    glyphs: `${ASSETS_URL}fonts/{fontstack}/{range}.pbf`,
+    sprite: `${ASSETS_URL}sprites/v4/light`,
+    sources: {
+      protomaps: {
+        type: "vector",
+        url: `pmtiles://${PUBLIC_BASEMAP_ORIGIN}/${BASEMAP_ARCHIVE_KEY}`,
+        attribution: PROTOMAPS_ATTRIBUTION,
+      },
+    },
     layers: layers("protomaps", OUTDOOR_FLAVOUR, { lang: "en" }).map(withVisibleFootpaths),
   };
 }

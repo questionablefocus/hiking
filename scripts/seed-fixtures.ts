@@ -4,8 +4,7 @@
  *
  *   node scripts/seed-fixtures.ts local|preview
  *
- * `local` loads the routes (fixtures/seed/routes/), the places near two of them (fixtures/seed/places/) and, unless a
- * basemap is already loaded, a tiny Protomaps basemap (fixtures/basemap/) for `?basemap=protomaps`.
+ * `local` loads the routes (fixtures/seed/routes/) and the places near two of them (fixtures/seed/places/).
  * `preview` loads only the routes: the preview places database already has every UK place from the places import.
  * Run the D1 migrations first. Rows are upserted, so running it again is safe.
  */
@@ -16,7 +15,6 @@ import { promisify } from "node:util";
 
 import { getPlatformProxy } from "wrangler";
 
-import { type BasemapBuild, CURRENT_BASEMAP_BUILD_KEY } from "../app/lib/basemap-build.ts";
 import { readWranglerConfig, writePreviewD1Config } from "./lib/preview-wrangler-config.ts";
 import {
   PLACES_SEED_FILE,
@@ -30,14 +28,6 @@ import {
 type SeedTarget = "local" | "preview";
 
 const SEED_SQL_PATH = ".wrangler/tmp/seed-routes.sql";
-const BASEMAP_FIXTURE_FILE = "fixtures/basemap/ditchling-beacon.pmtiles";
-/** Three tiles around Ditchling Beacon, zoom 13–14, from the 2026-12-28 build. Named apart from real archives. */
-const BASEMAP_FIXTURE_BUILD: BasemapBuild = {
-  build: "20261228",
-  archiveKey: "basemap/fixture-ditchling-beacon.pmtiles",
-  archiveBytes: 14727,
-  assetsCommit: "none",
-};
 const PARALLEL_UPLOADS = 6;
 const runCommand = promisify(execFile);
 
@@ -51,8 +41,7 @@ interface LocalBindings {
   CORE_DB: LocalDatabase;
   PLACES_GB_DB: LocalDatabase;
   ASSETS_BUCKET: {
-    head(key: string): Promise<unknown>;
-    put(key: string, body: Uint8Array | string, options: { httpMetadata: { contentType: string } }): Promise<unknown>;
+    put(key: string, body: Uint8Array, options: { httpMetadata: { contentType: string } }): Promise<unknown>;
   };
 }
 
@@ -88,17 +77,6 @@ function routeObjectsOf(seedRoutes: RouteRow[]): { key: string; file: string; co
     }));
 }
 
-/** Leaves a real basemap alone (`node scripts/basemap/refresh-basemap.ts local` loads one). */
-async function seedFixtureBasemapUnlessLoaded(bucket: LocalBindings["ASSETS_BUCKET"]) {
-  if (await bucket.head(CURRENT_BASEMAP_BUILD_KEY)) return;
-  await bucket.put(BASEMAP_FIXTURE_BUILD.archiveKey, readFileSync(BASEMAP_FIXTURE_FILE), {
-    httpMetadata: { contentType: "application/vnd.pmtiles" },
-  });
-  await bucket.put(CURRENT_BASEMAP_BUILD_KEY, JSON.stringify(BASEMAP_FIXTURE_BUILD), {
-    httpMetadata: { contentType: "application/json" },
-  });
-}
-
 /**
  * Local: one in-process Miniflare with the same persisted state as `pnpm dev` and `pnpm preview`.
  * (Separate `wrangler` processes writing local state at once fail with SQLITE_BUSY.)
@@ -110,12 +88,11 @@ async function seedLocal(seedRoutes: RouteRow[]) {
     await upsertAll(env.CORE_DB, "routes", seedRoutes);
     await upsertAll(env.PLACES_GB_DB, "places", seedPlaces);
     console.log(`Seeded ${seedPlaces.length} places (local).`);
-    await Promise.all([
-      ...routeObjectsOf(seedRoutes).map(({ key, file, contentType }) =>
+    await Promise.all(
+      routeObjectsOf(seedRoutes).map(({ key, file, contentType }) =>
         env.ASSETS_BUCKET.put(key, readFileSync(file), { httpMetadata: { contentType } }),
       ),
-      seedFixtureBasemapUnlessLoaded(env.ASSETS_BUCKET),
-    ]);
+    );
   } finally {
     await dispose();
   }

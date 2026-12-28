@@ -1,0 +1,18 @@
+{
+  "rules": [
+    {
+      "allowed": {
+        "origins": [
+          "https://hiking.questionablefocus.com",
+          "https://*.questionable-focus.workers.dev",
+          "http://localhost:5173",
+          "http://localhost:4173"
+        ],
+        "methods": ["GET", "HEAD"],
+        "headers": ["range", "if-match"]
+      },
+      "exposeHeaders": ["ETag", "Content-Range", "Content-Length"],
+      "maxAgeSeconds": 86400
+    }
+  ]
+}
