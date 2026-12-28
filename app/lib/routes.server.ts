@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 
+import { readCachedText, writeCachedText } from "./edge-cache.server";
 import {
   type BoundingBox,
   DEFAULT_ROUTE_LIST_LIMIT,
@@ -137,28 +138,35 @@ export function readRouteProfile(profileKey: string): Promise<ElevationProfile |
   return readJsonObject<ElevationProfile>(profileKey);
 }
 
-/**
- * Walking time at Tobler's standard pace, worked out from the profile once per import and kept in KV,
- * so lists of routes don't have to read every profile. Null if the route has no profile in R2.
- */
-async function standardWalkingSeconds(row: RouteSummaryRow): Promise<number | null> {
-  const cacheKey = `walking-seconds:${row.id}:${row.imported_at}`;
-  const cached = await env.CACHE.get(cacheKey);
-  if (cached !== null) return Number(cached);
+/** A route's walking time, and the import it was worked out for. */
+type WalkingTimes = Record<string, { importedAt: string; seconds: number }>;
 
-  const profile = await readRouteProfile(row.profile_key);
-  if (!profile) {
-    console.warn(`Route ${row.id} has no elevation profile at ${row.profile_key}`);
-    return null;
-  }
-  const seconds = Math.round(estimateWalkingSeconds(profile));
-  await env.CACHE.put(cacheKey, String(seconds), { expirationTtl: WALKING_TIME_CACHE_TTL_SECONDS }).catch((error) =>
-    console.warn(`Couldn't cache the walking time for ${row.id}`, error),
-  );
-  return seconds;
+const WALKING_TIMES_CACHE_KEY = "walking-seconds/v2";
+
+/**
+ * Walking time at Tobler's standard pace for each route, worked out from its profile once per import. All routes'
+ * times are cached together under one key, so a list of any length costs one cache read (and one write when
+ * something was missing): the Free plan allows 50 cache operations a request. Null for a route with no profile.
+ */
+async function standardWalkingSeconds(rows: RouteSummaryRow[]): Promise<Map<string, number | null>> {
+  const cachedText = await readCachedText(WALKING_TIMES_CACHE_KEY);
+  const times: WalkingTimes = cachedText ? (JSON.parse(cachedText) as WalkingTimes) : {};
+  const isCurrent = (row: RouteSummaryRow) => times[row.id]?.importedAt === row.imported_at;
+  const missing = rows.filter((row) => !isCurrent(row));
+
+  const profiles = await Promise.all(missing.map((row) => readRouteProfile(row.profile_key)));
+  missing.forEach((row, index) => {
+    const profile = profiles[index];
+    if (profile) times[row.id] = { importedAt: row.imported_at, seconds: Math.round(estimateWalkingSeconds(profile)) };
+    else console.warn(`Route ${row.id} has no elevation profile at ${row.profile_key}`);
+  });
+  if (missing.length > 0)
+    await writeCachedText(WALKING_TIMES_CACHE_KEY, JSON.stringify(times), WALKING_TIME_CACHE_TTL_SECONDS);
+
+  return new Map(rows.map((row) => [row.id, isCurrent(row) ? times[row.id].seconds : null]));
 }
 
-async function routeSummaryFrom(row: RouteSummaryRow): Promise<RouteSummary> {
+function routeSummaryFrom(row: RouteSummaryRow, walkingSeconds: number | null): RouteSummary {
   return {
     slug: row.slug,
     kind: row.kind,
@@ -169,12 +177,14 @@ async function routeSummaryFrom(row: RouteSummaryRow): Promise<RouteSummary> {
     descentM: row.descent_m,
     roundtrip: row.roundtrip === 1,
     bbox: [row.min_lon, row.min_lat, row.max_lon, row.max_lat],
-    walkingSeconds: await standardWalkingSeconds(row),
+    walkingSeconds,
   };
 }
 
-function routeSummariesFrom(rows: RouteSummaryRow[]): Promise<RouteSummary[]> {
-  return Promise.all(rows.map(routeSummaryFrom));
+/** Summaries of these routes, with their walking times looked up together. */
+async function routeSummariesFrom(rows: RouteSummaryRow[]): Promise<RouteSummary[]> {
+  const walkingSeconds = await standardWalkingSeconds(rows);
+  return rows.map((row) => routeSummaryFrom(row, walkingSeconds.get(row.id) ?? null));
 }
 
 export async function listRoutes(filters: RouteFilters = {}): Promise<RouteSummary[]> {
@@ -194,24 +204,23 @@ async function findParentLink(parentId: string | null): Promise<RouteLink | null
   return env.CORE_DB.prepare("SELECT slug, name FROM routes WHERE id = ?").bind(parentId).first<RouteLink>();
 }
 
-async function listChildRoutes(parentId: string, kind: "stage" | "variant"): Promise<RouteSummary[]> {
+/** A route's stages (in walking order) and then its variants. */
+async function listChildRouteRows(parentId: string): Promise<RouteSummaryRow[]> {
   const { results } = await env.CORE_DB.prepare(
-    `SELECT ${SUMMARY_COLUMNS} FROM routes WHERE parent_id = ? AND kind = ? ORDER BY position, name`,
+    `SELECT ${SUMMARY_COLUMNS} FROM routes WHERE parent_id = ? ORDER BY kind = 'variant', position, name`,
   )
-    .bind(parentId, kind)
+    .bind(parentId)
     .all<RouteSummaryRow>();
-  return routeSummariesFrom(results);
+  return results;
 }
 
 export async function findRouteBySlug(slug: string): Promise<RouteDetail | null> {
   const row = await findRouteRowBySlug(slug);
   if (!row) return null;
-  const [summary, parent, stages, variants] = await Promise.all([
-    routeSummaryFrom(row),
-    findParentLink(row.parent_id),
-    listChildRoutes(row.id, "stage"),
-    listChildRoutes(row.id, "variant"),
-  ]);
+  const [parent, childRows] = await Promise.all([findParentLink(row.parent_id), listChildRouteRows(row.id)]);
+  const [summary, ...children] = await routeSummariesFrom([row, ...childRows]);
+  const stages = children.filter((child) => child.kind === "stage");
+  const variants = children.filter((child) => child.kind === "variant");
   return {
     ...summary,
     id: row.id,
