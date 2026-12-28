@@ -26,12 +26,14 @@ MAX_STATEMENT_BYTES = 90_000  # under D1's 100 KB statement limit, with room to 
 MAX_FILE_BYTES = 10_000_000  # keeps each `wrangler d1 execute --file` import small and quick to retry
 
 
+DATASET = "places"  # the import_runs.dataset value; routes record their runs in core
+
+
 @dataclass(frozen=True)
 class ImportRun:
     source: str
     source_timestamp: str | None
     started_at: str
-    dataset: str = "places"
 
 
 def staging_load_scripts(places: list[Place], imported_at: str) -> list[str]:
@@ -52,7 +54,7 @@ def swap_in_staging_script(run: ImportRun) -> str:
     updates = ", ".join(f"{column} = excluded.{column}" for column in PLACE_COLUMNS if column != "id")
     record_run = (
         "INSERT INTO import_runs (dataset, source, source_timestamp, started_at, finished_at, row_count, status) "
-        f"VALUES ({_literal(run.dataset)}, {_literal(run.source)}, {_literal(run.source_timestamp)}, "
+        f"VALUES ({_literal(DATASET)}, {_literal(run.source)}, {_literal(run.source_timestamp)}, "
         f"{_literal(run.started_at)}, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), "
         "(SELECT COUNT(*) FROM places), 'succeeded');"
     )
