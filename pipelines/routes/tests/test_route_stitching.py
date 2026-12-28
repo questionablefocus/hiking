@@ -2,15 +2,11 @@
 
 import pytest
 
-from hiking_routes.osm_model import load_route_data
-from hiking_routes.route_family import stitch_route_family
-
-from .osm_fixtures import LAT, ROUTE_ID, WEST_END, OsmFixture, configured_route
+from .osm_fixtures import LAT, ROUTE_ID, WEST_END, OsmFixture, configured_route, stitch_configured_family
 
 
 def stitch(fixture: OsmFixture, tmp_path):
-    data = load_route_data(fixture.write(tmp_path / "route.osm"))
-    return stitch_route_family(configured_route(), data).route.line
+    return stitch_configured_family(fixture, tmp_path, configured_route()).route.line
 
 
 def test_members_listed_out_of_order_and_reversed_still_join_into_one_line_from_the_start(tmp_path):

@@ -7,14 +7,14 @@ import json
 
 import pytest
 
-from hiking_routes.config import RunConfig
 from hiking_routes.d1_import import Provenance
+from hiking_routes.discovery import plan_run
 from hiking_routes.importer import measure_families, stitch_families, write_run_files
 from hiking_routes.osm_model import load_route_data
 
 from .core_database import migrated_core_database
 from .dem_fixtures import write_dem
-from .osm_fixtures import ROUTE_ID, OsmFixture, configured_route
+from .osm_fixtures import ROUTE_ID, OsmFixture, configured_route, run_config
 
 
 @pytest.fixture
@@ -53,9 +53,10 @@ def osm_for_test_way() -> OsmFixture:
 
 def run_import(osm: OsmFixture, tmp_path, sampler, database, routes=None, imported_at="2026-12-28T12:00:00Z"):
     data = load_route_data(osm.write(tmp_path / "route.osm"))
-    config = RunConfig("gb", "test:extract", extract_url="unused", routes=routes or [configured_route()])
+    config = run_config(routes or [configured_route()])
     provenance = Provenance(config.source, source_timestamp="2026-12-27T21:21:36Z", started_at=imported_at)
-    output = measure_families(stitch_families(config, data), sampler, config.country, provenance)
+    families, _ = stitch_families(plan_run(config, data.relations, discover=False), data)
+    output = measure_families(families, sampler, config.country, provenance)
     files = write_run_files(output, tmp_path / f"run-{imported_at}")
     database.executescript(files.import_sql.read_text())
     return output, files

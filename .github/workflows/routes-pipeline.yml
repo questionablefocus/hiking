@@ -59,11 +59,11 @@ jobs:
       - run: uv run pytest
 
   import:
-    name: Import pilot routes (${{ inputs.target || 'production' }})
+    name: Import UK routes (${{ inputs.target || 'production' }})
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: check
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     concurrency:
       # Two imports into the same database would clash over routes_staging. Never cancel one mid-load.
       group: routes-import-${{ inputs.target || 'production' }}
@@ -97,12 +97,12 @@ jobs:
           path: ${{ steps.extract.outputs.path }}
           key: routes-osm-united-kingdom-${{ steps.extract.outputs.md5 }}
           restore-keys: places-osm-united-kingdom-${{ steps.extract.outputs.md5 }}
-      # Copernicus tiles never change; the key only moves when the config (and so the tiles it needs) does.
+      # Copernicus tiles never change. Restore the latest set; it's saved again only when routes reach new tiles.
       - uses: actions/cache/restore@v6
         id: cached-tiles
         with:
           path: ${{ env.CACHE_DIR }}/copernicus-glo30/*.tif
-          key: routes-copernicus-glo30-${{ hashFiles('pipelines/routes/pilot-routes.json') }}
+          key: routes-copernicus-glo30-latest
           restore-keys: routes-copernicus-glo30-
       - name: Import
         working-directory: pipelines/routes
@@ -113,8 +113,19 @@ jobs:
         with:
           path: ${{ steps.extract.outputs.path }}
           key: routes-osm-united-kingdom-${{ steps.extract.outputs.md5 }}
+      - name: Name the tile set
+        id: tiles
+        if: always()
+        run: echo "key=routes-copernicus-glo30-$(ls ~/.cache/hiking-data/copernicus-glo30/ | grep '\.tif$' | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/save@v6
-        if: always() && steps.cached-tiles.outputs.cache-hit != 'true'
+        if: always() && steps.tiles.outputs.key != steps.cached-tiles.outputs.cache-matched-key
         with:
           path: ${{ env.CACHE_DIR }}/copernicus-glo30/*.tif
-          key: routes-copernicus-glo30-${{ hashFiles('pipelines/routes/pilot-routes.json') }}
+          key: ${{ steps.tiles.outputs.key }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: routes-quality-report-${{ inputs.target || 'production' }}
+          path: ~/.cache/hiking-data/work/routes-import/quality-report.md
+          if-no-files-found: ignore
+          retention-days: 90

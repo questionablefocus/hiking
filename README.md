@@ -128,7 +128,7 @@ Import jobs are Python 3.13 packages under `pipelines/`, each its own [uv](https
 
 | Pipeline | Writes to | How to run | Scheduled |
 |---|---|---|---|
-| [`pipelines/routes`](pipelines/routes/README.md) | `core` D1 (`routes`, `route_aliases`, `import_runs`) and R2 (`routes/osm-relation-<id>/…`) | `uv run routes-import --config pilot-routes.json --target local\|preview\|production\|seed` | Weekly into production (Mondays 05:17 UTC, after places, reusing its cached extract) by `.github/workflows/routes-pipeline.yml`. Run it by hand from the Actions tab or with `gh workflow run routes-pipeline.yml -f target=production` (or `preview`). |
+| [`pipelines/routes`](pipelines/routes/README.md): every UK `nwn`, `rwn` and `iwn` hiking route | `core` D1 (`routes`, `route_aliases`, `route_slug_aliases`, `import_runs`) and R2 (`routes/osm-relation-<id>/…`) | `uv run routes-import --config pilot-routes.json --target local\|preview\|production\|seed` | Weekly into production (Mondays 05:17 UTC, after places, reusing its cached extract) by `.github/workflows/routes-pipeline.yml`, which also posts its data quality report on the run's summary page. Run it by hand from the Actions tab or with `gh workflow run routes-pipeline.yml -f target=production` (or `preview`). |
 | [`pipelines/places`](pipelines/places/README.md) | `places-<cc>` D1 (`places`, `import_runs`) | `uv run places-import --country gb --target local\|preview\|production` | Weekly into production (Mondays 04:17 UTC) by `.github/workflows/places-pipeline.yml`. Run it by hand from the Actions tab ("Run workflow", production or preview). |
 
 Table definitions are in [docs/schema.md](docs/schema.md).

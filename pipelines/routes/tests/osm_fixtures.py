@@ -4,7 +4,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
-from hiking_routes.config import ConfiguredRoute, NamedPoint
+from hiking_routes.config import ConfiguredRoute, NamedPoint, RunConfig
+from hiking_routes.discovery import plan_run
+from hiking_routes.osm_model import load_route_data
+from hiking_routes.route_family import RouteFamily, stitch_route_family
 
 LAT = 51.0
 ROUTE_ID = 1
@@ -22,6 +25,24 @@ def configured_route(variant_relation_ids=(), relation_id=ROUTE_ID, slug="test-w
         start=NamedPoint("West end", *WEST_END),
         end=NamedPoint("East end", *EAST_END),
     )
+
+
+def run_config(routes=(), discover_networks=("iwn", "nwn", "rwn"), exclusions=()) -> RunConfig:
+    return RunConfig(
+        "gb",
+        "test:extract",
+        extract_url="unused",
+        routes=list(routes),
+        discover_networks=list(discover_networks),
+        exclusions=list(exclusions),
+    )
+
+
+def stitch_configured_family(fixture: "OsmFixture", tmp_path: Path, configured: ConfiguredRoute) -> RouteFamily:
+    """Plan a run of just this configured route over the fixture, and stitch its family."""
+    data = load_route_data(fixture.write(tmp_path / "route.osm"))
+    plan = plan_run(run_config([configured]), data.relations, discover=False)
+    return stitch_route_family(plan.routes[0], data)
 
 
 @dataclass
