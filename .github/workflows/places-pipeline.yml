@@ -70,7 +70,7 @@ jobs:
       TARGET: ${{ inputs.target || 'production' }}
       ALLOW_SHRINK: ${{ inputs.allow_shrink || false }}
       EXTRACT_URL: https://download.geofabrik.de/europe/united-kingdom-latest.osm.pbf
-      EXTRACT_CACHE_PATH: ~/.cache/hiking-data/osm/united-kingdom-latest.osm.pbf  # where places-import looks for it
+      EXTRACT_CACHE_PATH: ~/.cache/hiking-data/osm/united-kingdom-latest.osm.pbf # where places-import looks for it
     steps:
       - uses: actions/checkout@v7
         with:
