@@ -177,6 +177,14 @@ export default function RoutePage() {
           <article className="space-y-5 p-4">
             <RouteHeading route={route} />
             <RouteStats route={route} />
+            {route.walkingSeconds !== null && isMultiDay(route.walkingSeconds) && (
+              <Link
+                to={`/routes/${route.slug}/plan`}
+                className="flex min-h-11 items-center justify-center rounded-lg bg-accent-700 px-4 font-semibold text-white hover:bg-accent-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600"
+              >
+                Plan a trip
+              </Link>
+            )}
             <ElevationProfileSection
               routeProfile={routeProfile}
               highlightDistanceM={highlightDistanceM}

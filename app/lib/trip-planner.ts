@@ -96,6 +96,8 @@ export interface WalkingDay {
 export interface RestDay {
   kind: "rest";
   dayNumber: number;
+  /** The night it follows (1 for the first), as listed in `restAfterNights`. */
+  afterNight: number;
   /** Where the rest day is spent: the previous night's place. */
   overnight: PlaceOnTrip | null;
 }
@@ -136,6 +138,8 @@ const SHORTEST_DAY_SHARE = 0.5;
 /** A last day shorter than this share of a day's target is joined onto the day before. */
 const SHORTEST_LAST_DAY_SHARE = 0.2;
 const MOST_ALTERNATIVES = 8;
+/** Water, shops and pubs only count as "on the way" this close to the route. */
+const STOPS_MAX_OFF_ROUTE_M = 1000;
 const MOST_DAYS = 200;
 
 /** The stretch being walked, as profile samples in walking order. */
@@ -321,7 +325,8 @@ function stopsBetween(places: TripPlace[], fromM: number, toM: number): StopsOnT
   const stops: StopsOnTheWay = { water: [], resupply: [], food: [], transport: [] };
   for (const place of places) {
     const kind = STOP_KIND_BY_CATEGORY[place.onTrip.place.category];
-    if (kind && place.alongM >= fromM && place.alongM <= toM) stops[kind].push(place.onTrip);
+    const isOnTheWay = place.onTrip.distanceOffRouteM <= STOPS_MAX_OFF_ROUTE_M;
+    if (kind && isOnTheWay && place.alongM >= fromM && place.alongM <= toM) stops[kind].push(place.onTrip);
   }
   return stops;
 }
@@ -423,7 +428,12 @@ export function planTrip(profile: ElevationProfile, places: PlaceAlongRoute[], i
       stops: stopsBetween(nearbyPlaces, startM, endM),
     });
     if (!end.isLastDay && inputs.restAfterNights.includes(walkingDayNumber)) {
-      days.push({ kind: "rest", dayNumber: days.length + 1, overnight: end.overnight?.onTrip ?? null });
+      days.push({
+        kind: "rest",
+        dayNumber: days.length + 1,
+        afterNight: walkingDayNumber,
+        overnight: end.overnight?.onTrip ?? null,
+      });
     }
     startM = endM;
   }
