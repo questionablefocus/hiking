@@ -79,4 +79,82 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 
 ## Development
 
-To be written once the project skeleton exists.
+### Prerequisites
+
+- Node 24 (see `.nvmrc`) and pnpm 10 (`corepack enable` picks up the version in `package.json`).
+- For deploys and remote database commands only: access to the **Questionable Focus** Cloudflare account, then `pnpm exec wrangler login`. Local development and tests need no Cloudflare login.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `pnpm install` | Install dependencies |
+| `pnpm dev` | Dev server with hot reload, running in the Workers runtime (local D1, R2 and KV) |
+| `pnpm lint` / `pnpm lint:fix` | Lint with [oxlint](https://oxc.rs/docs/guide/usage/linter) |
+| `pnpm format` / `pnpm format:check` | Format with [oxfmt](https://oxc.rs/docs/guide/usage/formatter) |
+| `pnpm typecheck` | Generate Worker and route types, then type-check |
+| `pnpm test` | Build, then run the Worker tests (Vitest with `@cloudflare/vitest-plugin`) against the built Worker |
+| `pnpm e2e` | Playwright tests, mobile and desktop, against a production build. Run `pnpm exec playwright install chromium` once first. |
+| `pnpm preview` | Build and serve the production build locally |
+| `pnpm db:migrate:local` | Apply D1 migrations to the local databases (also `db:migrate:preview` and `db:migrate:production`, which CI runs) |
+| `pnpm deploy:production` | Build and deploy to production by hand, tagged with the current commit. Normally CI does this. |
+
+Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`), `workers/app.ts` is the Worker entry, `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests and `e2e/` the Playwright tests.
+
+Stack notes:
+- React Router v8 in framework mode with server rendering. v8 is the current release of the v7 framework-mode line.
+- The Cloudflare Vite plugin is kept on v1, which reads `wrangler.jsonc`. v2 needs `cloudflare.config.ts` and the new `cf` CLI, and Wrangler can't deploy its builds.
+- Server code reads bindings with `import { env } from "cloudflare:workers"`. `pnpm typegen` writes their types to `worker-configuration.d.ts` (gitignored).
+
+### Deploys
+
+**Pull requests.** CI runs lint, format check and typecheck, then the Worker tests and the Playwright tests. When all three pass, it:
+1. applies D1 migrations to the preview databases
+2. deploys a [Workers Preview](https://developers.cloudflare.com/workers/previews/) named `pr-<number>` at `https://pr-<number>-hiking.questionable-focus.workers.dev`
+3. comments the URL on the PR
+
+The preview is deleted when the PR closes.
+
+**Merging to `main`.** The same checks run, then CI applies D1 migrations to the production databases, deploys to https://hiking.questionablefocus.com and checks that `/api/health` reports the new commit.
+
+PR runs are cancelled when a newer commit arrives. A production deploy that has started always finishes. If several merges land while one is deploying, only the newest waits to deploy next.
+
+`/api/health` returns the status, the environment, the commit the build came from (`APP_COMMIT_SHA` in CI, otherwise `git rev-parse HEAD`) and the deployed Worker version.
+
+**Why Workers Previews, not a separate preview Worker.** Version URLs (`--preview-alias`) run against production's bindings. Workers Previews get their own bindings from the `previews` block in `wrangler.jsonc`, so every PR preview is bound to the `hiking-preview-*` resources below. Production has `workers_dev` off (it's served only from the custom domain) and `preview_urls` on, which gives previews their workers.dev URLs.
+
+**Preview data is shared between PRs.** All previews use the same preview databases, so a migration from one PR stays applied for every other preview, even if that PR is abandoned. Don't edit a migration once it has run on the preview databases; add a new one. To reset them, delete and recreate the `hiking-preview-*` databases, update their IDs in the `previews` block, and run `pnpm db:migrate:preview`.
+
+### Cloudflare resources
+
+All in the **Questionable Focus** account (`0ac8324553f5b1429dcffdb31b30a309`), which also holds the `questionablefocus.com` zone.
+
+| Binding | Type | Production | PR previews |
+|---|---|---|---|
+| — | Worker | `hiking`, custom domain `hiking.questionablefocus.com` | Workers Previews of `hiking` |
+| `CORE_DB` | D1 (`migrations/core`) | `hiking-core` | `hiking-preview-core` |
+| `PLACES_GB_DB` | D1 (`migrations/places-gb`) | `hiking-places-gb` | `hiking-preview-places-gb` |
+| `ASSETS_BUCKET` | R2 | `hiking-assets` | `hiking-preview-assets` |
+| `CACHE` | KV | `hiking-cache` | `hiking-preview-cache` |
+
+The D1 databases live in Western Europe (`weur`). Add a migration with `pnpm exec wrangler d1 migrations create CORE_DB <name>` (or `PLACES_GB_DB`).
+
+### GitHub secret
+
+CI deploys need one repository secret, `CLOUDFLARE_API_TOKEN`. Deploy jobs fail with a clear error if it's missing. Create it as an account API token limited to the Questionable Focus account and the `questionablefocus.com` zone, with:
+
+| Scope | Permission | Used for |
+|---|---|---|
+| Account | Workers Scripts: Edit | Deploys and Workers Previews |
+| Account | D1: Edit | Migrations |
+| Account | Workers R2 Storage: Edit | R2 bindings |
+| Account | Workers KV Storage: Edit | KV bindings |
+| Zone (`questionablefocus.com`) | Workers Routes: Edit | The `hiking.questionablefocus.com` custom domain |
+
+The account ID is set in `wrangler.jsonc`, so no account ID secret is needed.
+
+The preview deploy runs a PR's own code with this token, so anyone who can push a branch to the repo can deploy. Keep push access to trusted collaborators. Forked and Dependabot PRs never get the token, so they skip the preview.
+
+### Dependency updates
+
+Dependabot (`.github/dependabot.yml`) opens weekly grouped updates for npm packages (the pnpm lockfile), GitHub Actions and the `data-spike/` Python project (uv). Dependabot alerts and security updates are enabled on the repository.
