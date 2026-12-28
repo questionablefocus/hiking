@@ -77,7 +77,7 @@ async function tileJson(basemap: PublishedBasemap, origin: string): Promise<Resp
   return Response.json(
     {
       tilejson: "3.0.0",
-      name: "Hiking basemap (Protomaps)",
+      name: "Hiking basemap",
       version: metadata.version,
       attribution: PROTOMAPS_ATTRIBUTION,
       scheme: "xyz",
