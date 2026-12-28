@@ -23,6 +23,6 @@ export default defineConfig({
   },
   test: {
     include: ["test/**/*.test.ts"],
-    setupFiles: ["test/support/seed-routes.ts"],
+    setupFiles: ["test/support/seed-fixtures.ts"],
   },
 });

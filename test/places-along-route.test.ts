@@ -1,0 +1,112 @@
+import { env, exports } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+
+import type { PlaceAlongRoute } from "~/lib/place-data";
+
+import { fixturePlace, insertPlaces } from "./support/places";
+
+const YHA_TRULEIGH_HILL = "osm:way:365077500";
+/** About 3 km north of the South Downs Way at Truleigh Hill. */
+const THREE_KM_OFF_THE_DOWNS = fixturePlace({
+  id: "osm:node:900001",
+  name: "Off the Downs",
+  lat: 50.909,
+  lon: -0.2666,
+});
+
+async function placesAlong(slug: string, query = "") {
+  const response = await exports.default.fetch(`https://hiking.test/api/routes/${slug}/places?${query}`);
+  const body = await response.json<{ places: PlaceAlongRoute[]; radiusM: number; error?: string }>();
+  return { response, body, places: body.places };
+}
+
+async function recordPlacesImport(finishedAt: string) {
+  await env.PLACES_GB_DB.prepare(
+    `INSERT INTO import_runs (dataset, source, source_timestamp, started_at, finished_at, row_count, status)
+     VALUES ('places', 'geofabrik:europe/united-kingdom', NULL, ?, ?, 1, 'succeeded')`,
+  )
+    .bind(finishedAt, finishedAt)
+    .run();
+}
+
+describe("GET /api/routes/:slug/places", () => {
+  it("lists the places to stay near the South Downs Way in the order you reach them, including YHA Truleigh Hill", async () => {
+    const { response, body, places } = await placesAlong("south-downs-way", "categories=hostel,campsite");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toMatch(/public, max-age=\d+/);
+    expect(body.radiusM).toBe(2000);
+    expect(places.find((place) => place.id === YHA_TRULEIGH_HILL)).toMatchObject({
+      category: "hostel",
+      name: "YHA Truleigh Hill",
+      website: "https://www.yha.org.uk/hostel/yha-truleigh-hill",
+      osmUrl: "https://www.openstreetmap.org/way/365077500",
+    });
+    const kmMarks = places.map((place) => place.kmAlongRoute);
+    expect(kmMarks).toEqual(kmMarks.toSorted((a, b) => a - b));
+    expect(kmMarks[0]).toBeGreaterThanOrEqual(0);
+    expect(kmMarks.at(-1)).toBeLessThanOrEqual(163.6);
+  });
+
+  it("places YHA Truleigh Hill about two thirds of the way from Winchester, right next to the path", async () => {
+    const { places } = await placesAlong("south-downs-way", "categories=hostel");
+
+    const truleighHill = places.find((place) => place.id === YHA_TRULEIGH_HILL)!;
+    expect(truleighHill.kmAlongRoute).toBeGreaterThan(100);
+    expect(truleighHill.kmAlongRoute).toBeLessThan(125);
+    expect(truleighHill.distanceOffRouteM).toBeLessThan(200);
+  });
+
+  it("leaves out places beyond the radius", async () => {
+    await insertPlaces([THREE_KM_OFF_THE_DOWNS]);
+
+    const within2km = (await placesAlong("south-downs-way", "categories=campsite&radius=2000")).places;
+    const within5km = (await placesAlong("south-downs-way", "categories=campsite&radius=5000")).places;
+
+    expect(within2km.every((place) => place.distanceOffRouteM <= 2000)).toBe(true);
+    expect(within2km.map((place) => place.id)).not.toContain(THREE_KM_OFF_THE_DOWNS.id);
+    const offTheDowns = within5km.find((place) => place.id === THREE_KM_OFF_THE_DOWNS.id);
+    expect(offTheDowns?.distanceOffRouteM).toBeGreaterThan(2500);
+    expect(offTheDowns?.distanceOffRouteM).toBeLessThan(3500);
+  });
+
+  it("only lists the categories asked for, and every category by default", async () => {
+    const pubs = (await placesAlong("south-downs-way", "categories=pub")).places;
+    const everything = (await placesAlong("south-downs-way")).places;
+
+    expect(pubs.length).toBeGreaterThan(0);
+    expect(new Set(pubs.map((place) => place.category))).toEqual(new Set(["pub"]));
+    expect(new Set(everything.map((place) => place.category)).size).toBeGreaterThan(5);
+  });
+
+  it("returns a few useful OSM tags for each place, not all of them", async () => {
+    const { places } = await placesAlong("south-downs-way", "categories=campsite");
+
+    expect(places.find((place) => place.id === "osm:node:5071454400")?.attributes).toEqual({ tents: "yes" });
+  });
+
+  it("works its answer out again once the places are re-imported", async () => {
+    const before = (await placesAlong("south-downs-way", "categories=bothy&radius=5000")).places;
+    await insertPlaces([{ ...THREE_KM_OFF_THE_DOWNS, id: "osm:node:900002", category: "bothy" }]);
+    const cached = (await placesAlong("south-downs-way", "categories=bothy&radius=5000")).places;
+    await recordPlacesImport("2026-12-29T05:00:00Z");
+    const afterImport = (await placesAlong("south-downs-way", "categories=bothy&radius=5000")).places;
+
+    expect(cached).toEqual(before);
+    expect(afterImport.map((place) => place.id)).toContain("osm:node:900002");
+  });
+
+  it.each(["radius=0", "radius=5001", "radius=1.5", "categories=castle", "categories=pub,castle"])(
+    "rejects a malformed query (%s)",
+    async (query) => {
+      const { response, body } = await placesAlong("south-downs-way", query);
+
+      expect(response.status).toBe(400);
+      expect(body.error).toBeTruthy();
+    },
+  );
+
+  it("responds 404 for a route that doesn't exist", async () => {
+    expect((await placesAlong("no-such-route")).response.status).toBe(404);
+  });
+});

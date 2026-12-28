@@ -10,4 +10,5 @@ export default [
   route("api/routes/:slug/geometry", "routes/api.route-geometry.ts"),
   route("api/routes/:slug/profile", "routes/api.route-profile.ts"),
   route("api/routes/:slug/gpx", "routes/api.route-gpx.ts"),
+  route("api/routes/:slug/places", "routes/api.route-places.ts"),
 ] satisfies RouteConfig;
