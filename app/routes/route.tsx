@@ -10,7 +10,7 @@ import { ElevationProfileChart } from "~/components/route-page/ElevationProfileC
 import { LengthShareBreakdown } from "~/components/route-page/LengthShareBreakdown";
 import { RouteLinks } from "~/components/route-page/RouteLinks";
 import { RouteStats } from "~/components/route-page/RouteStats";
-import { RouteList } from "~/components/RouteList";
+import { RouteList, type WalkingEstimate } from "~/components/RouteList";
 import { RoutePanel } from "~/components/RoutePanel";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
@@ -21,6 +21,7 @@ import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { findRouteBySlug } from "~/lib/routes.server";
 import { useRouteLines } from "~/lib/use-route-lines";
 import { type RouteProfile, useRouteProfile } from "~/lib/use-route-profile";
+import { isMultiDay, recommendedDays } from "~/lib/walking-time";
 
 import type { Route } from "./+types/route";
 
@@ -45,13 +46,18 @@ export function headers({ loaderHeaders }: Route.HeadersArgs): Headers {
   return loaderHeaders;
 }
 
+function walkingSummary(walkingSeconds: number): string {
+  const hours = `about ${formatWalkingTime(walkingSeconds)} of walking`;
+  return isMultiDay(walkingSeconds) ? `${recommendedDays(walkingSeconds)} days (${hours})` : hours;
+}
+
 /** One sentence for search results and link previews, in kilometres (the server doesn't know the reader's units). */
 function shareDescription(route: RouteDetail): string {
   const routeType = route.roundtrip ? "circular hiking route" : "hiking route";
   const facts = [
     `${formatDistance(route.distanceM, "km")} ${routeType}`,
     route.ascentM === null ? null : `${formatHeight(route.ascentM, "km")} of ascent`,
-    route.walkingSeconds === null ? null : `about ${formatWalkingTime(route.walkingSeconds)} of walking`,
+    route.walkingSeconds === null ? null : walkingSummary(route.walkingSeconds),
   ].filter((fact) => fact !== null);
   return `${route.name}: ${facts.join(", ")}. Map, elevation profile, stages and GPX download.`;
 }
@@ -103,12 +109,20 @@ function RouteHeading({ route }: { route: RouteDetail }) {
   );
 }
 
-function ChildRoutes({ title, routes }: { title: string; routes: RouteSummary[] }) {
+function ChildRoutes({
+  title,
+  routes,
+  walkingEstimate,
+}: {
+  title: string;
+  routes: RouteSummary[];
+  walkingEstimate: WalkingEstimate;
+}) {
   if (routes.length === 0) return null;
   return (
     <section className="-mx-4">
       <h3 className="px-4 font-semibold text-stone-900">{title}</h3>
-      <RouteList routes={routes} label={title} />
+      <RouteList routes={routes} label={title} walkingEstimate={walkingEstimate} />
     </section>
   );
 }
@@ -166,8 +180,8 @@ export default function RoutePage() {
             />
             <LengthShareBreakdown title="Difficulty" shares={route.sacScaleShare} labelFor={difficultyLabel} />
             <LengthShareBreakdown title="Surface" shares={route.surfaceShare} labelFor={surfaceLabel} />
-            <ChildRoutes title="Stages" routes={route.stages} />
-            <ChildRoutes title="Variants" routes={route.variants} />
+            <ChildRoutes title="Stages" routes={route.stages} walkingEstimate="hours" />
+            <ChildRoutes title="Variants" routes={route.variants} walkingEstimate="days-or-hours" />
             <RouteLinks route={route} />
             <DataFreshness route={route} routesImport={routesImport} />
           </article>

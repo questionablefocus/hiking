@@ -138,10 +138,10 @@ export function readRouteProfile(profileKey: string): Promise<ElevationProfile |
 }
 
 /**
- * Walking time at an average pace, worked out from the profile once per import and kept in KV,
+ * Walking time at Tobler's standard pace, worked out from the profile once per import and kept in KV,
  * so lists of routes don't have to read every profile. Null if the route has no profile in R2.
  */
-async function averageWalkingSeconds(row: RouteSummaryRow): Promise<number | null> {
+async function standardWalkingSeconds(row: RouteSummaryRow): Promise<number | null> {
   const cacheKey = `walking-seconds:${row.id}:${row.imported_at}`;
   const cached = await env.CACHE.get(cacheKey);
   if (cached !== null) return Number(cached);
@@ -169,7 +169,7 @@ async function routeSummaryFrom(row: RouteSummaryRow): Promise<RouteSummary> {
     descentM: row.descent_m,
     roundtrip: row.roundtrip === 1,
     bbox: [row.min_lon, row.min_lat, row.max_lon, row.max_lat],
-    walkingSeconds: await averageWalkingSeconds(row),
+    walkingSeconds: await standardWalkingSeconds(row),
   };
 }
 

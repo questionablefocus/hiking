@@ -21,7 +21,7 @@ Items marked *(built)* are live. The rest are planned.
 ### Trail details
 - *(built)* Total distance (and the official distance where it differs), ascent and descent, highest and lowest point.
 - *(built)* An elevation profile chart linked to the map in both directions: point at the chart to see that spot on the trail, or at the trail to see it on the chart. Works with a mouse, a finger or the arrow keys.
-- *(built)* Estimated walking time (Tobler's hiking function along the elevation profile), at a relaxed, average or fast pace.
+- *(built)* A recommended number of days for multi-day routes (about 5.5 hours of walking a day, so the South Downs Way is 7 days), with the distance a day and the total walking time (Tobler's hiking function along the elevation profile). Day routes and stages show their walking time.
 - *(built)* Difficulty and surface breakdowns where the source data has them.
 - *(built)* Stages and variants of a route, each with its own page.
 - *(built)* GPX download, with the data licence notices inside.

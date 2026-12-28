@@ -21,7 +21,7 @@ export interface RouteSummary {
   descentM: number | null;
   roundtrip: boolean;
   bbox: BoundingBox;
-  /** Walking time at an average pace (Tobler's function along the profile). Null if the profile is missing. */
+  /** Walking time at Tobler's standard pace along the profile, without breaks. Null if the profile is missing. */
   walkingSeconds: number | null;
 }
 

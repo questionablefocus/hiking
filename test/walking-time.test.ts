@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { climbAlong, type ElevationProfile, estimateWalkingSeconds, walkingSecondsAtPace } from "~/lib/walking-time";
+import {
+  climbAlong,
+  DAILY_WALKING_HOURS,
+  type ElevationProfile,
+  estimateWalkingSeconds,
+  isMultiDay,
+  recommendedDays,
+} from "~/lib/walking-time";
 
 import southDownsWayProfile from "../fixtures/seed/routes/r2/routes/osm-relation-77976/profile.json";
 import seedRoutes from "../fixtures/seed/routes/routes.json";
@@ -15,7 +22,7 @@ function profileOver(lengthM: number, heightAt: (distanceM: number) => number): 
 }
 
 describe("walking time", () => {
-  it("estimates about 36 hours of walking for the South Downs Way at an average pace", () => {
+  it("estimates about 36 hours of walking for the South Downs Way", () => {
     const hours = estimateWalkingSeconds(southDownsWayProfile) / SECONDS_PER_HOUR;
 
     expect(hours).toBeGreaterThan(34);
@@ -39,17 +46,6 @@ describe("walking time", () => {
     expect(steepDescent).toBeGreaterThan(gentleDescent * 1.5);
   });
 
-  it("is longer at a relaxed pace and shorter at a fast pace", () => {
-    const average = estimateWalkingSeconds(southDownsWayProfile, "average");
-    const relaxed = estimateWalkingSeconds(southDownsWayProfile, "relaxed");
-    const fast = estimateWalkingSeconds(southDownsWayProfile, "fast");
-
-    expect(relaxed).toBeGreaterThan(average * 1.2);
-    expect(fast).toBeLessThan(average * 0.85);
-    expect(walkingSecondsAtPace(average, "relaxed")).toBeCloseTo(relaxed);
-    expect(walkingSecondsAtPace(average, "fast")).toBeCloseTo(fast);
-  });
-
   it("adds no time for a ferry or a gap between pieces of the route", () => {
     const withFerry: ElevationProfile = {
       distances_m: [0, 25, 50, 50, 75, 100],
@@ -62,10 +58,33 @@ describe("walking time", () => {
 
   it("can be worked out for one stretch of the route, and the stretches add up to the whole", () => {
     const middle = Math.floor(southDownsWayProfile.distances_m.length / 2);
-    const firstHalf = estimateWalkingSeconds(southDownsWayProfile, "average", { endIndex: middle });
-    const secondHalf = estimateWalkingSeconds(southDownsWayProfile, "average", { startIndex: middle });
+    const firstHalf = estimateWalkingSeconds(southDownsWayProfile, { endIndex: middle });
+    const secondHalf = estimateWalkingSeconds(southDownsWayProfile, { startIndex: middle });
 
     expect(firstHalf + secondHalf).toBeCloseTo(estimateWalkingSeconds(southDownsWayProfile), 6);
+  });
+});
+
+describe("recommended days", () => {
+  it(`recommends the South Downs Way as 7 days, which calibrates the daily budget (${DAILY_WALKING_HOURS} h of walking)`, () => {
+    const southDownsWaySeconds = estimateWalkingSeconds(southDownsWayProfile);
+
+    expect(recommendedDays(southDownsWaySeconds)).toBe(7);
+    expect(isMultiDay(southDownsWaySeconds)).toBe(true);
+  });
+
+  it("treats a walk within one day's budget as a day route", () => {
+    const fourHours = 4 * SECONDS_PER_HOUR;
+
+    expect(recommendedDays(fourHours)).toBe(1);
+    expect(isMultiDay(fourHours)).toBe(false);
+  });
+
+  it("adds a day as soon as the walking goes over a whole number of days' budget", () => {
+    const budget = DAILY_WALKING_HOURS * SECONDS_PER_HOUR;
+
+    expect(recommendedDays(2 * budget)).toBe(2);
+    expect(recommendedDays(2 * budget + 60)).toBe(3);
   });
 });
 
