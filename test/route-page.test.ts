@@ -1,7 +1,7 @@
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
-import { fixtureRoute, insertRoutes, seedRoute } from "./support/routes";
+import { insertRoutes, seedRoute } from "./support/routes";
 
 async function fetchRoutePage(slug: string) {
   const response = await exports.default.fetch(`https://hiking.test/routes/${slug}`);
@@ -44,8 +44,8 @@ describe("route page", () => {
     const stats = await textOf(html, '[aria-label="Route stats"] dl');
     expect(stats).toContain("Distance163.6 km");
     expect(stats).toContain("Walking timeabout 36 h");
-    expect(stats).toContain("Ascent3,964 m");
-    expect(stats).toContain("Descent3,940 m");
+    expect(stats).toContain("Ascent3,929 m");
+    expect(stats).toContain("Descent3,908 m");
     expect(stats).toContain("Highest point246 m");
     expect(stats).toContain("Lowest point0 m");
   });
@@ -62,7 +62,7 @@ describe("route page", () => {
     const { html } = await fetchRoutePage("south-downs-way");
 
     expect(await textOf(html, "title")).toBe("South Downs Way · Hiking");
-    const description = "South Downs Way: 163.6 km hiking route, 3,964 m of ascent, about 36 h of walking.";
+    const description = "South Downs Way: 163.6 km hiking route, 3,929 m of ascent, about 36 h of walking.";
     expect(await attributeOf(html, 'meta[name="description"]', "content")).toContain(description);
     expect(await attributeOf(html, 'meta[property="og:title"]', "content")).toBe("South Downs Way");
     expect(await attributeOf(html, 'meta[property="og:description"]', "content")).toContain(description);
@@ -89,21 +89,17 @@ describe("route page", () => {
   });
 
   it("shows the official distance when it differs from the measured one", async () => {
-    await insertRoutes([{ ...seedRoute("west-highland-way"), distance_official_m: 154000 }]);
+    // Official 154 km against 153.6 km measured: the same, give or take. Official 160 km against 163.6 km: not.
     expect(await textOf((await fetchRoutePage("west-highland-way")).html, "dl")).not.toContain("Official distance");
-
-    await insertRoutes([{ ...seedRoute("west-highland-way"), distance_official_m: 151000 }]);
-    expect(await textOf((await fetchRoutePage("west-highland-way")).html, "dl")).toContain(
-      "Official distance 151.0 km",
-    );
+    expect(await textOf((await fetchRoutePage("south-downs-way")).html, "dl")).toContain("Official distance 160.0 km");
   });
 
   it("breaks down difficulty and surface by share of the route's length, in plain English", async () => {
     await insertRoutes([
       {
         ...seedRoute("pennine-way"),
-        sac_scale_share: { hiking: 70.4, mountain_hiking: 20.1, unknown: 9.2, alpine_hiking: 0.3 },
-        surface_share: { ground: 55, fine_gravel: 25, asphalt: 20 },
+        sac_scale_share: JSON.stringify({ hiking: 70.4, mountain_hiking: 20.1, unknown: 9.2, alpine_hiking: 0.3 }),
+        surface_share: JSON.stringify({ ground: 55, fine_gravel: 25, asphalt: 20 }),
       },
     ]);
 
@@ -115,34 +111,19 @@ describe("route page", () => {
     expect(await textOf(html, '[aria-label="Surface"]')).toBe("SurfaceGround55%Fine gravel25%Asphalt20%");
   });
 
-  it("lists a route's stages in walking order, and links each stage back to its route", async () => {
-    const westHighlandWay = seedRoute("west-highland-way");
-    await insertRoutes([
-      fixtureRoute({
-        id: "osm:relation:900002",
-        slug: "west-highland-way-drymen-to-rowardennan",
-        name: "Drymen to Rowardennan",
-        kind: "stage",
-        parent_id: westHighlandWay.id,
-        position: 1,
-      }),
-      fixtureRoute({
-        id: "osm:relation:900001",
-        slug: "west-highland-way-milngavie-to-drymen",
-        name: "Milngavie to Drymen",
-        kind: "stage",
-        parent_id: westHighlandWay.id,
-        position: 0,
-      }),
-    ]);
-
+  it("lists a route's stages in walking order and its variants, and links each back to its route", async () => {
     const routePage = await fetchRoutePage("west-highland-way");
     expect(await textOf(routePage.html, '[aria-label="Stages"]')).toMatch(
-      /^Milngavie to Drymen.*Drymen to Rowardennan/,
+      /^West Highland Way \(Milngavie to Drymen\).*West Highland Way \(Drymen to Rowardennan\).*West Highland Way \(Kinlochleven to Fort William\)/,
+    );
+    expect(await textOf(routePage.html, '[aria-label="Variants"]')).toContain(
+      "West Highland Way (High Route to Fort William)",
     );
 
     const stagePage = await fetchRoutePage("west-highland-way-milngavie-to-drymen");
     expect(await textOf(stagePage.html, "article header")).toContain("A stage of West Highland Way");
+    const variantPage = await fetchRoutePage("west-highland-way-high-route-to-fort-william");
+    expect(await textOf(variantPage.html, "article header")).toContain("A variant of West Highland Way");
   });
 
   it("doesn't link to a website that isn't a web address", async () => {

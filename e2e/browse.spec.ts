@@ -24,7 +24,7 @@ test("searching by name lists the route with its distance, ascent and walking ti
   await expect(page).toHaveURL(/q=south\+downs/);
   await expect(routeList(page).getByRole("link")).toHaveCount(1);
   await expect(routeList(page)).toContainText("South Downs Way");
-  await expect(routeList(page)).toContainText("163.6 km · 3,964 m ascent · about 36 h");
+  await expect(routeList(page)).toContainText("163.6 km · 3,929 m ascent · about 36 h");
 });
 
 test("the map shows the routes in view as lines, and the list follows the map", async ({ page }) => {
@@ -60,11 +60,11 @@ test("filters narrow the list by distance, ascent and route type", async ({ page
 
 test("the units toggle changes distances and heights in the list and the filters", async ({ page }) => {
   await page.goto("/?q=south+downs");
-  await expect(routeList(page)).toContainText("163.6 km · 3,964 m ascent");
+  await expect(routeList(page)).toContainText("163.6 km · 3,929 m ascent");
 
   await page.getByRole("group", { name: "Distance units" }).getByText("mi", { exact: true }).click();
 
-  await expect(routeList(page)).toContainText("101.6 mi · 13,005 ft ascent");
+  await expect(routeList(page)).toContainText("101.6 mi · 12,890 ft ascent");
   await openFilters(page);
   await expect(page.getByLabel("Max distance (mi)")).toBeVisible();
 });

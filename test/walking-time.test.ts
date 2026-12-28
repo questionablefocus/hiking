@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { climbAlong, type ElevationProfile, estimateWalkingSeconds, walkingSecondsAtPace } from "~/lib/walking-time";
 
-import southDownsWayProfile from "../data-spike/output/seed/r2/routes/osm-relation-77976/profile.json";
-import seedRoutes from "../data-spike/output/seed/routes.json";
+import southDownsWayProfile from "../fixtures/seed/routes/r2/routes/osm-relation-77976/profile.json";
+import seedRoutes from "../fixtures/seed/routes/routes.json";
 
 const SECONDS_PER_HOUR = 3600;
 const southDownsWay = seedRoutes.find((route) => route.slug === "south-downs-way")!;
