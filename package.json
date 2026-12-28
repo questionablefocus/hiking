@@ -36,7 +36,7 @@
     "@playwright/test": "^1.66.1",
     "@react-router/dev": "^8.5.5",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^24.19.5",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "oxfmt": "^0.85.0",
