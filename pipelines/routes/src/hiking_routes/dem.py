@@ -1,0 +1,154 @@
+"""Copernicus GLO-30 heights: fetch the 1x1 degree tiles a run needs, mosaic them, and look up heights.
+
+Copernicus longitude spacing depends on latitude (1" below 50 degrees N, 1.5" up to 60, 2" above). Tiles are
+mosaicked per pixel width, because mixing them would resample, and blur, one group (data-spike/FINDINGS.md §3).
+"""
+
+import math
+import subprocess
+import urllib.error
+import urllib.request
+from collections import defaultdict
+from collections.abc import Iterable
+from pathlib import Path
+
+import numpy as np
+import rasterio
+from pyproj import Transformer
+from rasterio.windows import Window
+
+from .download import download
+
+COPERNICUS_BUCKET_URL = "https://copernicus-dem-30m.s3.amazonaws.com"
+MOSAIC_GLOB = "copernicus-glo30-*px.vrt"
+POINTS_PER_WINDOW = 2000
+
+BoundingBox = tuple[float, float, float, float]  # min_lon, min_lat, max_lon, max_lat
+
+
+def prepare_copernicus_mosaics(bboxes: Iterable[BoundingBox], tiles_dir: Path) -> list[Path]:
+    """Download the tiles covering the boxes (once; they never change) and build one mosaic per resolution."""
+    tiles = download_copernicus_tiles(bboxes, tiles_dir)
+    return build_mosaics(tiles, tiles_dir)
+
+
+def download_copernicus_tiles(bboxes: Iterable[BoundingBox], tiles_dir: Path) -> list[Path]:
+    """Tiles that are all sea don't exist in the bucket (it answers 403 or 404) and are skipped.
+    Any other failure stops the run, so a flaky connection can't silently leave a hole in the heights."""
+    tiles = []
+    for name in sorted({name for bbox in bboxes for name in copernicus_tile_names(bbox)}):
+        target = tiles_dir / f"{name}.tif"
+        url = f"{COPERNICUS_BUCKET_URL}/{name}/{name}.tif"
+        if not target.exists() and not _remote_file_exists(url):
+            print(f"  no tile {name} (all sea)")
+            continue
+        tiles.append(download(url, target))
+    return tiles
+
+
+def copernicus_tile_names(bbox: BoundingBox) -> list[str]:
+    min_lon, min_lat, max_lon, max_lat = bbox
+    names = []
+    for lat in range(math.floor(min_lat), math.floor(max_lat) + 1):
+        for lon in range(math.floor(min_lon), math.floor(max_lon) + 1):
+            lat_part = f"{'N' if lat >= 0 else 'S'}{abs(lat):02d}_00"
+            lon_part = f"{'E' if lon >= 0 else 'W'}{abs(lon):03d}_00"
+            names.append(f"Copernicus_DSM_COG_10_{lat_part}_{lon_part}_DEM")
+    return names
+
+
+def _remote_file_exists(url: str) -> bool:
+    try:
+        urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30).close()
+    except urllib.error.HTTPError as error:
+        if error.code in (403, 404):
+            return False
+        raise
+    return True
+
+
+def build_mosaics(tiles: list[Path], mosaics_dir: Path) -> list[Path]:
+    """One GDAL virtual mosaic per tile width, so every tile is read at its native resolution."""
+    for stale in mosaics_dir.glob(MOSAIC_GLOB):
+        stale.unlink()
+    tiles_by_width: dict[int, list[Path]] = defaultdict(list)
+    for tile in sorted(tiles):
+        with rasterio.open(tile) as dataset:
+            tiles_by_width[dataset.width].append(tile)
+    mosaics = []
+    for width, group in sorted(tiles_by_width.items()):
+        mosaic = mosaics_dir / f"copernicus-glo30-{width}px.vrt"
+        file_list = mosaic.with_suffix(".txt")
+        file_list.write_text("\n".join(str(tile) for tile in group))
+        subprocess.run(
+            [
+                "gdalbuildvrt",
+                "-q",
+                "-overwrite",
+                "-vrtnodata",
+                "-32767",
+                "-input_file_list",
+                str(file_list),
+                str(mosaic),
+            ],
+            check=True,
+        )
+        mosaics.append(mosaic)
+    return mosaics
+
+
+class DemSampler:
+    """Bilinear height lookup by lon/lat. Each point is read from the first mosaic that has a height for it."""
+
+    def __init__(self, mosaics: list[Path]):
+        if not mosaics:
+            raise FileNotFoundError("No height mosaics: download the Copernicus tiles first.")
+        self.mosaics = [_MosaicSampler(path) for path in mosaics]
+
+    def sample(self, lons: np.ndarray, lats: np.ndarray) -> np.ndarray:
+        """Heights in metres, NaN where no mosaic has data."""
+        lons, lats = np.asarray(lons), np.asarray(lats)
+        heights = np.full(len(lons), np.nan)
+        for mosaic in self.mosaics:
+            missing = np.isnan(heights)
+            if missing.any():
+                heights[missing] = mosaic.sample(lons[missing], lats[missing])
+        return heights
+
+
+class _MosaicSampler:
+    """Reads one small window per batch of points and interpolates bilinearly between pixel centres."""
+
+    def __init__(self, path: Path):
+        self.dataset = rasterio.open(path)
+        self.nodata = self.dataset.nodata
+        self.from_lonlat = Transformer.from_crs("EPSG:4326", self.dataset.crs, always_xy=True)
+
+    def sample(self, lons: np.ndarray, lats: np.ndarray) -> np.ndarray:
+        xs, ys = (np.asarray(values) for values in self.from_lonlat.transform(lons, lats))
+        heights = np.empty(len(xs))
+        for start in range(0, len(xs), POINTS_PER_WINDOW):
+            batch = slice(start, start + POINTS_PER_WINDOW)
+            heights[batch] = self._sample_batch(xs[batch], ys[batch])
+        return heights
+
+    def _sample_batch(self, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
+        cols, rows = ~self.dataset.transform @ (xs, ys)
+        # Pixel centres sit at +0.5; shift so integer positions are pixel centres.
+        cols, rows = np.asarray(cols) - 0.5, np.asarray(rows) - 0.5
+        col_off, row_off = int(np.floor(cols.min())) - 1, int(np.floor(rows.min())) - 1
+        width = int(np.ceil(cols.max())) - col_off + 2
+        height = int(np.ceil(rows.max())) - row_off + 2
+        window = Window(col_off, row_off, width, height)
+        grid = self.dataset.read(1, window=window, boundless=True, fill_value=np.nan).astype("float64")
+        if self.nodata is not None:
+            grid[grid == self.nodata] = np.nan
+        return _bilinear(grid, cols - col_off, rows - row_off)
+
+
+def _bilinear(grid: np.ndarray, cols: np.ndarray, rows: np.ndarray) -> np.ndarray:
+    col0, row0 = np.floor(cols).astype(int), np.floor(rows).astype(int)
+    fx, fy = cols - col0, rows - row0
+    top = grid[row0, col0] * (1 - fx) + grid[row0, col0 + 1] * fx
+    bottom = grid[row0 + 1, col0] * (1 - fx) + grid[row0 + 1, col0 + 1] * fx
+    return top * (1 - fy) + bottom * fy

@@ -25,3 +25,11 @@ updates:
     groups:
       data-spike-dependencies:
         patterns: ["*"]
+
+  - package-ecosystem: uv
+    directory: /pipelines/routes
+    schedule:
+      interval: weekly
+    groups:
+      routes-pipeline-dependencies:
+        patterns: ["*"]
