@@ -70,6 +70,7 @@ jobs:
       TARGET: ${{ inputs.target || 'production' }}
       ALLOW_SHRINK: ${{ inputs.allow_shrink || false }}
       EXTRACT_URL: https://download.geofabrik.de/europe/united-kingdom-latest.osm.pbf
+      EXTRACT_CACHE_PATH: ~/.cache/hiking-data/osm/united-kingdom-latest.osm.pbf  # where places-import looks for it
     steps:
       - uses: actions/checkout@v7
         with:
@@ -86,9 +87,10 @@ jobs:
         id: extract
         run: echo "md5=$(curl --fail --silent --show-error --location "$EXTRACT_URL.md5" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       # Keyed on Geofabrik's checksum: a weekly run always downloads a fresh extract, but a retry the same day doesn't.
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: cached-extract
         with:
-          path: ~/.cache/hiking-data/osm/united-kingdom-latest.osm.pbf
+          path: ${{ env.EXTRACT_CACHE_PATH }}
           key: places-osm-united-kingdom-${{ steps.extract.outputs.md5 }}
       - name: Import
         working-directory: pipelines/places
@@ -96,3 +98,10 @@ jobs:
           arguments=(--country gb --target "$TARGET")
           if [ "$ALLOW_SHRINK" = "true" ]; then arguments+=(--allow-shrink); fi
           uv run places-import "${arguments[@]}"
+      # Saved even when the import fails (e.g. a D1 error), which is exactly when a retry would want it.
+      # If the download itself failed there's no file, and the save just warns.
+      - uses: actions/cache/save@v6
+        if: always() && steps.cached-extract.outputs.cache-hit != 'true'
+        with:
+          path: ${{ env.EXTRACT_CACHE_PATH }}
+          key: places-osm-united-kingdom-${{ steps.extract.outputs.md5 }}
