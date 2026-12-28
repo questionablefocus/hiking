@@ -231,7 +231,7 @@ Outside-in and behaviour-focused:
 Full research is in [docs/data-sources.md](docs/data-sources.md), including ready-to-use attribution snippets. Our obligations:
 - **"© OpenStreetMap" on every map**, linked to the copyright page. It must be visible without the user interacting, and it applies offline too. Attach it to our own route and places layers as well as the basemap.
 - **Elevation credit wherever a profile or ascent figure appears.** Use Copernicus's "produced using…" notice, or the OS credit if we choose OS Terrain 50.
-- **A `/data` licences page**, linked from the footer, with every source's full notice. It also states that our routes and places data is an ODbL *derivative database*, and offers a copy of that data on request (ODbL 4.6). The repo stays private, so the page needs a contact address for requests (to set up with the `/data` page).
+- **A `/data` licences page**, linked from the footer, with every source's full notice. It also states that our routes and places data is an ODbL *derivative database*, and offers a copy of that data on request (ODbL 4.6). The repo stays private, so requests go to **hiking@questionablefocus.com**.
 - **Licence notices inside every GPX file**, which we treat as ODbL database extracts.
 - **Don't mix sources** within a property. For example, never fill elevation gaps from OSM `ele` tags.
 
@@ -353,8 +353,7 @@ Results are in [data-spike/FINDINGS.md](data-spike/FINDINGS.md), and the approac
 
 Answered questions have moved to the decisions log. Numbers are kept stable.
 
-**Q33. South Downs Way places check:** please look through [data-spike/output/south-downs-way-places.md](data-spike/output/south-downs-way-places.md) (79 places to stay within 2 km, in order along the route). What's missing, closed or wrongly categorised? This tells us whether OSM alone is good enough for places to stay.
-> Answer:
+None right now. New questions get added here as they come up.
 
 ---
 
@@ -403,3 +402,5 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | Spike: **main route = the OSM main line**. Official options and alternatives are separate `variant` rows. | 2026-12-28 |
 | — | Spike: places leave out `camp_pitch` and **bus stops** (until a transport feature). Areas are stored at their centroid, and duplicates are merged. | 2026-12-28 |
 | — | Spike: data model additions in 1.7 (slug, kind, official distance, data-quality fields, length-weighted difficulty and surface, route aliases, place snapshots in plans). | 2026-12-28 |
+| Q33 | South Downs Way places list checked by the user and looks good, so **OSM alone is good enough for places to stay** in v1. | 2026-12-28 |
+| — | Data request contact for the `/data` page: **hiking@questionablefocus.com**. | 2026-12-28 |
