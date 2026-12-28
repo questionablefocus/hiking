@@ -64,7 +64,7 @@ describe("basemap tiles", () => {
       const tile = new Uint8Array(await response.arrayBuffer());
 
       expect(response.status).toBe(200);
-      expect(response.headers.get("Content-Type")).toBe("application/vnd.mapbox-vector-tile");
+      expect(response.headers.get("Content-Type")).toBe("application/x-protobuf");
       expect(response.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
       expect([tile[0], tile[1]]).not.toEqual([0x1f, 0x8b]); // not gzipped
       expect(new TextDecoder().decode(tile)).toContain("roads");

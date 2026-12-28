@@ -132,7 +132,7 @@ The self-hosted Protomaps basemap (PLAN A5), read from the PMTiles archive that 
 | Endpoint | Returns |
 |---|---|
 | `GET /tiles/basemap.json` | TileJSON for the published build. Its tile URLs carry the build (`?v=YYYYMMDD`). Cached for an hour |
-| `GET /tiles/basemap/{z}/{x}/{y}.mvt` | One vector tile (uncompressed; Cloudflare compresses it on the way out). Cached for good when `v` names the current build, otherwise for a day. 204 where the archive has no tile, 404 outside its zoom levels, and 404 for everything if no build is published (as in local development until you load one) |
+| `GET /tiles/basemap/{z}/{x}/{y}.mvt` | One vector tile, as `application/x-protobuf`, which Cloudflare Brotli- or gzip-compresses on the way out. Cached for good when `v` names the current build, otherwise for a day. 204 where the archive has no tile, 404 outside its zoom levels, and 404 for everything if no build is published (as in local development until you load one) |
 | `GET /tiles/basemap/assets/…` | The style's fonts and sprites, from R2 `basemap/assets/…`. Cached for a week |
 
 Tiles are read with ranged R2 reads through the `pmtiles` library, which keeps the archive's header and some directories in memory. Responses also go into the edge cache (Cache API), keyed by build, which works only on the custom domain, not on workers.dev previews.

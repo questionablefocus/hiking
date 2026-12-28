@@ -103,9 +103,10 @@ async function tile(basemap: PublishedBasemap, coordinates: { z: number; x: numb
   if (z < header.minZoom || z > header.maxZoom || !isOnTheGrid(coordinates)) return notFound();
   const tileData = await basemap.archive.getZxy(z, x, y);
   if (!tileData) return new Response(null, { status: 204, headers: { "Cache-Control": IMMUTABLE_CACHE_CONTROL } });
-  // Served uncompressed: Cloudflare compresses it on the way out for clients that accept gzip or Brotli.
+  // Served uncompressed. Cloudflare compresses it on the way out, but only for content types on its list:
+  // application/x-protobuf is, the vector tile type (application/vnd.mapbox-vector-tile) isn't.
   return new Response(tileData.data, {
-    headers: { "Content-Type": "application/vnd.mapbox-vector-tile", "Cache-Control": IMMUTABLE_CACHE_CONTROL },
+    headers: { "Content-Type": "application/x-protobuf", "Cache-Control": IMMUTABLE_CACHE_CONTROL },
   });
 }
 
