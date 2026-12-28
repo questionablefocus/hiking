@@ -108,7 +108,7 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 | `pnpm db:seed:local` | Load the seed data into local D1 and R2: the routes (`fixtures/seed/routes/`: the 9 pilot routes with their stages and variants) and the places within 5 km of the South Downs Way and the West Highland Way (`fixtures/seed/places/`). Run it once after `db:migrate:local` so `pnpm dev` has data to show (the Worker tests and Playwright seed themselves). `db:seed:preview` loads the same routes into the PR preview resources, by hand. The import workflows normally keep those up to date. Never production. |
 | `pnpm deploy:production` | Build and deploy to production by hand, tagged with the current commit. Normally CI does this. |
 
-Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`, walking time and the climb rule in `app/lib/walking-time.ts`), `workers/app.ts` is the Worker entry, `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests.
+Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`, walking time and the climb rule in `app/lib/walking-time.ts`), `workers/app.ts` is the Worker entry (it answers basemap requests itself, in `workers/basemap-tiles.ts`, and hands everything else to React Router), `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests.
 
 Pages: `/` (browse and search) and `/routes/:slug` (a route). The routes API, all cacheable for a few minutes or revalidated by ETag:
 
@@ -120,6 +120,16 @@ Pages: `/` (browse and search) and `/routes/:slug` (a route). The routes API, al
 | `GET /api/routes/:slug/profile` | The elevation profile (heights every 25 m) |
 | `GET /api/routes/:slug/gpx` | A GPX download with the licence notices |
 | `GET /api/routes/:slug/places?radius=…&categories=…` | Places within `radius` metres of the route (default 2000, at most 5000), in the order you reach them, with each one's distance off the route and km along it. `categories` is a comma list (default all) |
+
+The self-hosted Protomaps basemap (PLAN A5), read from the PMTiles archive that `basemap/current.json` in R2 names (see [the basemap refresh](#data-pipelines)):
+
+| Endpoint | Returns |
+|---|---|
+| `GET /tiles/basemap.json` | TileJSON for the published build. Its tile URLs carry the build (`?v=YYYYMMDD`). Cached for an hour |
+| `GET /tiles/basemap/{z}/{x}/{y}.mvt` | One vector tile (uncompressed; Cloudflare compresses it on the way out). Cached for good when `v` names the current build, otherwise for a day. 204 where the archive has no tile, 404 outside its zoom levels, and 404 for everything if no build is published (as in local development until you load one) |
+| `GET /tiles/basemap/assets/…` | The style's fonts and sprites, from R2 `basemap/assets/…`. Cached for a week |
+
+Tiles are read with ranged R2 reads through the `pmtiles` library, which keeps the archive's header and some directories in memory. Responses also go into the edge cache (Cache API), keyed by build, which works only on the custom domain, not on workers.dev previews.
 
 Stack notes:
 - React Router v8 in framework mode with server rendering. v8 is the current release of the v7 framework-mode line.
