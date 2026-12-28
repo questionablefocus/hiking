@@ -17,10 +17,9 @@ body {
   @apply h-full bg-white text-stone-900 antialiased;
 }
 
-/* Keep the map's bottom controls (scale, attribution) clear of the collapsed bottom sheet on mobile. */
+/* Keep the scale bar clear of the collapsed bottom sheet on mobile. The attribution moves to the top there. */
 @media (width < 48rem) {
-  .maplibregl-map .maplibregl-ctrl-bottom-left,
-  .maplibregl-map .maplibregl-ctrl-bottom-right {
+  .maplibregl-map .maplibregl-ctrl-bottom-left {
     bottom: var(--sheet-peek-height);
   }
 }
