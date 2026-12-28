@@ -10,10 +10,25 @@ on:
     paths:
       - "pipelines/places/**"
       - ".github/workflows/places-pipeline.yml"
+  schedule:
+    # Weekly import into production, Mondays 04:17 UTC. Geofabrik builds its extracts each evening,
+    # so this picks up OSM data up to Sunday night.
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Places database to import into
+        type: choice
+        options: [production, preview]
+        default: production
+      allow_shrink:
+        description: Swap in the run even if it has under 80% of the places D1 has now
+        type: boolean
+        default: false
 
 concurrency:
-  group: ${{ github.event.pull_request.number && format('places-pipeline-pull-request-{0}', github.event.pull_request.number) || format('places-pipeline-{0}', github.ref) }}
-  # Superseded PR runs are cancelled. Runs on main always finish.
+  # Superseded PR runs are cancelled. Other runs never wait on each other here: imports serialise per target below.
+  group: ${{ github.event_name == 'pull_request' && format('places-pipeline-pull-request-{0}', github.event.pull_request.number) || format('places-pipeline-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -39,3 +54,45 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run pytest
+
+  import:
+    name: Import UK places (${{ inputs.target || 'production' }})
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      # Two imports into the same database would clash over places_staging. Never cancel one mid-swap.
+      group: places-import-${{ inputs.target || 'production' }}
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TARGET: ${{ inputs.target || 'production' }}
+      ALLOW_SHRINK: ${{ inputs.allow_shrink || false }}
+      EXTRACT_URL: https://download.geofabrik.de/europe/united-kingdom-latest.osm.pbf
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/require-cloudflare-token
+      - uses: ./.github/actions/setup
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          working-directory: pipelines/places
+          enable-cache: true
+      - name: Install osmium-tool
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+      - name: Look up the extract's checksum
+        id: extract
+        run: echo "md5=$(curl --fail --silent --show-error --location "$EXTRACT_URL.md5" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      # Keyed on Geofabrik's checksum: a weekly run always downloads a fresh extract, but a retry the same day doesn't.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/hiking-data/osm/united-kingdom-latest.osm.pbf
+          key: places-osm-united-kingdom-${{ steps.extract.outputs.md5 }}
+      - name: Import
+        working-directory: pipelines/places
+        run: |
+          arguments=(--country gb --target "$TARGET")
+          if [ "$ALLOW_SHRINK" = "true" ]; then arguments+=(--allow-shrink); fi
+          uv run places-import "${arguments[@]}"

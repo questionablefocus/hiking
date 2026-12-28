@@ -111,9 +111,9 @@ Stack notes:
 
 Import jobs are Python 3.13 packages under `pipelines/`, each its own [uv](https://docs.astral.sh/uv/) project with its own tests and schedule. The datasets are independent, so the packages share no code.
 
-| Pipeline | Writes to | How to run |
-|---|---|---|
-| [`pipelines/places`](pipelines/places/README.md) | `places-<cc>` D1 (`places`, `import_runs`) | `uv run places-import --country gb --target local\|preview\|production` |
+| Pipeline | Writes to | How to run | Scheduled |
+|---|---|---|---|
+| [`pipelines/places`](pipelines/places/README.md) | `places-<cc>` D1 (`places`, `import_runs`) | `uv run places-import --country gb --target local\|preview\|production` | Weekly into production (Mondays 04:17 UTC) by `.github/workflows/places-pipeline.yml`. Run it by hand from the Actions tab ("Run workflow", production or preview). |
 
 Table definitions are in [docs/schema.md](docs/schema.md).
 
