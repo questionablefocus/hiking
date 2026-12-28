@@ -18,7 +18,9 @@ class Target(StrEnum):
 
 
 class PlacesDatabase(Protocol):
-    def execute_file(self, path: Path) -> None: ...
+    def execute_file(self, path: Path) -> int | None:
+        """Run a SQL file, returning the rows written D1 reports for it, where it reports them (remote only)."""
+        ...
 
     def query(self, sql: str) -> list[dict]: ...
 
@@ -31,8 +33,8 @@ class WranglerD1:
     def __str__(self) -> str:
         return f"{self.database} ({self.location_flag.removeprefix('--')})"
 
-    def execute_file(self, path: Path) -> None:
-        self._wrangler("--file", str(path.resolve()))
+    def execute_file(self, path: Path) -> int | None:
+        return _rows_written_reported(self._wrangler("--file", str(path.resolve()), "--json"))
 
     def query(self, sql: str) -> list[dict]:
         return json.loads(self._wrangler("--command", sql, "--json"))[0]["results"]
@@ -46,6 +48,17 @@ class WranglerD1:
             print(completed.stdout[-5000:], completed.stderr[-5000:], sep="\n")
             completed.check_returncode()
         return completed.stdout
+
+
+def _rows_written_reported(wrangler_output: str) -> int | None:
+    """A remote file import reports one summary row, with "Rows written". Local runs report each statement instead.
+    The file has already run by now, so output that can't be read is ignored rather than failing the run."""
+    try:
+        output = json.loads(wrangler_output)
+    except json.JSONDecodeError:
+        return None
+    first_results = output[0].get("results") if output else None
+    return first_results[0].get("Rows written") if first_results else None
 
 
 def places_database(country: Country, target: Target) -> WranglerD1:

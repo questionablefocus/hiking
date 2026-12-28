@@ -1,13 +1,16 @@
-"""Loading a run into a places database: idempotent, never half-empty, within D1's limits, and recorded."""
+"""Loading a run into a places database: only what changed is written, within a budget, and every run is recorded."""
 
 import json
 
 import pytest
 
-from hiking_places.load import LoadRefusedError, load_places, stage_places
+from hiking_places.load import LoadRefusedError, load_places
 from hiking_places.place import Place
 from hiking_places.sql import ImportRun
 from tests.sqlite_database import SqlitePlacesDatabase
+
+FIRST_RUN = "2026-12-28T10:00:00Z"
+NEXT_RUN = "2026-12-29T10:00:00Z"
 
 
 def a_place(osm_id: int, category: str = "pub", name: str | None = "The Bell", **changes) -> Place:
@@ -26,12 +29,6 @@ def a_place(osm_id: int, category: str = "pub", name: str | None = "The Bell", *
     return Place(**(fields | changes))
 
 
-def a_run(started_at: str = "2026-12-28T10:00:00Z") -> ImportRun:
-    return ImportRun(
-        source="geofabrik:europe/united-kingdom", source_timestamp="2026-12-27T21:21:36Z", started_at=started_at
-    )
-
-
 @pytest.fixture
 def database(tmp_path):
     return SqlitePlacesDatabase(tmp_path / "places.sqlite")
@@ -39,16 +36,28 @@ def database(tmp_path):
 
 @pytest.fixture
 def load(database, tmp_path):
-    def run(places, started_at="2026-12-28T10:00:00Z", **options):
-        return load_places(database, places, a_run(started_at), tmp_path / "sql", **options)
+    def run(places, started_at=FIRST_RUN, **options):
+        import_run = ImportRun(
+            source="geofabrik:europe/united-kingdom", source_timestamp="2026-12-27T21:21:36Z", started_at=started_at
+        )
+        return load_places(database, places, import_run, tmp_path / "sql", **options)
 
     return run
 
 
-def test_a_run_is_stored_with_every_column(database, load):
+def live_places(database) -> dict[str, dict]:
+    return {row["id"]: row for row in database.query("SELECT * FROM places")}
+
+
+def recorded_runs(database) -> list[tuple[str, int, int]]:
+    rows = database.query("SELECT status, row_count, pending_changes FROM import_runs ORDER BY id")
+    return [(row["status"], row["row_count"], row["pending_changes"]) for row in rows]
+
+
+def test_a_place_is_stored_with_every_column(database, load):
     load([a_place(1, website="https://bell.example", attributes={"real_ale": "yes", "food": 'Chef\'s "special"'})])
 
-    [row] = database.query("SELECT * FROM places")
+    row = live_places(database)["osm:node:1"]
     assert row == {
         "id": "osm:node:1",
         "source": "osm",
@@ -59,72 +68,137 @@ def test_a_run_is_stored_with_every_column(database, load):
         "lon": -0.5,
         "website": "https://bell.example",
         "attributes": row["attributes"],
-        "imported_at": "2026-12-28T10:00:00Z",
+        "imported_at": FIRST_RUN,
         "source_updated_at": "2026-01-01T00:00:00Z",
     }
     assert json.loads(row["attributes"]) == {"real_ale": "yes", "food": 'Chef\'s "special"'}
 
 
-def test_names_with_quotes_and_unicode_survive_the_round_trip(database, load):
-    load([a_place(1, name="Tafarn y Llew Coch's 'Snug'; DROP TABLE places; --"), a_place(2, name="Caffè Nero ☕")])
+def test_names_with_quotes_and_unicode_survive_the_round_trip_and_read_back_as_unchanged(database, load):
+    awkward_names = ["Tafarn y Llew Coch's 'Snug'; DROP TABLE places; --", "Caffè Nero ☕", "Stray\x00NUL"]
+    places = [a_place(n, name=name) for n, name in enumerate(awkward_names)]
+    load(places)
 
-    assert {row["name"] for row in database.query("SELECT name FROM places")} == {
-        "Tafarn y Llew Coch's 'Snug'; DROP TABLE places; --",
-        "Caffè Nero ☕",
-    }
+    assert {row["name"] for row in live_places(database).values()} == {*awkward_names[:2], "StrayNUL"}
+    assert load(places, started_at=NEXT_RUN).diff.changes == 0
 
 
-def test_rerunning_updates_changed_places_and_removes_ones_no_longer_seen(database, load):
+def test_an_unchanged_extract_writes_nothing_but_the_run_record(database, load):
+    load([a_place(1, attributes={"food": "yes", "fee": "no"}), a_place(2), a_place(3)])
+    rows_changed_before = database.rows_changed
+
+    report = load([a_place(1, attributes={"fee": "no", "food": "yes"}), a_place(2), a_place(3)], started_at=NEXT_RUN)
+
+    assert report.diff.changes == 0
+    assert database.rows_changed - rows_changed_before == 1
+    assert {row["imported_at"] for row in live_places(database).values()} == {FIRST_RUN}
+    assert recorded_runs(database)[-1] == ("succeeded", 3, 0)
+
+
+def test_a_renamed_place_is_one_update_and_only_it_gets_a_new_imported_at(database, load):
     load([a_place(1), a_place(2), a_place(3)])
 
-    load([a_place(1, name="The Bell Inn"), a_place(2), a_place(4)], started_at="2026-12-29T10:00:00Z")
+    report = load([a_place(1), a_place(2, name="The Bell Inn"), a_place(3)], started_at=NEXT_RUN)
 
-    rows = database.query("SELECT id, name, imported_at FROM places ORDER BY id")
-    assert [(row["id"], row["name"]) for row in rows] == [
-        ("osm:node:1", "The Bell Inn"),
-        ("osm:node:2", "The Bell"),
-        ("osm:node:4", "The Bell"),
-    ]
-    assert {row["imported_at"] for row in rows} == {"2026-12-29T10:00:00Z"}
+    assert ([place.id for place in report.diff.updates], report.diff.changes) == (["osm:node:2"], 1)
+    rows = live_places(database)
+    assert (rows["osm:node:2"]["name"], rows["osm:node:2"]["imported_at"]) == ("The Bell Inn", NEXT_RUN)
+    assert rows["osm:node:1"]["imported_at"] == rows["osm:node:3"]["imported_at"] == FIRST_RUN
 
 
-def test_the_live_table_is_untouched_until_the_whole_run_is_staged(database, load, tmp_path):
-    load([a_place(1), a_place(2)])
+def test_a_place_edited_in_osm_is_updated_even_if_only_its_edit_time_changed(database, load):
+    load([a_place(1)])
 
-    stage_places(database, [a_place(3)], a_run(), tmp_path / "sql")
+    report = load([a_place(1, source_updated_at="2026-12-28T09:00:00Z")], started_at=NEXT_RUN)
 
-    assert [row["id"] for row in database.query("SELECT id FROM places ORDER BY id")] == ["osm:node:1", "osm:node:2"]
+    assert len(report.diff.updates) == 1
+    assert live_places(database)["osm:node:1"]["source_updated_at"] == "2026-12-28T09:00:00Z"
 
 
-def test_a_run_much_smaller_than_the_live_table_is_refused_unless_allowed(database, load):
+def test_a_removed_place_is_one_delete(database, load):
+    load([a_place(n) for n in range(1, 6)])
+
+    report = load([a_place(n) for n in range(1, 5)], started_at=NEXT_RUN)
+
+    assert (report.diff.deletes, report.diff.changes) == (["osm:node:5"], 1)
+    assert sorted(live_places(database)) == [f"osm:node:{n}" for n in range(1, 5)]
+
+
+def test_a_new_place_is_one_insert(database, load):
+    load([a_place(1)])
+
+    report = load([a_place(1), a_place(2, category="cafe", name="Hilltop Cafe")], started_at=NEXT_RUN)
+
+    assert ([place.id for place in report.diff.inserts], report.diff.changes) == (["osm:node:2"], 1)
+    assert live_places(database)["osm:node:2"]["imported_at"] == NEXT_RUN
+
+
+def test_a_diff_over_the_budget_is_applied_in_order_as_far_as_it_fits_and_the_next_run_finishes_it(database, load):
+    load([a_place(n) for n in range(1, 11)])
+    changed = [a_place(2, name="The Bell Inn"), *(a_place(n) for n in range(3, 13))]  # 1 deleted, 2 renamed, 2 new
+    room_for_two_changes = 2 * 3 + 2  # two changes and the run record, at the documented estimate
+
+    first = load(changed, started_at=NEXT_RUN, max_rows_written=room_for_two_changes)
+
+    assert (first.status, first.pending_changes) == ("partial", 2)
+    assert sorted(live_places(database)) == sorted(f"osm:node:{n}" for n in range(2, 11))  # the delete went first
+    assert live_places(database)["osm:node:2"]["name"] == "The Bell Inn"  # then the update
+    assert recorded_runs(database)[-1] == ("partial", 9, 2)
+
+    second = load(changed, started_at="2026-12-30T10:00:00Z", max_rows_written=room_for_two_changes)
+
+    assert (second.status, second.diff.changes, second.pending_changes) == ("succeeded", 2, 0)
+    assert sorted(live_places(database)) == sorted(f"osm:node:{n}" for n in range(2, 13))
+    assert recorded_runs(database)[-1] == ("succeeded", 11, 0)
+
+
+def test_a_run_deleting_over_a_fifth_of_the_live_places_is_refused_unless_allowed(database, load):
     load([a_place(n) for n in range(10)])
+    runs_before = recorded_runs(database)
 
+    load([a_place(n) for n in range(8)], started_at=NEXT_RUN)  # exactly a fifth is fine
     with pytest.raises(LoadRefusedError):
-        load([a_place(1)])
-    assert database.query("SELECT COUNT(*) AS n FROM places") == [{"n": 10}]
+        load([a_place(n) for n in range(5)], started_at=NEXT_RUN)
+    assert len(live_places(database)) == 8
+    assert len(recorded_runs(database)) == len(runs_before) + 1
 
-    load([a_place(1)], allow_shrink=True)
-    assert database.query("SELECT COUNT(*) AS n FROM places") == [{"n": 1}]
+    load([a_place(n) for n in range(5)], started_at=NEXT_RUN, allow_shrink=True)
+    assert len(live_places(database)) == 5
 
 
-def test_each_successful_run_is_recorded_with_its_source(database, load):
+def test_a_dry_run_reports_the_diff_and_its_cost_without_writing(database, load):
+    load([a_place(n) for n in range(1, 4)])
+    rows_changed_before = database.rows_changed
+
+    report = load([a_place(1, name="The Bell Inn"), a_place(2), a_place(4)], started_at=NEXT_RUN, dry_run=True)
+
+    assert (len(report.diff.deletes), len(report.diff.updates), len(report.diff.inserts)) == (1, 1, 1)
+    assert report.diff.estimated_rows_written == 3 * 3 + 2
+    assert report.status == "dry-run"
+    assert database.rows_changed == rows_changed_before
+
+
+def test_each_run_is_recorded_with_its_source(database, load):
     load([a_place(1), a_place(2, category="cafe")])
 
     [run] = database.query("SELECT * FROM import_runs")
     assert run["dataset"] == "places"
     assert run["source"] == "geofabrik:europe/united-kingdom"
     assert run["source_timestamp"] == "2026-12-27T21:21:36Z"
-    assert run["started_at"] == "2026-12-28T10:00:00Z"
+    assert run["started_at"] == FIRST_RUN
     assert run["finished_at"] >= run["started_at"]
-    assert (run["row_count"], run["status"]) == (2, "succeeded")
+    assert (run["row_count"], run["status"], run["pending_changes"]) == (2, "succeeded", 0)
 
 
-def test_a_large_run_is_split_into_statements_and_files_within_d1_limits(database, load):
+def test_a_large_diff_is_split_into_statements_and_files_within_d1_limits(database, load):
     long_description = "Lovely views over the Downs. " * 30
     places = [a_place(n, name=f"Place {n}", attributes={"description": long_description}) for n in range(20_000)]
+    load(places, max_rows_written=1_000_000)
+    files_before = len(database.executed_files)
 
-    counts = load(places)
+    renamed = [a_place(n, name=f"Place {n}!", attributes={"description": long_description}) for n in range(20_000)]
+    report = load(renamed, started_at=NEXT_RUN, max_rows_written=1_000_000)
 
-    assert counts == {"pub": 20_000}
-    assert len([name for name in database.executed_files if name.startswith("staging-")]) > 1
-    assert database.query("SELECT COUNT(*) AS n FROM places_staging") == [{"n": 0}]
+    assert (len(report.diff.updates), report.status) == (20_000, "succeeded")
+    assert len(database.executed_files) - files_before > 1
+    assert {row["name"][-1] for row in live_places(database).values()} == {"!"}

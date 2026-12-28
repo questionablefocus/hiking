@@ -164,7 +164,7 @@ Migrations: [`migrations/places-gb/`](../migrations/places-gb/).
 | `lat`, `lon` | REAL | WGS84 degrees, 6 decimal places. Places drawn as areas are stored at their centroid. |
 | `website` | TEXT, nullable | The first of OSM `website`, `contact:website` and `url`. |
 | `attributes` | TEXT (JSON object) | Other useful OSM tags, keyed by tag name: `fee`, `capacity`, `opening_hours`, `phone`, `reservation`, `backcountry` and so on. Keys are absent rather than null. |
-| `imported_at` | TEXT | ISO 8601 UTC time of the import run that last changed the row. A run that finds a route unchanged doesn't rewrite it (D1 limits rows written), so this is when its data last changed, not the latest run; that's in `import_runs`. |
+| `imported_at` | TEXT | ISO 8601 UTC time of the import run that last changed the row. A run that finds a place unchanged doesn't rewrite it (D1 limits rows written), so this is when its data last changed, not the latest run; that's in `import_runs`. |
 | `source_updated_at` | TEXT, nullable | ISO 8601 UTC time the OSM object was last edited. |
 
 Index `places_category_lat_lon (category, lat, lon)` serves bounding-box lookups by category:
@@ -179,13 +179,9 @@ WHERE category IN ('campsite', 'hostel')
 
 Always pass the categories you want: the index can't help a query without them. Distance-based ("near this route") queries are deferred until A3 (decision Q21).
 
-### `places_staging`
-
-Same columns as `places`, no secondary indexes. The import job fills it, then upserts into `places` and deletes rows it didn't see, so `places` is never half-empty during an import. It's empty between runs.
-
 ### `import_runs`
 
-One row per successful import run, so the `/data` page can say which extract and date the data was built from. The import job writes it in the same SQL file that swaps the run into `places`.
+One row per import run that wrote to D1, so the `/data` page can say which extract and date the data was built from. The import job writes it as the last statement of the run's last SQL file, so a failed load leaves no row. A run that finds nothing changed still records one.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -193,9 +189,12 @@ One row per successful import run, so the `/data` page can say which extract and
 | `dataset` | TEXT | `places`. |
 | `source` | TEXT | The extract, e.g. `geofabrik:europe/united-kingdom`. |
 | `source_timestamp` | TEXT, nullable | ISO 8601 UTC time the extract's OSM data runs up to (the PBF's `osmosis_replication_timestamp`). |
-| `started_at`, `finished_at` | TEXT | ISO 8601 UTC. `started_at` matches the run's `places.imported_at`. |
+| `started_at`, `finished_at` | TEXT | ISO 8601 UTC. `started_at` is the `imported_at` of the rows the run changed. |
 | `row_count` | INTEGER | Rows in `places` after the run. |
-| `status` | TEXT | `succeeded`. Failed runs aren't recorded. |
+| `status` | TEXT | `succeeded`: `places` now matches the extract. `partial`: the run hit its write budget and stopped, so `places` is part way between the previous data and this extract. The next run diffs again and carries on. Failed runs and dry runs aren't recorded. |
+| `pending_changes` | INTEGER | Changes the run found but left for a later run because of its write budget. `0` when `succeeded`. Added in `0004`; earlier rows have `0`. |
 
-Latest run: `SELECT * FROM import_runs WHERE dataset = 'places' ORDER BY finished_at DESC LIMIT 1` (indexed on `(dataset, finished_at)`).
+The `places_staging` table, which earlier runs loaded in full before swapping into `places`, was dropped in `0004` when the job switched to writing only what changed.
+
+Latest run: `SELECT * FROM import_runs WHERE dataset = 'places' ORDER BY finished_at DESC LIMIT 1` (indexed on `(dataset, finished_at)`). The `/data` page shows the latest `succeeded` run, since that's the last extract `places` matched in full.
 

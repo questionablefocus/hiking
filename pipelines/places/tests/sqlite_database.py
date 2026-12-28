@@ -17,13 +17,18 @@ class SqlitePlacesDatabase:
         for migration in sorted(PLACES_MIGRATIONS.glob("*.sql")):
             self.connection.executescript(migration.read_text(encoding="utf-8"))
 
-    def execute_file(self, path: Path) -> None:
+    def execute_file(self, path: Path) -> None:  # SQLite doesn't count rows written the way D1 does
         script = path.read_text(encoding="utf-8")
         for statement in _statements(script):
             if len(statement.encode()) > D1_MAX_STATEMENT_BYTES:
                 raise ValueError(f"{path.name} has a statement over D1's 100 KB limit")
         self.executed_files.append(path.name)
         self.connection.executescript(script)
+
+    @property
+    def rows_changed(self) -> int:
+        """Rows inserted, updated or deleted since the database was created."""
+        return self.connection.total_changes
 
     def query(self, sql: str) -> list[dict]:
         return [dict(row) for row in self.connection.execute(sql)]

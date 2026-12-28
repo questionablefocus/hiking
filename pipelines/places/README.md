@@ -20,24 +20,42 @@ Needs [osmium-tool](https://osmcode.org/osmium-tool/) on the `PATH` (`brew insta
 
 ```sh
 uv run places-import --country gb --target local       # local D1 (run `pnpm db:migrate:local` first)
-uv run places-import --country gb --target preview     # hiking-preview-places-gb
 uv run places-import --country gb --target production  # hiking-places-gb
+uv run places-import --country gb --target production --dry-run  # what would change, writing nothing
 ```
 
-Options: `--extract <file.osm.pbf>` uses a file you already have instead of downloading, and `--allow-shrink` is explained below.
+`--target preview` writes to `hiking-preview-places-gb`, which shares the account's daily D1 limits with production, so only run it when a preview needs fresher data.
 
-A UK run takes about a minute plus the download (2.3 GB):
+Options:
+
+- `--dry-run` reads the live places, prints the diff and its estimated cost, and writes nothing. It's safe against production at any time.
+- `--max-rows-written N` (default 40,000) caps a run's estimated D1 rows written; see [Write budget](#write-budget).
+- `--allow-shrink` loads a run that deletes over 20% of the live places (see below).
+- `--extract <file.osm.pbf>` uses a file you already have instead of downloading.
+
+A UK run takes about two minutes plus the download (2.3 GB):
 
 1. **Download** `europe/united-kingdom-latest.osm.pbf` from Geofabrik into `$HIKING_DATA_CACHE/osm/` (default `~/.cache/hiking-data`). A cached copy is reused while it matches Geofabrik's published MD5.
 2. **Filter** it with `osmium tags-filter` down to candidate places and the boundary relation (about 25 s).
 3. **Extract** places as described above (about 20 s).
-4. **Load** into D1 in two steps, so the live table is never half-empty:
-   1. Generated SQL files fill `places_staging` through `wrangler d1 execute --file`. Values are inlined, statements stay under 90 KB (D1's limit is 100 KB) and files under 10 MB. A UK run is 5 files. They're kept in `$HIKING_DATA_CACHE/work/places-<cc>-sql/` for inspection.
-   2. The job checks that `places_staging` has exactly the rows it generated. It also refuses to continue if the run has under 80% of the rows `places` has now, which more likely means a broken extract than real closures. Pass `--allow-shrink` when the drop is expected.
-   3. One last file upserts the staged rows into `places` by `id`, deletes the IDs this run didn't see, empties `places_staging` and records the run in `import_runs`.
-5. **Summary.** Prints counts by category: extracted, and in D1 after the swap.
+4. **Diff** against what's live. The job reads every row of `places` in pages of 10,000, in `id` order (about 160,000 rows read for the UK, against D1's free 5 million a day), and compares each with the fresh run, ignoring `imported_at`. Attributes are compared as JSON objects, so key order doesn't matter. That gives three lists, each in `id` order:
+   - **deletes:** IDs in D1 that the run didn't see
+   - **updates:** IDs in both whose stored columns differ, including `source_updated_at`, so any OSM edit to the object counts
+   - **inserts:** IDs new to D1
+5. **Check.** The job refuses to write anything if the deletes would remove more than 20% of the live places, which more likely means a broken extract than real closures. Pass `--allow-shrink` when the drop is expected.
+6. **Write** only those changes, through `wrangler d1 execute --file`: deletes as `DELETE … WHERE id IN (…)`, then updates and inserts as `INSERT … ON CONFLICT (id) DO UPDATE`. Changed rows get the run's start time as `imported_at`, and unchanged rows keep theirs. Values are inlined, statements stay under 90 KB (D1's limit is 100 KB) and files under 10 MB. The files are kept in `$HIKING_DATA_CACHE/work/places-<cc>-sql/` until the next run. The last statement records the run in `import_runs`, so a failed write leaves no run behind. A remote file import is atomic: if it fails, D1 rolls it back.
+7. **Summary.** Prints counts by category (extracted, and live before the run), then the changes found and written. Remote writes also print the rows written D1 reports.
 
-Reruns are idempotent. Two runs against the same database at once would clash over `places_staging`, so the scheduled workflow uses a concurrency group.
+A run that finds nothing changed costs only the reads and the `import_runs` row. Reruns are idempotent.
+
+### Write budget
+
+The free plan allows 100,000 D1 rows written a day across the account, and index entries count. The job estimates a run's cost as:
+
+- **3 rows per change** (insert, update or delete): the row, its primary key index entry and its `places_category_lat_lon` entry. That overstates updates that leave `category`, `lat` and `lon` alone.
+- **2 rows** for the `import_runs` row and its index entry.
+
+A day's OSM edits come to a few hundred changes, about a thousand rows written. When a diff costs more than `--max-rows-written`, the job writes the changes that fit, in a fixed order (all deletes, then updates, then inserts, each by `id`), and records the run as `partial`, with the number of changes left in `import_runs.pending_changes`. There's no queue: the next run diffs again and carries on where this one stopped. A full UK load from empty (about 158,000 inserts, 474,000 rows written) would take 12 runs at the default budget.
 
 ## Scheduled runs
 
