@@ -2,7 +2,7 @@
 
 import argparse
 
-from . import dem_sources, download, extract, places, profiles, routes
+from . import dem_sources, download, extract, places, profiles, routes, seed
 
 STEPS = {
     "download-osm": download.download_osm,
@@ -11,6 +11,7 @@ STEPS = {
     "download-dem": dem_sources.download_dems,
     "elevation": profiles.build_profiles,
     "places": places.analyse_places,
+    "seed": seed.write_seed_data,
 }
 
 
