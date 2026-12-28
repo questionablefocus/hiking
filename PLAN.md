@@ -57,14 +57,26 @@ Expansion after the pilot: all `nwn` + `rwn` routes in the UK, then `lwn` local 
 - Scotland: no open geometry dataset, so we compare against published distances only.
 - Not the nationaltrail.co.uk GPX files: their terms allow non-commercial use only and forbid data mining.
 
-**Hard parts the route importer must handle:** OSM stores a route as an unordered set of path segments, so we have to join them into a continuous line in the right order. It also has to cope with gaps, alternative and variant sections, and routes split into a parent relation with stage relations under it.
+**Joining a route into a line** (proven in the spike; full details in [data-spike/FINDINGS.md](data-spike/FINDINGS.md) §2 and §7):
+1. Collect the main-line ways, including through stage sub-relations. Anything with another role is a variant.
+2. Build the line two ways and keep whichever has fewer gaps:
+   - **graph:** split ways where they share a node, and take the longest path through each connected piece
+   - **member order:** follow the relation's member list, which keeps loops
+3. Order the pieces from the official start.
+4. Cut ferries out as typed gaps.
+5. Measure distance on the full-resolution line.
+
+Results on the pilot: 7 of 9 routes join into a single line, and walking distance is within 2.3% of the official figure for 8 of 9. Across all 5,594 UK hiking relations, 85% join with no gaps.
+
+**Options and variants** (e.g. the Great Glen Way's high and low routes) become their own rows with `kind=variant`, pointing at the main route. The main route follows the OSM main line by default.
 
 ### 1.4 Elevation
 
 Elevation is a property of the route itself, not a link between datasets, so we calculate it at import time:
-- Resample the route line every ~25 m, look up the elevation, smooth it, then store the profile plus the totals (ascent, descent, min, max).
-- Default height data: **Copernicus GLO-30** (global, so it stays consistent when we expand).
-- UK alternative to compare in the spike: **OS Terrain 50** (OGL). For each pilot route we'll check total ascent against published figures and pick whichever is more accurate.
+- **Height data: Copernicus GLO-30**, with each tile used at its native resolution. OS Terrain 50 was tested in the spike and dropped: it was no more accurate, and it over-counts on cliff-top paths.
+- Resample the full-resolution route line every 25 m and sample heights. Store the profile **unsmoothed**.
+- **Climb rule: a 3 m hysteresis threshold.** Climb only counts once the height has moved 3 m from the last high or low point. Against LDWA's figures for all 9 pilot routes, this gives a 3.9% mean and 1.5% median error. The app uses the same rule to work out stage totals from the stored profile.
+- Fill any holes in the height data by interpolating along the profile, never from OSM `ele` tags.
 
 ### 1.5 Places to stay and other points of interest
 
@@ -72,7 +84,7 @@ A separate dataset from routes. Main source: OSM, imported from the same country
 
 | Category | OSM tags |
 |---|---|
-| Campsite | `tourism=camp_site`, `tourism=camp_pitch` |
+| Campsite | `tourism=camp_site` (not `camp_pitch`: individual pitches are 54% of UK "campsite" objects) |
 | Bothy or unstaffed hut | `tourism=wilderness_hut`, `amenity=shelter` + `shelter_type=basic_hut` |
 | Staffed hut | `tourism=alpine_hut` (rare in the UK, matters globally) |
 | Hostel | `tourism=hostel` |
@@ -81,11 +93,13 @@ A separate dataset from routes. Main source: OSM, imported from the same country
 | Water | `amenity=drinking_water`, `natural=spring` |
 | Resupply | `shop=convenience\|supermarket` |
 | Food and drink | `amenity=pub\|cafe` |
-| Transport | railway stations, bus stops |
+| Transport | railway stations. Bus stops (292k in the UK, 64% of all rows) are left out until a transport feature needs them. |
 
 Bothies come from OSM `tourism=wilderness_hut` only. The Mountain Bothies Association publishes no open dataset or reuse terms. Wild-camping guidance is deferred (see the decisions log).
 
-Booking and live availability are out of scope. We link to each place's own website (from the OSM `website` and `url` tags).
+Booking and live availability are out of scope. We link to each place's own website (from the OSM `website`, `contact:website` and `url` tags). Only 35% of UK places to stay have one, so the UI needs a state for places with no website (e.g. a link to the place on OSM, or a web search).
+
+Places drawn as areas (60% of places to stay) are stored at their centroid. Obvious duplicates (same category and name within ~300 m) are merged.
 
 ### 1.6 Architecture on Cloudflare
 
@@ -122,7 +136,7 @@ Booking and live availability are out of scope. We link to each place's own webs
 | Relational data | **D1**, split as in 1.7 | Full-text search (FTS5) for route names. |
 | Large blobs | **R2** | Route geometry and elevation profiles, one object per route. Map tiles later. |
 | Cache and share links | **KV** + Cache API | |
-| Import jobs | **GitHub Actions on a schedule** | Uses osmium and TypeScript import scripts, writing to D1 and R2. Workers can't process PBF files (128 MB memory limit). Moving to Cloudflare Containers + Workflows is an option later. |
+| Import jobs | **Python 3.13 + uv on GitHub Actions, on a schedule** | One package per dataset: `pipelines/routes` and `pipelines/places`. They use osmium-tool, pyosmium, shapely, pyproj, rasterio and numpy, and write to D1 (generated SQL via `wrangler d1 execute --file`) and R2. Each UK job takes about 5–15 minutes on a standard runner. Workers can't process PBF files (128 MB memory limit). Moving to Cloudflare Containers + Workflows is an option later. |
 | Admin | **Cloudflare Access** in front of `/admin` | Protects the route-books admin without building accounts. Free for up to 50 users. The Worker must validate the Access JWT itself, because `ctx.access` isn't passed to Workers that serve static assets. |
 
 **Spatial queries ("places near this route") are deferred** until we build that feature (A3). Options then: a grid-cell index in D1 with exact distances worked out in the Worker, or PostGIS through Hyperdrive. For now the places tables just store latitude and longitude.
@@ -144,27 +158,42 @@ Country codes are ISO 3166-1 alpha-2. The UK is `gb`.
 
 Extracts overlap slightly at borders, so the places import cuts each extract to the country boundary to avoid duplicates.
 
+Updated after the spike:
+
 ```
 core.routes
-  id              "osm:relation:12345"   (stable, source-prefixed)
+  id              "osm:relation:12345"   (source-prefixed)
+  slug            unique, used in public URLs ("west-highland-way")
+  kind            route | stage | variant
+  parent_id       the main route, for stages and variants
   source, source_ref, countries ["gb"]
   name, ref, network, operator, website, waymark
-  distance_m, ascent_m, descent_m, min_ele_m, max_ele_m
-  roundtrip, sac_scale_max
-  bbox (min_lon, min_lat, max_lon, max_lat)
-  parent_id       (for stage sub-relations)
-  geometry_key, profile_key   → R2
+  distance_m            walking distance (excludes ferries and gaps)
+  distance_official_m   parsed from the OSM distance tag
+  ferry_m, piece_count, max_gap_m        (data quality)
+  ascent_m, descent_m, min_ele_m, max_ele_m
+  roundtrip
+  sac_scale_share, surface_share   JSON: % of length per value
+  min_lon, min_lat, max_lon, max_lat     (indexed)
+  geometry_key, profile_key   → R2: routes/osm-relation-<id>/geometry.geojson, …/profile.json
   imported_at, source_updated_at
 
+core.route_aliases   (old_id → new_id, so old links still work when OSM IDs change)
+
 places-<cc>.places
-  id              "osm:node:678" | "osm:way:910"
+  id              "osm:node:678" | "osm:way:910" | "osm:relation:…"
   source, source_ref
   category        (campsite | bothy | hut | hostel | guesthouse | hotel |
-                   water | shop | pub | cafe | station | bus_stop | …)
-  name, lat, lon
-  attributes      JSON (fee, capacity, opening_hours, website, phone, …)
+                   water | shop | pub | cafe | station | …)
+  name, lat, lon  (centroid for areas)
+  website
+  attributes      JSON (fee, capacity, opening_hours, phone, …)
   imported_at, source_updated_at
 ```
+
+Sizes measured in the spike: every UK route takes 2.6 MB in `core`. `places-gb` with every category is 98 MB, or about 37 MB without bus stops. All UK route geometry is 13 MB (simplified to 10 m) plus 42 MB of profiles in R2.
+
+**IDs aren't fully stable.** OSM relation IDs change when mappers rebuild a route, and stage relations get reorganised. A place's ID changes if a point is redrawn as an area. So public URLs use `slug`, `route_aliases` keeps old links working, and plans store a **snapshot** (name, category, position) alongside each place ID.
 
 No foreign keys between routes and places. Plans and route books hold route and place IDs.
 
@@ -216,15 +245,15 @@ Derived from the per-way OSM tags along a route (`bicycle`, `mtb:scale`, `surfac
 
 After Phase 1, the **Data** and **App** tracks run in parallel. App work uses whatever data the data track has produced so far, starting with seeded fixtures.
 
-### Phase 0: Data spike *(next)*
-**Goal:** prove the data approach on the pilot routes before building anything permanent.
-- [ ] Find the OSM relation IDs for the 9 pilot routes. Note which are single relations and which are parent relations with stages.
-- [ ] Download the Great Britain extract and pull out the pilot relations plus all place and POI tags (osmium).
-- [ ] Join each route into a line. Record gaps, variants, and the calculated distance against the official distance.
-- [ ] Elevation profiles from Copernicus GLO-30 and OS Terrain 50. Compare total ascent with published figures and choose the height data and smoothing.
-- [ ] Count places to stay within 1, 2 and 5 km of each pilot route, by category. Produce a South Downs Way list for you to check against what you know.
-- [x] Check the licences on the Natural England, NatureScot and Mountain Bothies Association datasets. See [docs/data-sources.md](docs/data-sources.md).
-- **Output:** a findings section in this file.
+### Phase 0: Data spike ✅ *(done, PRs #12–#20)*
+Results are in [data-spike/FINDINGS.md](data-spike/FINDINGS.md), and the approach in 1.3–1.7 has been updated to match.
+- [x] OSM relation IDs for the 9 pilot routes ([data-spike/pilot-routes.json](data-spike/pilot-routes.json)).
+- [x] Pilot relations and places pulled from the UK extract.
+- [x] Routes joined into lines. 7 of 9 come out as a single line. Distances are within 2.3% of the official figures for 8 of 9.
+- [x] Elevation: Copernicus GLO-30 with a 3 m climb threshold chosen (3.9% mean error against LDWA).
+- [x] Places counted along each route. A South Downs Way list is ready for you to check: [data-spike/output/south-downs-way-places.md](data-spike/output/south-downs-way-places.md).
+- [x] Licences checked. See [docs/data-sources.md](docs/data-sources.md).
+- [x] Seed data for the app: [data-spike/output/seed/](data-spike/output/seed/).
 
 ### Phase 1: Skeleton and deploy ✅ *(done, PRs #5–#11)*
 **Goal:** a mobile-friendly map live at `hiking.questionablefocus.com`.
@@ -324,7 +353,8 @@ After Phase 1, the **Data** and **App** tracks run in parallel. App work uses wh
 
 Answered questions have moved to the decisions log. Numbers are kept stable.
 
-None right now. New questions get added here as they come up.
+**Q33. South Downs Way places check:** please look through [data-spike/output/south-downs-way-places.md](data-spike/output/south-downs-way-places.md) (79 places to stay within 2 km, in order along the route). What's missing, closed or wrongly categorised? This tells us whether OSM alone is good enough for places to stay.
+> Answer:
 
 ---
 
@@ -368,3 +398,8 @@ None right now. New questions get added here as they come up.
 | Q31 | ODbL 4.6: **keep the repo private and provide a database dump on request.** The `/data` page states the offer and gives a contact address. | 2026-12-28 |
 | Q32 | **No ads, ever. Possibly paid features later.** Third-party services must allow commercial use, or we budget for their paid plans (e.g. Open-Meteo). | 2026-12-28 |
 | — | React Router **v8** (current release) instead of v7. Cloudflare Vite plugin pinned to v1, because v2 needs the `cf` CLI. Health endpoint reports a build-time commit SHA. | 2026-12-28 |
+| — | Spike: the **import jobs use Python** (uv, pyosmium, shapely, rasterio), not TypeScript. One package per dataset. | 2026-12-28 |
+| — | Spike: **Copernicus GLO-30 with a 3 m climb threshold**, profiles stored unsmoothed. OS Terrain 50 dropped. | 2026-12-28 |
+| — | Spike: **main route = the OSM main line**. Official options and alternatives are separate `variant` rows. | 2026-12-28 |
+| — | Spike: places leave out `camp_pitch` and **bus stops** (until a transport feature). Areas are stored at their centroid, and duplicates are merged. | 2026-12-28 |
+| — | Spike: data model additions in 1.7 (slug, kind, official distance, data-quality fields, length-weighted difficulty and surface, route aliases, place snapshots in plans). | 2026-12-28 |
