@@ -12,16 +12,13 @@ export interface ElevationProfile {
   piece_starts: number[];
 }
 
-export type WalkingPace = "relaxed" | "average" | "fast";
+/**
+ * Hours of walking (not counting breaks) a day that recommended days are planned around. Calibrated on the South
+ * Downs Way: about 36 hours of walking by Tobler's function, which the project's owner walked in 7 days.
+ */
+export const DAILY_WALKING_HOURS = 5.5;
 
-/** Each pace scales Tobler's walking speed. Average is Tobler's function as published. */
-export const WALKING_PACES: Record<WalkingPace, { label: string; speedFactor: number }> = {
-  relaxed: { label: "Relaxed", speedFactor: 0.8 },
-  average: { label: "Average", speedFactor: 1 },
-  fast: { label: "Fast", speedFactor: 1.2 },
-};
-
-export const DEFAULT_WALKING_PACE: WalkingPace = "average";
+const SECONDS_PER_HOUR = 3600;
 
 /** A rise or fall only counts as climb once it reaches this far from the last counted high or low point. */
 const CLIMB_THRESHOLD_M = 3;
@@ -43,14 +40,10 @@ function sampleIndexesOf(profile: ElevationProfile, { startIndex = 0, endIndex }
 }
 
 /**
- * Walking time in seconds, at the given pace, for the whole route or a stretch of it.
+ * Walking time in seconds, at Tobler's standard pace, for the whole route or a stretch of it.
  * Tobler's function is applied to each 25 m segment between samples. Gaps between pieces take no time.
  */
-export function estimateWalkingSeconds(
-  profile: ElevationProfile,
-  pace: WalkingPace = DEFAULT_WALKING_PACE,
-  stretch: ProfileStretch = {},
-): number {
+export function estimateWalkingSeconds(profile: ElevationProfile, stretch: ProfileStretch = {}): number {
   const { first, last } = sampleIndexesOf(profile, stretch);
   const { distances_m: distances, elevations_m: elevations } = profile;
   let hours = 0;
@@ -60,12 +53,17 @@ export function estimateWalkingSeconds(
     const slope = (elevations[index] - elevations[index - 1]) / runM;
     hours += runM / 1000 / toblerSpeedKmh(slope);
   }
-  return walkingSecondsAtPace(hours * 3600, pace);
+  return hours * SECONDS_PER_HOUR;
 }
 
-/** Converts a walking time worked out at average pace to another pace. */
-export function walkingSecondsAtPace(averagePaceSeconds: number, pace: WalkingPace): number {
-  return averagePaceSeconds / WALKING_PACES[pace].speedFactor;
+/** How many days to walk a route in, at no more than the daily walking budget. At least one. */
+export function recommendedDays(walkingSeconds: number): number {
+  return Math.max(1, Math.ceil(walkingSeconds / SECONDS_PER_HOUR / DAILY_WALKING_HOURS));
+}
+
+/** Whether a route takes more than one day's walking. */
+export function isMultiDay(walkingSeconds: number): boolean {
+  return recommendedDays(walkingSeconds) > 1;
 }
 
 export interface Climb {

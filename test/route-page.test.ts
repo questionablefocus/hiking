@@ -43,11 +43,22 @@ describe("route page", () => {
     expect(await textOf(html, "h2")).toBe("South Downs Way");
     const stats = await textOf(html, '[aria-label="Route stats"] dl');
     expect(stats).toContain("Distance163.6 km");
-    expect(stats).toContain("Walking timeabout 36 h");
+    expect(stats).toContain("Recommended7 daysabout 23.4 km a dayabout 36 h walking");
     expect(stats).toContain("Ascent3,929 m");
     expect(stats).toContain("Descent3,908 m");
     expect(stats).toContain("Highest point246 m");
     expect(stats).toContain("Lowest point0 m");
+  });
+
+  it("shows a day route's walking time instead of a number of days, as do the stages of a route", async () => {
+    const stagePage = await fetchRoutePage("west-highland-way-milngavie-to-drymen");
+    expect(await textOf(stagePage.html, '[aria-label="Route stats"] dl')).toMatch(
+      /Walking timeabout \d h( \d+ min)?without breaks/,
+    );
+
+    const stages = await textOf((await fetchRoutePage("west-highland-way")).html, '[aria-label="Stages"]');
+    expect(stages).toMatch(/about \d h/);
+    expect(stages).not.toContain("days");
   });
 
   it("credits the elevation data next to the elevation figures", async () => {
@@ -62,7 +73,7 @@ describe("route page", () => {
     const { html } = await fetchRoutePage("south-downs-way");
 
     expect(await textOf(html, "title")).toBe("South Downs Way · Hiking");
-    const description = "South Downs Way: 163.6 km hiking route, 3,929 m of ascent, about 36 h of walking.";
+    const description = "South Downs Way: 163.6 km hiking route, 3,929 m of ascent, 7 days (about 36 h of walking).";
     expect(await attributeOf(html, 'meta[name="description"]', "content")).toContain(description);
     expect(await attributeOf(html, 'meta[property="og:title"]', "content")).toBe("South Downs Way");
     expect(await attributeOf(html, 'meta[property="og:description"]', "content")).toContain(description);

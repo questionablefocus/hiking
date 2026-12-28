@@ -16,7 +16,7 @@ async function openFilters(page: Page) {
   await panel.getByText("Filters").click();
 }
 
-test("searching by name lists the route with its distance, ascent and walking time", async ({ page }) => {
+test("searching by name lists the route with its distance, ascent and recommended days", async ({ page }) => {
   await page.goto("/");
 
   await page.getByRole("searchbox", { name: "Search routes by name" }).fill("south downs");
@@ -24,7 +24,7 @@ test("searching by name lists the route with its distance, ascent and walking ti
   await expect(page).toHaveURL(/q=south\+downs/);
   await expect(routeList(page).getByRole("link")).toHaveCount(1);
   await expect(routeList(page)).toContainText("South Downs Way");
-  await expect(routeList(page)).toContainText("163.6 km · 3,929 m ascent · about 36 h");
+  await expect(routeList(page)).toContainText("163.6 km · 3,929 m ascent · 7 days");
 });
 
 test("the map shows the routes in view as lines, and the list follows the map", async ({ page }) => {

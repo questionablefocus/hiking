@@ -48,7 +48,7 @@ describe("home page", () => {
     const { html } = await fetchHomePage();
 
     expect(await listedRoutesIn(html)).toContain("/routes/south-downs-way");
-    expect(html).toContain("163.6 km · 3,929 m ascent · about 36 h");
+    expect(html).toContain("163.6 km · 3,929 m ascent · 7 days");
   });
 
   it("searches by route name from the query string", async () => {

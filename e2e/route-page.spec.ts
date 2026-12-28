@@ -21,15 +21,17 @@ test("searching for a route and opening it shows its stats and its line on the m
   await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "1", { timeout: 20_000 });
 });
 
-test("the pace setting changes the walking time", async ({ page }) => {
+test("a multi-day route is recommended as a number of days, with the distance a day in the chosen units", async ({
+  page,
+}) => {
   await page.goto("/routes/south-downs-way");
-  await expect(routeStats(page)).toContainText("about 36 h");
+  await expect(routeStats(page)).toContainText("7 days");
+  await expect(routeStats(page)).toContainText("about 23.4 km a day");
+  await expect(routeStats(page)).toContainText("about 36 h walking");
 
-  await page.getByText("Relaxed", { exact: true }).click();
-  await expect(routeStats(page)).toContainText("about 45 h");
+  await page.getByRole("group", { name: "Distance units" }).getByText("mi", { exact: true }).click();
 
-  await page.getByText("Fast", { exact: true }).click();
-  await expect(routeStats(page)).toContainText("about 30 h");
+  await expect(routeStats(page)).toContainText("about 14.5 mi a day");
 });
 
 test("the units toggle changes distances and heights", async ({ page }) => {

@@ -1,4 +1,5 @@
 import { DISTANCE_UNITS, type DistanceUnits } from "./distance-units";
+import { isMultiDay, recommendedDays } from "./walking-time";
 
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
@@ -44,4 +45,11 @@ export function formatDate(isoTime: string): string {
     year: "numeric",
     timeZone: "UTC",
   });
+}
+
+/** "7 days" for a route that takes more than a day's walking, otherwise its walking time, e.g. "about 4 h". */
+export function formatWalkingEffort(walkingSeconds: number): string {
+  return isMultiDay(walkingSeconds)
+    ? `${recommendedDays(walkingSeconds)} days`
+    : `about ${formatWalkingTime(walkingSeconds)}`;
 }

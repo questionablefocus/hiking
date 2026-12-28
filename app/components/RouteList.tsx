@@ -1,20 +1,35 @@
 import { Link } from "react-router";
 
 import { type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
-import { formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
+import { formatDistance, formatHeight, formatWalkingEffort, formatWalkingTime } from "~/lib/format";
 import type { RouteSummary } from "~/lib/route-data";
 
-function routeFacts(route: RouteSummary, units: DistanceUnits): string[] {
+/** Stages are each walked in a day, so they show hours; whole routes show days when they take more than one. */
+export type WalkingEstimate = "days-or-hours" | "hours";
+
+function walkingFact(walkingSeconds: number, estimate: WalkingEstimate): string {
+  return estimate === "hours" ? `about ${formatWalkingTime(walkingSeconds)}` : formatWalkingEffort(walkingSeconds);
+}
+
+function routeFacts(route: RouteSummary, units: DistanceUnits, estimate: WalkingEstimate): string[] {
   return [
     formatDistance(route.distanceM, units),
     route.ascentM === null ? null : `${formatHeight(route.ascentM, units)} ascent`,
-    route.walkingSeconds === null ? null : `about ${formatWalkingTime(route.walkingSeconds)}`,
+    route.walkingSeconds === null ? null : walkingFact(route.walkingSeconds, estimate),
     route.roundtrip ? "loop" : null,
   ].filter((fact) => fact !== null);
 }
 
 /** Routes as a list of links to their pages, with distance, ascent and estimated walking time. */
-export function RouteList({ routes, label = "Routes" }: { routes: RouteSummary[]; label?: string }) {
+export function RouteList({
+  routes,
+  label = "Routes",
+  walkingEstimate = "days-or-hours",
+}: {
+  routes: RouteSummary[];
+  label?: string;
+  walkingEstimate?: WalkingEstimate;
+}) {
   const [units] = useDistanceUnits();
 
   return (
@@ -26,7 +41,9 @@ export function RouteList({ routes, label = "Routes" }: { routes: RouteSummary[]
             className="block px-4 py-3 hover:bg-stone-50 focus-visible:bg-stone-50 focus-visible:outline-none"
           >
             <span className="block font-semibold text-stone-900">{route.name}</span>
-            <span className="block text-sm text-stone-700">{routeFacts(route, units).join(" · ")}</span>
+            <span className="block text-sm text-stone-700">
+              {routeFacts(route, units, walkingEstimate).join(" · ")}
+            </span>
           </Link>
         </li>
       ))}
