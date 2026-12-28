@@ -29,10 +29,19 @@ def test_the_merged_place_keeps_the_most_detail_from_each_copy(osm, extract):
 
 
 def test_places_with_the_same_name_further_apart_are_kept(osm, extract):
-    osm.node(10, shop="convenience", name="Co-op")
-    osm.node(11, lat=north_of(INSIDE_LAT, 500), shop="convenience", name="Co-op")
+    osm.node(10, tourism="hotel", name="Premier Inn")
+    osm.node(11, lat=north_of(INSIDE_LAT, 500), tourism="hotel", name="Premier Inn")
 
     assert len(extract()) == 2
+
+
+def test_same_named_shops_and_cafes_need_to_be_much_closer_to_count_as_duplicates(osm, extract):
+    osm.node(10, shop="convenience", name="Co-op Food")
+    osm.node(11, lat=north_of(INSIDE_LAT, 30), shop="convenience", name="Co-op Food")
+    osm.node(20, lon=-0.4, amenity="cafe", name="Costa")
+    osm.node(21, lon=-0.4, lat=north_of(INSIDE_LAT, 150), amenity="cafe", name="Costa")
+
+    assert set(extract()) == {"osm:node:10", "osm:node:20", "osm:node:21"}
 
 
 def test_different_categories_with_the_same_name_are_kept(osm, extract):

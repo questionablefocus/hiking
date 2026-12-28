@@ -36,8 +36,10 @@ class _PlacesAndBoundaryHandler(osmium.SimpleHandler):
         if way.is_closed():
             return  # closed ways arrive again as areas
         category = categorise(way.tags)
+        if category is None:
+            return
         located = [(node.lon, node.lat) for node in way.nodes if node.location.valid()]
-        if category is not None and located:
+        if located:
             lon, lat = np.mean(located, axis=0)
             self._add_place("way", way.id, category, way.tags, lon, lat, way.timestamp)
 

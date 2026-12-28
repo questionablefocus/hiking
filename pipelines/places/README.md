@@ -11,7 +11,7 @@ For each country (only `gb` so far, in `src/hiking_places/countries.py`):
 1. **Categorise.** Keeps the OSM objects whose tags match a category in `src/hiking_places/categories.py`: campsite (`tourism=camp_site`, not pitches), bothy, hut, hostel, guesthouse, hotel, water, shop, pub, cafe and station. Bus stops are left out for now.
 2. **Locate.** Points stay where they are. Areas (60% of places to stay) are stored at their centroid.
 3. **Clip to the country.** Geofabrik extracts include a buffer across borders, so places outside the country's OSM boundary (`boundary=administrative`, `admin_level=2`, `ISO3166-1=<CC>`, read from the same extract) are dropped. The extraction stops if that boundary is missing.
-4. **Merge obvious duplicates.** Places with the same category and name (ignoring case and spacing) within 300 m become one. The one with the most detail survives, and it takes any website or attributes it lacks from the others. Unnamed places are never merged.
+4. **Merge obvious duplicates.** Places with the same category and name (ignoring case and spacing) within 300 m become one. Shops and cafes must be within 50 m, because chains (Co-op, Costa) put same-named branches a few hundred metres apart. The one with the most detail survives, and it takes any website or attributes it lacks from the others. Unnamed places are never merged.
 5. **Keep the details.** `website` is the first of the `website`, `contact:website` and `url` tags. Other useful tags (fee, capacity, opening hours, phone, reservation, …) go in `attributes`.
 
 ## Development
