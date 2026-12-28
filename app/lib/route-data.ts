@@ -2,6 +2,9 @@
 
 export type RouteKind = "route" | "stage" | "variant";
 
+/** How many routes a list returns unless asked for fewer or more. */
+export const DEFAULT_ROUTE_LIST_LIMIT = 50;
+
 /** West, south, east, north in WGS84 degrees. */
 export type BoundingBox = [number, number, number, number];
 
@@ -50,4 +53,19 @@ export interface RouteDetail extends RouteSummary {
   /** Stages in walking order. */
   stages: RouteSummary[];
   variants: RouteSummary[];
+}
+
+/** Longitude, latitude. */
+export type Position = [number, number];
+
+/** A route line as stored in R2 and served by the API: one inner line per walkable piece, in walking order. */
+export interface RouteGeometry {
+  type: "Feature";
+  geometry: { type: "MultiLineString"; coordinates: Position[][] };
+}
+
+/** Route lines for the map, each tagged with the route it belongs to. */
+export interface RouteLines {
+  type: "FeatureCollection";
+  features: (RouteGeometry & { properties: RouteLink })[];
 }

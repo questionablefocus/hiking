@@ -1,7 +1,7 @@
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
-import type { RouteGeometry } from "~/lib/route-gpx";
+import type { RouteGeometry } from "~/lib/route-data";
 import type { ElevationProfile } from "~/lib/walking-time";
 
 import { fixtureRoute, insertRoutes } from "./support/routes";

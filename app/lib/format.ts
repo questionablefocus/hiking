@@ -1,0 +1,37 @@
+import { DISTANCE_UNITS, type DistanceUnits } from "./distance-units";
+
+const SECONDS_PER_MINUTE = 60;
+const SECONDS_PER_HOUR = 3600;
+
+function formatNumber(value: number, maximumFractionDigits: number): string {
+  return value.toLocaleString("en-GB", { maximumFractionDigits, minimumFractionDigits: maximumFractionDigits });
+}
+
+export function distanceInUnits(metres: number, units: DistanceUnits): number {
+  return metres / DISTANCE_UNITS[units].metresPerUnit;
+}
+
+export function heightInUnits(metres: number, units: DistanceUnits): number {
+  return metres / DISTANCE_UNITS[units].metresPerHeightUnit;
+}
+
+/** "163.6 km" or "101.6 mi". Whole numbers from 1,000 up. */
+export function formatDistance(metres: number, units: DistanceUnits): string {
+  const distance = distanceInUnits(metres, units);
+  return `${formatNumber(distance, distance >= 1000 ? 0 : 1)} ${DISTANCE_UNITS[units].abbreviation}`;
+}
+
+/** "3,964 m" or "13,005 ft". */
+export function formatHeight(metres: number, units: DistanceUnits): string {
+  return `${formatNumber(heightInUnits(metres, units), 0)} ${DISTANCE_UNITS[units].heightAbbreviation}`;
+}
+
+/** "45 min", "3 h 20 min" or, from 10 hours up, "36 h". */
+export function formatWalkingTime(seconds: number): string {
+  const totalMinutes = Math.round(seconds / SECONDS_PER_MINUTE);
+  if (totalMinutes < 60) return `${totalMinutes} min`;
+  if (seconds >= 10 * SECONDS_PER_HOUR) return `${Math.round(seconds / SECONDS_PER_HOUR)} h`;
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
+}
