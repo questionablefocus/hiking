@@ -13,7 +13,9 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "pnpm build && vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "db:migrate:local": "node scripts/apply-d1-migrations.ts local",
+    "db:migrate:production": "node scripts/apply-d1-migrations.ts production"
   },
   "dependencies": {
     "isbot": "^5.2.10",
