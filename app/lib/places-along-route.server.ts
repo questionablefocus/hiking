@@ -40,15 +40,24 @@ export interface PlacesQuery {
   categories: PlaceCategory[];
 }
 
-interface PlaceRow {
+/** What the bounding-box queries return: just enough to measure each place against the route. */
+interface PlacePosition {
   id: string;
   category: PlaceCategory;
-  name: string | null;
   lat: number;
   lon: number;
+}
+
+/** The rest of a place, fetched only for the places that turn out to be near the route. */
+interface PlaceDetails {
+  id: string;
+  name: string | null;
   website: string | null;
   attributes: string;
 }
+
+/** D1 allows 100 bound values a statement. */
+const IDS_PER_DETAILS_QUERY = 90;
 
 /** `osm:node:123` → https://www.openstreetmap.org/node/123 */
 export function osmUrlOf(placeId: string): string {
@@ -78,36 +87,66 @@ function placesInChunk(database: D1Database, chunk: RouteChunk, { radiusM, categ
   const [west, south, east, north] = expandBoundingBox(chunk.bbox, radiusM);
   return database
     .prepare(
-      `SELECT id, category, name, lat, lon, website, attributes FROM places
+      `SELECT id, category, lat, lon FROM places
        WHERE category IN (${categories.map(() => "?").join(", ")}) AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?`,
     )
     .bind(...categories, south, north, west, east);
 }
 
 interface NearestPlace {
-  row: PlaceRow;
+  place: PlacePosition;
+  /** The places database the place came from. */
+  database: D1Database;
   offRouteM: number;
   alongRouteM: number;
 }
 
-function placeAlongRouteFrom({ row, offRouteM, alongRouteM }: NearestPlace): PlaceAlongRoute {
+/** Names, websites and attributes for the places near the route, a few batched statements per database. */
+async function detailsOf(nearest: NearestPlace[]): Promise<Map<string, PlaceDetails>> {
+  const candidatesByDatabase = new Map<D1Database, NearestPlace[]>();
+  for (const candidate of nearest) {
+    const candidates = candidatesByDatabase.get(candidate.database) ?? [];
+    candidates.push(candidate);
+    candidatesByDatabase.set(candidate.database, candidates);
+  }
+  const batches = [...candidatesByDatabase].map(([database, candidates]) => {
+    const statements = [];
+    for (let start = 0; start < candidates.length; start += IDS_PER_DETAILS_QUERY) {
+      const ids = candidates.slice(start, start + IDS_PER_DETAILS_QUERY).map((candidate) => candidate.place.id);
+      statements.push(
+        database
+          .prepare(`SELECT id, name, website, attributes FROM places WHERE id IN (${ids.map(() => "?").join(", ")})`)
+          .bind(...ids),
+      );
+    }
+    return statements.length > 0 ? database.batch<PlaceDetails>(statements) : Promise.resolve([]);
+  });
+  const results = (await Promise.all(batches)).flat();
+  return new Map(results.flatMap(({ results: rows }) => rows.map((row) => [row.id, row])));
+}
+
+function placeAlongRouteFrom(
+  { place, offRouteM, alongRouteM }: NearestPlace,
+  details: PlaceDetails | undefined,
+): PlaceAlongRoute {
   return {
-    id: row.id,
-    category: row.category,
-    name: row.name,
-    lat: row.lat,
-    lon: row.lon,
-    website: row.website,
-    attributes: shownAttributesOf(row.attributes),
+    id: place.id,
+    category: place.category,
+    name: details?.name ?? null,
+    lat: place.lat,
+    lon: place.lon,
+    website: details?.website ?? null,
+    attributes: details ? shownAttributesOf(details.attributes) : {},
     distanceOffRouteM: Math.round(offRouteM),
     kmAlongRoute: Math.round(alongRouteM / 100) / 10,
-    osmUrl: osmUrlOf(row.id),
+    osmUrl: osmUrlOf(place.id),
   };
 }
 
 /**
  * Every place within the radius of the line, each placed at its nearest point on the route, in walking order.
- * A place near a chunk boundary comes back from both chunks; the nearer measurement wins.
+ * A place near a chunk boundary comes back from both chunks; the nearer measurement wins. The bounding-box queries
+ * return positions only, and the rest is fetched for the places kept: CPU time is tight on the Workers Free plan.
  */
 async function queryPlacesAlongRoute(
   route: RouteFiles,
@@ -116,22 +155,26 @@ async function queryPlacesAlongRoute(
 ): Promise<PlaceAlongRoute[]> {
   const databases = route.countries.flatMap((country) => PLACES_DATABASES[country]?.() ?? []);
   const resultsByDatabase = await Promise.all(
-    databases.map((database) => database.batch<PlaceRow>(chunks.map((chunk) => placesInChunk(database, chunk, query)))),
+    databases.map((database) =>
+      database.batch<PlacePosition>(chunks.map((chunk) => placesInChunk(database, chunk, query))),
+    ),
   );
 
   const nearestById = new Map<string, NearestPlace>();
-  for (const results of resultsByDatabase) {
-    results.forEach(({ results: rows }, chunkIndex) => {
-      for (const row of rows) {
-        const { offRouteM, alongRouteM } = nearestPointOnChunk(chunks[chunkIndex], [row.lon, row.lat]);
-        const known = nearestById.get(row.id);
+  resultsByDatabase.forEach((results, databaseIndex) => {
+    results.forEach(({ results: places }, chunkIndex) => {
+      for (const place of places) {
+        const { offRouteM, alongRouteM } = nearestPointOnChunk(chunks[chunkIndex], [place.lon, place.lat]);
+        const known = nearestById.get(place.id);
         if (offRouteM <= query.radiusM && (!known || offRouteM < known.offRouteM)) {
-          nearestById.set(row.id, { row, offRouteM, alongRouteM });
+          nearestById.set(place.id, { place, database: databases[databaseIndex], offRouteM, alongRouteM });
         }
       }
     });
-  }
-  return [...nearestById.values()].toSorted((a, b) => a.alongRouteM - b.alongRouteM).map(placeAlongRouteFrom);
+  });
+  const nearest = [...nearestById.values()].toSorted((a, b) => a.alongRouteM - b.alongRouteM);
+  const details = await detailsOf(nearest);
+  return nearest.map((candidate) => placeAlongRouteFrom(candidate, details.get(candidate.place.id)));
 }
 
 /** Changes whenever either dataset is re-imported, so cached answers never outlive their data. */
