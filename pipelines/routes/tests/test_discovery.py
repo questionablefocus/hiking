@@ -138,3 +138,18 @@ def test_discovered_routes_never_take_a_pilot_slug():
         4: "downs-link-4",
         5: "downs-link-5",
     }
+
+
+def test_variants_inside_untagged_sections_and_nameless_stages_are_kept(tmp_path):
+    osm = OsmFixture()
+    route(osm, 2, 10, [0.000, 0.005])  # a nameless, untagged section
+    route(osm, 4, 11, [0.002, 0.003], network="rwn", name="Ridge Path (wet weather route)")
+    members, tags = osm.relations[2]
+    osm.relations[2] = ([*members, ("r", 4, "alternative")], tags)
+    route(osm, 3, 12, [0.005, 0.010], network="rwn")  # nameless, but a stage: named after its route
+    osm.relation(5, [("r", 2, ""), ("r", 3, "")], type="superroute", route="hiking", network="rwn", name="Ridge Path")
+
+    run_plan, _ = plan(osm, tmp_path)
+
+    assert [(p.relation_id, p.stage_ids, p.variant_ids) for p in run_plan.routes] == [(5, [2, 3], [4])]
+    assert run_plan.excluded == []

@@ -13,8 +13,8 @@ candidate, plus the configured routes. Relations are then arranged into families
 - Every candidate nobody claims is a route. Its direct stage children are stage rows, nested parts stay inside
   them, and variants found anywhere below it (plus the config's variant_relation_ids) are variant rows.
 
-Exclusions known before stitching are made here: the config's exclusion list, and relations with neither a
-name nor a ref (they can't be shown or given a slug).
+Exclusions known before stitching are made here: the config's exclusion list, and routes with neither a name
+nor a ref (they can't be shown or given a slug; a nameless stage is fine, it's named after its route).
 """
 
 from dataclasses import dataclass, field
@@ -62,14 +62,19 @@ def plan_run(config: RunConfig, relations: dict[int, OsmRelation], *, discover: 
     }
     networks = set(config.discover_networks) if discover else set()
     candidates = {rid for rid, relation in relations.items() if _is_candidate(relation, networks)}
-    for rid in sorted(candidates - configured.keys() - excluded.keys()):
-        if not (relations[rid].tags.get("name") or relations[rid].tags.get("ref")):
-            excluded[rid] = Exclusion(rid, "no name or ref")
+    unidentifiable = {rid for rid in candidates - configured.keys() if not _has_name_or_ref(relations[rid])}
     parents = list(configured) + sorted(candidates - configured.keys())
     own_route_networks = set(config.discover_networks)
     parent_of = _claim_children(
-        [rid for rid in parents if rid not in excluded], relations, configured, own_route_networks
+        [rid for rid in parents if rid not in excluded and rid not in unidentifiable],
+        relations,
+        configured,
+        own_route_networks,
     )
+    # A nameless relation can still be someone's stage (it's then named after its route); only one left on
+    # its own is excluded.
+    for rid in sorted(unidentifiable - parent_of.keys() - excluded.keys()):
+        excluded[rid] = Exclusion(rid, "no name or ref")
 
     routes = []
     for rid in parents:
@@ -88,6 +93,10 @@ def _name_of(relations: dict[int, OsmRelation], relation_id: int) -> str | None:
     return relation.tags.get("name") if relation else None
 
 
+def _has_name_or_ref(relation: OsmRelation) -> bool:
+    return bool(relation.tags.get("name") or relation.tags.get("ref"))
+
+
 def _is_candidate(relation: OsmRelation, networks: set[str]) -> bool:
     return relation.tags.get("type") in ROUTE_TYPES and relation.tags.get("network") in networks
 
@@ -98,21 +107,34 @@ def _claim_children(
     configured: dict[int, ConfiguredRoute],
     own_route_networks: set[str],
 ) -> dict[int, int]:
-    """child relation ID → the parent it belongs to. Configured routes are never claimed; their configured
-    variants are claimed by them before anything else. own_route_networks are the networks whose relations are
-    routes in their own right, so a main child of a different one of these networks isn't a stage."""
+    """child relation ID → the relation it belongs to (its route, or the stage or part it sits in).
+
+    Each parent's tree is walked in turn, claiming every unclaimed child, so variants nested in untagged or lwn
+    sections are found too. Configured routes are never claimed; their configured variants are claimed by them
+    before anything else. own_route_networks are the networks whose relations are routes in their own right, so
+    a main child of a different one of these networks isn't a stage."""
     parent_of = {variant: rid for rid, route in configured.items() for variant in route.variant_relation_ids}
-    for parent_id in parents:
-        parent_network = relations[parent_id].tags.get("network")
-        for member in relations[parent_id].members:
-            if member.type != "r" or member.ref in configured or member.ref == parent_id:
-                continue
-            child = relations.get(member.ref)
-            child_network = child.tags.get("network") if child else None
-            is_own_route = child_network in own_route_networks and child_network != parent_network
-            if is_main_role(member.role.strip().lower()) and is_own_route:
-                continue
-            parent_of.setdefault(member.ref, parent_id)
+    for top in parents:
+        if top in parent_of:
+            continue  # someone else's stage or variant: its tree was walked with theirs
+        seen = {top}
+        queue = [top]
+        while queue:
+            node = queue.pop(0)
+            node_network = relations[node].tags.get("network") if node in relations else None
+            for member in relations[node].members if node in relations else []:
+                child = member.ref
+                if member.type != "r" or child in seen or child in configured or child in parent_of:
+                    continue
+                child_relation = relations.get(child)
+                child_network = child_relation.tags.get("network") if child_relation else None
+                is_main = is_main_role(member.role.strip().lower())
+                if is_main and child_network in own_route_networks and child_network != node_network:
+                    continue
+                seen.add(child)
+                parent_of[child] = node
+                if is_main:
+                    queue.append(child)
     return parent_of
 
 
