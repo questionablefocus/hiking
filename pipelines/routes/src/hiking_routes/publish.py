@@ -1,0 +1,123 @@
+"""Load a run into D1 and R2 with Wrangler, for one target: local, preview or production.
+
+Order matters, so the app never sees a row whose objects aren't there yet:
+1. upload every R2 object;
+2. run the D1 import SQL (upsert, delete routes that dropped out);
+3. delete the R2 objects of routes that dropped out.
+"""
+
+import json
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+from .r2_objects import R2Object
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+REMOTE_UPLOAD_THREADS = 8  # local R2 state can't take parallel writers
+ATTEMPTS = 3
+
+TargetName = Literal["local", "preview", "production"]
+
+
+@dataclass(frozen=True)
+class Target:
+    """Where a run is loaded. Names match the bindings and resources in wrangler.jsonc."""
+
+    name: TargetName
+    database: str
+    bucket: str
+
+    @property
+    def location_flag(self) -> str:
+        return "--local" if self.name == "local" else "--remote"
+
+    @property
+    def upload_threads(self) -> int:
+        return 1 if self.name == "local" else REMOTE_UPLOAD_THREADS
+
+
+TARGETS: dict[TargetName, Target] = {
+    # Local runs go through the binding, so `pnpm dev` sees the same .wrangler/state as wrangler does.
+    "local": Target("local", database="CORE_DB", bucket="hiking-assets"),
+    "preview": Target("preview", database="hiking-preview-core", bucket="hiking-preview-assets"),
+    "production": Target("production", database="hiking-core", bucket="hiking-assets"),
+}
+
+
+def publish(target: Target, objects: list[R2Object], objects_root: Path, import_sql: Path) -> None:
+    previous_keys = existing_object_keys(target)
+    print(f"Uploading {len(objects)} objects to {target.bucket} ({target.name})")
+    with ThreadPoolExecutor(target.upload_threads) as pool:
+        list(pool.map(lambda obj: put_object(target, obj, objects_root / obj.key), objects))
+    print(f"Loading {import_sql.name} into {target.database} ({target.name})")
+    _wrangler("d1", "execute", target.database, target.location_flag, "--yes", "--file", str(import_sql.resolve()))
+    stale_keys = sorted(previous_keys - {obj.key for obj in objects})
+    if stale_keys:
+        print(f"Deleting {len(stale_keys)} objects of routes that dropped out")
+        with ThreadPoolExecutor(target.upload_threads) as pool:
+            list(pool.map(lambda key: delete_object(target, key), stale_keys))
+
+
+def existing_object_keys(target: Target) -> set[str]:
+    """R2 keys of the routes already loaded. The database is the index: R2 holds nothing else under routes/."""
+    output = _wrangler(
+        "d1",
+        "execute",
+        target.database,
+        target.location_flag,
+        "--json",
+        "--command",
+        "SELECT geometry_key, profile_key FROM routes",
+        capture=True,
+    )
+    rows = json.loads(output)[0]["results"]
+    return {key for row in rows for key in (row["geometry_key"], row["profile_key"])}
+
+
+def put_object(target: Target, obj: R2Object, path: Path) -> None:
+    _wrangler_with_retries(
+        "r2",
+        "object",
+        "put",
+        f"{target.bucket}/{obj.key}",
+        target.location_flag,
+        "--file",
+        str(path.resolve()),
+        "--content-type",
+        obj.content_type,
+        capture=True,
+    )
+
+
+def delete_object(target: Target, key: str) -> None:
+    _wrangler_with_retries("r2", "object", "delete", f"{target.bucket}/{key}", target.location_flag, capture=True)
+
+
+def _wrangler_with_retries(*arguments: str, capture: bool = False) -> str:
+    """Object puts and deletes are idempotent, so a dropped connection is retried."""
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            return _wrangler(*arguments, capture=capture)
+        except RuntimeError:
+            if attempt == ATTEMPTS:
+                raise
+            print(f"  retrying wrangler {' '.join(arguments[:4])}")
+    raise AssertionError("unreachable")
+
+
+def _wrangler(*arguments: str, capture: bool = False) -> str:
+    """Runs the repo's pinned Wrangler from the repo root, so it reads wrangler.jsonc and the local state."""
+    result = subprocess.run(
+        ["pnpm", "exec", "wrangler", *arguments],
+        cwd=REPO_ROOT,
+        check=False,
+        text=True,
+        capture_output=capture,
+    )
+    if result.returncode != 0:
+        detail = f"\n{result.stdout}\n{result.stderr}" if capture else ""
+        raise RuntimeError(f"wrangler {' '.join(arguments[:4])} failed{detail}")
+    return result.stdout if capture else ""

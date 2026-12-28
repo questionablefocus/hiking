@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - "pipelines/routes/**"
+      - "migrations/core/**"
       - ".github/workflows/routes-pipeline.yml"
   push:
     branches: [main]
     paths:
       - "pipelines/routes/**"
+      - "migrations/core/**"
       - ".github/workflows/routes-pipeline.yml"
 
 concurrency:

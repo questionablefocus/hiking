@@ -1,0 +1,82 @@
+{
+  "$comment": "Routes imported by `routes-import --config pilot-routes.json`. extract is the Geofabrik country extract the relations are cut from: its URL, its ISO 3166-1 alpha-2 country code, and the source name recorded in import_runs. Per route: slug is the public URL slug, relation_id the top-level OSM relation (a superroute when the route is split into stages; its direct stage sub-relations become stage rows), variant_relation_ids official alternatives that the relation doesn't list itself (variant relations it does list are found automatically), and start/end the official ends as lon/lat, used to orient the line in the walking direction. name is a fallback for when the relation has no name tag.",
+  "extract": {
+    "country": "gb",
+    "source": "geofabrik:europe/united-kingdom",
+    "url": "https://download.geofabrik.de/europe/united-kingdom/united-kingdom-latest.osm.pbf"
+  },
+  "routes": [
+    {
+      "slug": "west-highland-way",
+      "name": "West Highland Way",
+      "relation_id": 16287,
+      "variant_relation_ids": [18238803, 20822599],
+      "start": { "name": "Milngavie", "lon": -4.3172, "lat": 55.9419 },
+      "end": { "name": "Fort William", "lon": -5.1063, "lat": 56.817 }
+    },
+    {
+      "slug": "pennine-way",
+      "name": "Pennine Way",
+      "relation_id": 4080347,
+      "variant_relation_ids": [10411102, 10411148, 10411149],
+      "start": { "name": "Edale", "lon": -1.8166, "lat": 53.3666 },
+      "end": { "name": "Kirk Yetholm", "lon": -2.2766, "lat": 55.5457 }
+    },
+    {
+      "slug": "south-west-coast-path",
+      "name": "South West Coast Path",
+      "relation_id": 2376086,
+      "variant_relation_ids": [13540888, 14086280, 15701056],
+      "start": { "name": "Minehead", "lon": -3.4741, "lat": 51.2104 },
+      "end": { "name": "South Haven Point, Poole Harbour", "lon": -1.9476, "lat": 50.6799 }
+    },
+    {
+      "slug": "offas-dyke-path",
+      "name": "Offa's Dyke Path",
+      "relation_id": 9649,
+      "variant_relation_ids": [],
+      "start": { "name": "Sedbury Cliffs, Chepstow", "lon": -2.6505, "lat": 51.634 },
+      "end": { "name": "Prestatyn", "lon": -3.4072, "lat": 53.3392 }
+    },
+    {
+      "slug": "hadrians-wall-path",
+      "name": "Hadrian's Wall Path",
+      "relation_id": 38791,
+      "variant_relation_ids": [],
+      "start": { "name": "Wallsend (Segedunum)", "lon": -1.5337, "lat": 54.9878 },
+      "end": { "name": "Bowness-on-Solway", "lon": -3.2155, "lat": 54.953 }
+    },
+    {
+      "slug": "cotswold-way",
+      "name": "Cotswold Way",
+      "relation_id": 65239,
+      "variant_relation_ids": [8483542, 9486318],
+      "start": { "name": "Chipping Campden", "lon": -1.78, "lat": 52.0518 },
+      "end": { "name": "Bath Abbey", "lon": -2.359, "lat": 51.3815 }
+    },
+    {
+      "slug": "south-downs-way",
+      "name": "South Downs Way",
+      "relation_id": 77976,
+      "variant_relation_ids": [5321850],
+      "start": { "name": "Winchester", "lon": -1.3101, "lat": 51.0607 },
+      "end": { "name": "Eastbourne", "lon": 0.2585, "lat": 50.7556 }
+    },
+    {
+      "slug": "great-glen-way",
+      "name": "Great Glen Way",
+      "relation_id": 126572,
+      "variant_relation_ids": [11698144, 19426549, 19426550, 19426689],
+      "start": { "name": "Fort William", "lon": -5.1063, "lat": 56.817 },
+      "end": { "name": "Inverness", "lon": -4.226, "lat": 57.4778 }
+    },
+    {
+      "slug": "coast-to-coast",
+      "name": "Coast to Coast (Wainwright's)",
+      "relation_id": 12145,
+      "variant_relation_ids": [],
+      "start": { "name": "St Bees", "lon": -3.6375, "lat": 54.4925 },
+      "end": { "name": "Robin Hood's Bay", "lon": -0.534, "lat": 54.434 }
+    }
+  ]
+}
