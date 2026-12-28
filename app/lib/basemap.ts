@@ -3,7 +3,7 @@
  * The `BASEMAP` Worker variable sets the default (production: openfreemap, PR previews: protomaps), and
  * `?basemap=openfreemap|protomaps` on any page overrides it, to compare the two.
  */
-export const BASEMAPS = ["openfreemap", "protomaps"] as const;
+const BASEMAPS = ["openfreemap", "protomaps"] as const;
 
 export type Basemap = (typeof BASEMAPS)[number];
 
