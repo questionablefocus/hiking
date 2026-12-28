@@ -264,3 +264,14 @@ export function readRouteGeometry(geometryKey: string): Promise<RouteGeometry | 
 export function readRouteFile(key: string, requestHeaders: Headers): Promise<R2ObjectBody | R2Object | null> {
   return env.ASSETS_BUCKET.get(key, { onlyIf: requestHeaders });
 }
+
+/** The current slug of a route that used to be at `oldSlug`, or null if no route did (docs/schema.md). */
+export async function findCurrentSlugFor(oldSlug: string): Promise<string | null> {
+  const row = await env.CORE_DB.prepare(
+    `SELECT routes.slug FROM route_slug_aliases JOIN routes ON routes.id = route_slug_aliases.route_id
+     WHERE route_slug_aliases.old_slug = ?`,
+  )
+    .bind(oldSlug)
+    .first<{ slug: string }>();
+  return row?.slug ?? null;
+}

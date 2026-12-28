@@ -17,6 +17,7 @@ import { formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
 import { latestImportRun } from "~/lib/import-runs.server";
 import { difficultyLabel, surfaceLabel } from "~/lib/osm-tag-labels";
 import type { RouteDetail, RouteSummary } from "~/lib/route-data";
+import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { findRouteBySlug } from "~/lib/routes.server";
 import { useRouteLines } from "~/lib/use-route-lines";
 import { type RouteProfile, useRouteProfile } from "~/lib/use-route-profile";
@@ -32,7 +33,7 @@ const NETWORK_LABELS: Record<string, string> = {
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   const [route, routesImport] = await Promise.all([findRouteBySlug(params.slug), latestImportRun("routes")]);
-  if (!route) throw data(null, { status: 404 });
+  if (!route) throw (await redirectFromOldSlug(request, params.slug)) ?? data(null, { status: 404 });
   return data(
     { route, routesImport, pageUrl: new URL(`/routes/${route.slug}`, request.url).href },
     { headers: { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },

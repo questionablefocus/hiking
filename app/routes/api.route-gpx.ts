@@ -1,5 +1,6 @@
 import { ROUTE_FILE_CACHE_CONTROL } from "~/lib/cache-control";
 import { routeGpx } from "~/lib/route-gpx";
+import { routeNotFoundResponse } from "~/lib/route-not-found.server";
 import { findRouteFiles, readRouteGeometry, readRouteProfile } from "~/lib/routes.server";
 
 import type { Route } from "./+types/api.route-gpx";
@@ -7,7 +8,7 @@ import type { Route } from "./+types/api.route-gpx";
 /** The route as a GPX track to download, with heights and the data licence notices. */
 export async function loader({ request, params }: Route.LoaderArgs) {
   const route = await findRouteFiles(params.slug);
-  if (!route) return Response.json({ error: `No route called ${params.slug}` }, { status: 404 });
+  if (!route) return routeNotFoundResponse(request, params.slug);
 
   const [geometry, profile] = await Promise.all([
     readRouteGeometry(route.geometryKey),
