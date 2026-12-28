@@ -27,7 +27,7 @@ The general public: occasional and day hikers, and experienced long-distance hik
 - Route pages are server-rendered, so they show up on search engines and give good link previews.
 - Clear presentation for beginners (estimated walking time, plain-English difficulty) and detail for experienced users (`sac_scale`, surface, GPX).
 - We'll need abuse protection on anything that writes data (rate limiting, Turnstile).
-- No hard budget, so we assume the Workers Paid plan.
+- **We stay on Cloudflare's Workers Free plan** (see 1.14). New routes can reach production gradually over several days.
 
 ### 1.3 Routes: OpenStreetMap
 
@@ -235,6 +235,27 @@ Full research is in [docs/data-sources.md](docs/data-sources.md), including read
 - **Licence notices inside every GPX file**, which we treat as ODbL database extracts.
 - **Don't mix sources** within a property. For example, never fill elevation gaps from OSM `ele` tags.
 
+### 1.14 Staying within the free plan
+
+Limits are account-wide, so production and preview share them:
+
+| Service | Free limit |
+|---|---|
+| D1 | 100k rows written a day (index and FTS updates count too), 5M rows read a day, 5 GB storage |
+| Workers | 100k requests a day, 10 ms CPU per request (static assets are free) |
+| KV | 1k writes a day |
+| R2 | 10 GB storage, 10M reads a month |
+
+How we design for them:
+- **Imports only write what changed.** Each job reads the live rows, compares them with the new build, and writes only inserts, updates and deletes.
+  - Each run has a **write budget**: about 40k rows for places and 20k for routes.
+  - A run that hits its budget records status `partial`, and the next run carries on.
+  - New datasets, such as all UK routes, roll out over several days.
+- **Preview data isn't reloaded on a schedule**, only on demand.
+- **Caches use the Cache API, not KV.**
+- **Watch CPU time** on heavy endpoints (10 ms per request).
+- **Map tiles are read by the browser directly from a public R2 bucket** on its own custom domain, so loading tiles never invokes the Worker. Only one copy of the ~3.2 GB tile archive is kept.
+
 ### 1.13 Cycling suitability (bonus, later)
 
 Derived from the per-way OSM tags along a route (`bicycle`, `mtb:scale`, `surface`, `smoothness`, `highway`) and shown as a breakdown, e.g. "60% gravel-bike friendly". It's intrinsic route data, so it gets calculated by the route import job.
@@ -410,3 +431,4 @@ None right now. New questions get added here as they come up.
 | — | Variant ways with no relation of their own aren't imported for now. Old slugs redirect through `route_aliases`. | 2026-12-28 |
 | — | **Recommended days replace the pace selector.** Days = total walking hours ÷ a daily walking budget, calibrated so the South Downs Way (the user walked it in 7 days) comes out at 7. Day routes show walking time instead. | 2026-12-28 |
 | Q21 | **Places along a route use D1 first**: chunk the route into boxes, query places in each, then work out exact distances in the Worker and cache the result. PostGIS through Hyperdrive only if that proves too slow. | 2026-12-28 |
+| — | **Stay on Workers Free.** Imports are diff-based with per-run write budgets and roll out gradually. KV caches are replaced by the Cache API. Tiles are served from a public R2 domain. (Triggered by hitting the D1 daily write limit on 2026-12-28.) | 2026-12-28 |
