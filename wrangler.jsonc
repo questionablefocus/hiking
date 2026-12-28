@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hiking",
+  "account_id": "0ac8324553f5b1429dcffdb31b30a309",
+  "main": "./workers/app.ts",
+  "compatibility_date": "2026-12-28",
+  "observability": {
+    "enabled": true,
+    "traces": { "enabled": true },
+  },
+  "upload_source_maps": true,
+  "version_metadata": { "binding": "VERSION_METADATA" },
+  "vars": { "APP_ENVIRONMENT": "production" },
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "react", "jsx-a11y", "import"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "env": { "browser": true, "es2024": true },
+  "ignorePatterns": [
+    "build/**",
+    ".react-router/**",
+    "worker-configuration.d.ts",
+    "playwright-report/**",
+    "test-results/**"
+  ],
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }]
+  },
+  "overrides": [
+    {
+      "files": ["test/**", "e2e/**"],
+      "plugins": ["eslint", "typescript", "unicorn", "oxc", "vitest", "import"]
+    },
+    {
+      "files": ["*.config.ts", "e2e/**"],
+      "env": { "node": true }
+    }
+  ]
+}
