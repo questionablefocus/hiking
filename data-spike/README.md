@@ -9,7 +9,8 @@ Proves the data approach in [PLAN.md](../PLAN.md) (sections 1.3–1.5 and 1.7, P
 | `pilot-routes.json` | The 9 pilot routes: OSM relation ID, known variant relations, and official start and end points (used to orient the line). |
 | `published-figures.json` | Official distances and published ascent figures, with sources, used for comparison. |
 | `src/hiking_spike/` | The spike code. One module per step, run by `cli.py`. |
-| `tests/` | Outside-in tests: stitching on small OSM fixtures, and climb totals. |
+| `tests/` | Outside-in tests: stitching on small OSM fixtures, climb totals, and place categories and distance along the route. |
+| `output/south-downs-way-places.md` | Places to stay within 2 km of the South Downs Way, for checking against what you know. |
 
 ## Running it
 
@@ -30,9 +31,10 @@ The steps can also be run one at a time with `uv run spike <step>`:
 | Step | What it does | Time |
 |---|---|---|
 | `download-osm` | Geofabrik `united-kingdom-latest.osm.pbf` (2.3 GB). Geofabrik no longer publishes a separate Great Britain extract. | ~6 min |
-| `extract` | osmium: the pilot relations with everything they reference, and every UK hiking/foot route relation. | 51 s |
+| `extract` | osmium: the pilot relations with everything they reference, every UK hiking/foot route relation, and every UK object in a PLAN 1.5 place category. | 51 s |
 | `stitch` | Joins each pilot route into lines with both stitching strategies and records structure, gaps, ferries, variants and distance. | 2 s |
 | `download-dem` | Copernicus GLO-30 tiles covering the pilot routes (public AWS bucket, no auth) and OS Terrain 50 (OS Data Hub downloads API), then builds a GDAL virtual mosaic for each. | ~3 min |
 | `elevation` | Samples every stitched line every 25 m from both DEMs and totals the climb with each smoothing method. | 9 s |
+| `places` | Counts places within 1, 2 and 5 km of each route, writes the South Downs Way list and the places seed sample. | 35 s |
 
 Data © OpenStreetMap contributors (ODbL). Copernicus DEM GLO-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA. OS Terrain 50 contains OS data © Crown copyright and database right 2026 (Open Government Licence).
