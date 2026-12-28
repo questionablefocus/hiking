@@ -7,7 +7,7 @@
       "relation_id": 16287,
       "variant_relation_ids": [18238803, 20822599],
       "start": { "name": "Milngavie", "lon": -4.3172, "lat": 55.9419 },
-      "end": { "name": "Fort William", "lon": -5.1063, "lat": 56.8170 }
+      "end": { "name": "Fort William", "lon": -5.1063, "lat": 56.817 }
     },
     {
       "slug": "pennine-way",
@@ -30,7 +30,7 @@
       "name": "Offa's Dyke Path",
       "relation_id": 9649,
       "variant_relation_ids": [],
-      "start": { "name": "Sedbury Cliffs, Chepstow", "lon": -2.6505, "lat": 51.6340 },
+      "start": { "name": "Sedbury Cliffs, Chepstow", "lon": -2.6505, "lat": 51.634 },
       "end": { "name": "Prestatyn", "lon": -3.4072, "lat": 53.3392 }
     },
     {
@@ -39,15 +39,15 @@
       "relation_id": 38791,
       "variant_relation_ids": [],
       "start": { "name": "Wallsend (Segedunum)", "lon": -1.5337, "lat": 54.9878 },
-      "end": { "name": "Bowness-on-Solway", "lon": -3.2155, "lat": 54.9530 }
+      "end": { "name": "Bowness-on-Solway", "lon": -3.2155, "lat": 54.953 }
     },
     {
       "slug": "cotswold-way",
       "name": "Cotswold Way",
       "relation_id": 65239,
       "variant_relation_ids": [8483542, 9486318],
-      "start": { "name": "Chipping Campden", "lon": -1.7800, "lat": 52.0518 },
-      "end": { "name": "Bath Abbey", "lon": -2.3590, "lat": 51.3815 }
+      "start": { "name": "Chipping Campden", "lon": -1.78, "lat": 52.0518 },
+      "end": { "name": "Bath Abbey", "lon": -2.359, "lat": 51.3815 }
     },
     {
       "slug": "south-downs-way",
@@ -62,8 +62,8 @@
       "name": "Great Glen Way",
       "relation_id": 126572,
       "variant_relation_ids": [11698144, 19426549, 19426550, 19426689],
-      "start": { "name": "Fort William", "lon": -5.1063, "lat": 56.8170 },
-      "end": { "name": "Inverness", "lon": -4.2260, "lat": 57.4778 }
+      "start": { "name": "Fort William", "lon": -5.1063, "lat": 56.817 },
+      "end": { "name": "Inverness", "lon": -4.226, "lat": 57.4778 }
     },
     {
       "slug": "coast-to-coast",
@@ -71,7 +71,7 @@
       "relation_id": 12145,
       "variant_relation_ids": [],
       "start": { "name": "St Bees", "lon": -3.6375, "lat": 54.4925 },
-      "end": { "name": "Robin Hood's Bay", "lon": -0.5340, "lat": 54.4340 }
+      "end": { "name": "Robin Hood's Bay", "lon": -0.534, "lat": 54.434 }
     }
   ]
 }
