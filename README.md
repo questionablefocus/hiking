@@ -113,9 +113,12 @@ Import jobs are Python 3.13 packages under `pipelines/`, each its own [uv](https
 
 | Pipeline | Writes to | How to run | Scheduled |
 |---|---|---|---|
+| [`pipelines/routes`](pipelines/routes/README.md) | `core` D1 (`routes`, `route_aliases`, `import_runs`) and R2 (`routes/osm-relation-<id>/…`) | `uv run routes-import --config pilot-routes.json --target local\|preview\|production\|seed` | Weekly into production (Mondays 05:17 UTC, after places, reusing its cached extract) by `.github/workflows/routes-pipeline.yml`. Run it by hand from the Actions tab or with `gh workflow run routes-pipeline.yml -f target=production` (or `preview`). |
 | [`pipelines/places`](pipelines/places/README.md) | `places-<cc>` D1 (`places`, `import_runs`) | `uv run places-import --country gb --target local\|preview\|production` | Weekly into production (Mondays 04:17 UTC) by `.github/workflows/places-pipeline.yml`. Run it by hand from the Actions tab ("Run workflow", production or preview). |
 
 Table definitions are in [docs/schema.md](docs/schema.md).
+
+**Route data for previews and local development.** PR previews share the `hiking-preview-*` resources, so seeding them once serves every preview: `gh workflow run routes-pipeline.yml -f target=preview` runs the real import into `hiking-preview-core` and `hiking-preview-assets` (or run `uv run routes-import --config pilot-routes.json --target preview` in `pipelines/routes/` with your own Wrangler login). The PR deploy job also upserts the committed seed into the same resources (`pnpm db:seed:preview`), so previews always have at least the seed routes. For local development, `--target local` loads the real routes into `.wrangler/state` (run `pnpm db:migrate:local` first). `--target seed` regenerates [`fixtures/seed/routes/`](fixtures/seed/routes/README.md), the committed copy the app's seed loaders and tests use.
 
 ### Deploys
 
@@ -179,4 +182,4 @@ The preview deploy runs a PR's own code with this token, so anyone who can push 
 
 ### Dependency updates
 
-Dependabot (`.github/dependabot.yml`) opens weekly grouped updates for npm packages (the pnpm lockfile), GitHub Actions and the Python projects (uv) in `data-spike/` and `pipelines/places/`. Dependabot alerts and security updates are enabled on the repository.
+Dependabot (`.github/dependabot.yml`) opens weekly grouped updates for npm packages (the pnpm lockfile), GitHub Actions and the Python projects (uv) in `data-spike/`, `pipelines/places/` and `pipelines/routes/`. Dependabot alerts and security updates are enabled on the repository.
