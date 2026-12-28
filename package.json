@@ -17,8 +17,8 @@
     "db:migrate:local": "node scripts/apply-d1-migrations.ts local",
     "db:migrate:preview": "node scripts/apply-d1-migrations.ts preview",
     "db:migrate:production": "node scripts/apply-d1-migrations.ts production",
-    "db:seed:local": "node scripts/seed-routes.ts local",
-    "db:seed:preview": "node scripts/seed-routes.ts preview",
+    "db:seed:local": "node scripts/seed-fixtures.ts local",
+    "db:seed:preview": "node scripts/seed-fixtures.ts preview",
     "deploy:production": "pnpm build && wrangler deploy --tag \"$(git rev-parse --short HEAD)\""
   },
   "dependencies": {

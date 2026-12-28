@@ -1,14 +1,14 @@
 import { env } from "cloudflare:workers";
 
 import seedRoutes from "../../fixtures/seed/routes/routes.json";
-import { type RouteRow, type RouteRowValue, upsertRouteStatement } from "../../scripts/lib/seed-routes";
+import { type RouteRow, type RowValue, upsertStatement } from "../../scripts/lib/seed-rows";
 
 export const SEED_ROUTES: RouteRow[] = seedRoutes;
 
 export async function insertRoutes(routes: RouteRow[]) {
   await env.CORE_DB.batch(
     routes.map((route) => {
-      const { sql, values } = upsertRouteStatement(route);
+      const { sql, values } = upsertStatement("routes", route);
       return env.CORE_DB.prepare(sql).bind(...values);
     }),
   );
@@ -21,8 +21,6 @@ export function seedRoute(slug: string): RouteRow {
 }
 
 /** An extra route for one test, borrowing the West Highland Way's figures, geometry and profile. */
-export function fixtureRoute(
-  fields: Record<string, RouteRowValue> & { id: string; slug: string; name: string },
-): RouteRow {
+export function fixtureRoute(fields: Record<string, RowValue> & { id: string; slug: string; name: string }): RouteRow {
   return { ...seedRoute("west-highland-way"), ...fields };
 }

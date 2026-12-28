@@ -1,0 +1,43 @@
+/** Places along a route, as the API returns them and the UI uses them. Safe to import in the browser. */
+
+/** Somewhere to sleep, on by default on the route page. */
+export const PLACES_TO_STAY = ["campsite", "bothy", "hut", "hostel", "guesthouse", "hotel"] as const;
+/** Useful for the day's walk: off by default, turned on together. */
+export const USEFUL_STOPS = ["water", "shop", "pub", "cafe", "station"] as const;
+export const PLACE_CATEGORIES = [...PLACES_TO_STAY, ...USEFUL_STOPS] as const;
+
+export type PlaceCategory = (typeof PLACE_CATEGORIES)[number];
+
+export const PLACE_CATEGORY_LABELS: Record<PlaceCategory, string> = {
+  campsite: "Campsite",
+  bothy: "Bothy",
+  hut: "Hut",
+  hostel: "Hostel",
+  guesthouse: "B&B or guest house",
+  hotel: "Hotel",
+  water: "Drinking water",
+  shop: "Shop",
+  pub: "Pub",
+  cafe: "Café",
+  station: "Station",
+};
+
+export const DEFAULT_PLACES_RADIUS_M = 2000;
+export const MAX_PLACES_RADIUS_M = 5000;
+
+export interface PlaceAlongRoute {
+  /** `osm:node:<id>`, `osm:way:<id>` or `osm:relation:<id>`. */
+  id: string;
+  category: PlaceCategory;
+  name: string | null;
+  lat: number;
+  lon: number;
+  website: string | null;
+  /** A few useful OSM tags, where the place has them: opening hours, phone, fee, beds and so on. */
+  attributes: Record<string, string>;
+  /** How far the place is from the nearest point of the route, in metres. */
+  distanceOffRouteM: number;
+  /** How far along the route that nearest point is, in kilometres. */
+  kmAlongRoute: number;
+  osmUrl: string;
+}

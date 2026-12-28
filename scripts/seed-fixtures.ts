@@ -1,9 +1,11 @@
 /**
- * Loads the seed routes (fixtures/seed/routes/) into D1 and R2, for local development, tests and PR previews.
- * Never production: production data comes from the routes import job.
+ * Loads the seed data into D1 and R2, for local development and PR previews. Never production: production data
+ * comes from the import jobs.
  *
- *   node scripts/seed-routes.ts local|preview
+ *   node scripts/seed-fixtures.ts local|preview
  *
+ * `local` loads the routes (fixtures/seed/routes/) and the places near two of them (fixtures/seed/places/).
+ * `preview` loads only the routes: the preview places database already has every UK place from the places import.
  * Run the D1 migrations first. Rows are upserted, so running it again is safe.
  */
 import { execFile } from "node:child_process";
@@ -14,7 +16,14 @@ import { promisify } from "node:util";
 import { getPlatformProxy } from "wrangler";
 
 import { readWranglerConfig, writePreviewD1Config } from "./lib/preview-wrangler-config.ts";
-import { type RouteRow, SEED_DIRECTORY, upsertRouteSql, upsertRouteStatement } from "./lib/seed-routes.ts";
+import {
+  PLACES_SEED_FILE,
+  type Row,
+  ROUTES_SEED_DIRECTORY,
+  type RouteRow,
+  upsertSql,
+  upsertStatement,
+} from "./lib/seed-rows.ts";
 
 type SeedTarget = "local" | "preview";
 
@@ -23,11 +32,14 @@ const PARALLEL_UPLOADS = 6;
 const runCommand = promisify(execFile);
 
 /** The parts of the D1 and R2 bindings this script uses (the Workers types aren't loaded for Node scripts). */
+interface LocalDatabase {
+  prepare(sql: string): { bind(...values: unknown[]): unknown };
+  batch(statements: unknown[]): Promise<unknown>;
+}
+
 interface LocalBindings {
-  CORE_DB: {
-    prepare(sql: string): { bind(...values: unknown[]): unknown };
-    batch(statements: unknown[]): Promise<unknown>;
-  };
+  CORE_DB: LocalDatabase;
+  PLACES_GB_DB: LocalDatabase;
   ASSETS_BUCKET: {
     put(key: string, body: Uint8Array, options: { httpMetadata: { contentType: string } }): Promise<unknown>;
   };
@@ -35,11 +47,24 @@ interface LocalBindings {
 
 function parseTarget(argument: string | undefined): SeedTarget {
   if (argument === "local" || argument === "preview") return argument;
-  throw new Error(`Usage: node scripts/seed-routes.ts local|preview (got "${argument}")`);
+  throw new Error(`Usage: node scripts/seed-fixtures.ts local|preview (got "${argument}")`);
 }
 
 function readSeedRoutes(): RouteRow[] {
-  return JSON.parse(readFileSync(path.join(SEED_DIRECTORY, "routes.json"), "utf8"));
+  return JSON.parse(readFileSync(path.join(ROUTES_SEED_DIRECTORY, "routes.json"), "utf8"));
+}
+
+function readSeedPlaces(): Row[] {
+  return JSON.parse(readFileSync(PLACES_SEED_FILE, "utf8"));
+}
+
+function upsertAll(database: LocalDatabase, table: "routes" | "places", rows: Row[]) {
+  return database.batch(
+    rows.map((row) => {
+      const { sql, values } = upsertStatement(table, row);
+      return database.prepare(sql).bind(...values);
+    }),
+  );
 }
 
 function routeObjectsOf(seedRoutes: RouteRow[]): { key: string; file: string; contentType: string }[] {
@@ -47,7 +72,7 @@ function routeObjectsOf(seedRoutes: RouteRow[]): { key: string; file: string; co
     .flatMap((seed) => [seed.geometry_key, seed.profile_key])
     .map((key) => ({
       key,
-      file: path.join(SEED_DIRECTORY, "r2", key),
+      file: path.join(ROUTES_SEED_DIRECTORY, "r2", key),
       contentType: key.endsWith(".geojson") ? "application/geo+json" : "application/json",
     }));
 }
@@ -59,12 +84,10 @@ function routeObjectsOf(seedRoutes: RouteRow[]): { key: string; file: string; co
 async function seedLocal(seedRoutes: RouteRow[]) {
   const { env, dispose } = await getPlatformProxy<LocalBindings>({ persist: true });
   try {
-    await env.CORE_DB.batch(
-      seedRoutes.map((seed) => {
-        const { sql, values } = upsertRouteStatement(seed);
-        return env.CORE_DB.prepare(sql).bind(...values);
-      }),
-    );
+    const seedPlaces = readSeedPlaces();
+    await upsertAll(env.CORE_DB, "routes", seedRoutes);
+    await upsertAll(env.PLACES_GB_DB, "places", seedPlaces);
+    console.log(`Seeded ${seedPlaces.length} places (local).`);
     await Promise.all(
       routeObjectsOf(seedRoutes).map(({ key, file, contentType }) =>
         env.ASSETS_BUCKET.put(key, readFileSync(file), { httpMetadata: { contentType } }),
@@ -86,7 +109,7 @@ async function seedPreview(seedRoutes: RouteRow[]) {
   if (!bucketName) throw new Error("No ASSETS_BUCKET R2 bucket in the previews block of wrangler.jsonc");
 
   mkdirSync(path.dirname(SEED_SQL_PATH), { recursive: true });
-  writeFileSync(SEED_SQL_PATH, seedRoutes.map((seed) => upsertRouteSql(seed)).join("\n"));
+  writeFileSync(SEED_SQL_PATH, seedRoutes.map((seed) => upsertSql("routes", seed)).join("\n"));
   const previewConfigPath = writePreviewD1Config(config);
   const upsertRows = wrangler([
     "d1",
@@ -121,10 +144,10 @@ async function seedPreview(seedRoutes: RouteRow[]) {
   await Promise.all([upsertRows, ...Array.from({ length: PARALLEL_UPLOADS }, uploadNext)]);
 }
 
-async function loadSeedRoutes(target: SeedTarget) {
+async function loadSeedData(target: SeedTarget) {
   const seedRoutes = readSeedRoutes();
   await (target === "local" ? seedLocal(seedRoutes) : seedPreview(seedRoutes));
   console.log(`Seeded ${seedRoutes.length} routes and their geometry and profiles (${target}).`);
 }
 
-await loadSeedRoutes(parseTarget(process.argv[2]));
+await loadSeedData(parseTarget(process.argv[2]));

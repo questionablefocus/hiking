@@ -1,10 +1,20 @@
 {
   "extends": "./tsconfig.base.json",
-  "include": ["vite.config.ts", "vitest.config.ts", "playwright.config.ts", "e2e/**/*.ts", "scripts/**/*.ts"],
+  "include": [
+    "vite.config.ts",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "e2e/**/*.ts",
+    "scripts/**/*.ts",
+    "app/lib/route-data.ts",
+    "app/lib/route-measure.ts",
+    "app/lib/route-proximity.ts",
+    "app/lib/walking-time.ts"
+  ],
   "compilerOptions": {
     "composite": true,
     "tsBuildInfoFile": "./node_modules/.cache/tsconfig.node.tsbuildinfo",
-    "lib": ["ES2022", "DOM"],
+    "lib": ["ES2023", "DOM"],
     "types": ["node"]
   }
 }

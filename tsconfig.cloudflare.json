@@ -4,7 +4,7 @@
     "app/**/*",
     "workers/**/*",
     "test/**/*",
-    "scripts/lib/seed-routes.ts",
+    "scripts/lib/seed-rows.ts",
     ".react-router/types/**/*",
     "worker-configuration.d.ts"
   ],

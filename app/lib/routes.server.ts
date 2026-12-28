@@ -238,19 +238,24 @@ export async function findRouteBySlug(slug: string): Promise<RouteDetail | null>
 }
 
 export interface RouteFiles {
+  id: string;
   slug: string;
   name: string;
+  /** ISO codes of the countries the route passes through. */
+  countries: string[];
   geometryKey: string;
   profileKey: string;
 }
 
-/** Where a route's geometry and elevation profile are stored in R2. */
+/** Where a route's geometry and elevation profile are stored in R2, and which countries it passes through. */
 export async function findRouteFiles(slug: string): Promise<RouteFiles | null> {
-  return env.CORE_DB.prepare(
-    "SELECT slug, name, geometry_key AS geometryKey, profile_key AS profileKey FROM routes WHERE slug = ?",
+  const row = await env.CORE_DB.prepare(
+    `SELECT id, slug, name, countries, geometry_key AS geometryKey, profile_key AS profileKey
+     FROM routes WHERE slug = ?`,
   )
     .bind(slug)
-    .first<RouteFiles>();
+    .first<Omit<RouteFiles, "countries"> & { countries: string }>();
+  return row ? { ...row, countries: JSON.parse(row.countries) as string[] } : null;
 }
 
 export function readRouteGeometry(geometryKey: string): Promise<RouteGeometry | null> {
