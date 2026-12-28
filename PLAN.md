@@ -139,7 +139,7 @@ Places drawn as areas (60% of places to stay) are stored at their centroid. Obvi
 | Import jobs | **Python 3.13 + uv on GitHub Actions, on a schedule** | One package per dataset: `pipelines/routes` and `pipelines/places`. They use osmium-tool, pyosmium, shapely, pyproj, rasterio and numpy, and write to D1 (generated SQL via `wrangler d1 execute --file`) and R2. Each UK job takes about 5–15 minutes on a standard runner. Workers can't process PBF files (128 MB memory limit). Moving to Cloudflare Containers + Workflows is an option later. |
 | Admin | **Cloudflare Access** in front of `/admin` | Protects the route-books admin without building accounts. Free for up to 50 users. The Worker must validate the Access JWT itself, because `ctx.access` isn't passed to Workers that serve static assets. |
 
-**Spatial queries ("places near this route") are deferred** until we build that feature (A3). Options then: a grid-cell index in D1 with exact distances worked out in the Worker, or PostGIS through Hyperdrive. For now the places tables just store latitude and longitude.
+**Places near a route (A3):** the Worker splits the route into chunks of about 5–10 km and queries each chunk's box, widened by the search radius, against the `(category, lat, lon)` index in each country's places database. It then works out the exact distance from the route and the km position along it, and caches the result in KV. PostGIS through Hyperdrive is the fallback if this proves too slow.
 
 ### 1.7 Data storage: per country, with a global core
 
@@ -199,7 +199,7 @@ No foreign keys between routes and places. Plans and route books hold route and 
 
 ### 1.8 Walking time
 
-Tobler's hiking function, applied segment by segment along the elevation profile, with a user pace setting (e.g. relaxed, average, fast). Naismith's rule shown alongside if it's useful.
+Tobler's hiking function, applied segment by segment along the elevation profile. Multi-day routes show **recommended days**: total walking hours divided by a daily walking budget of about 5.5 h, calibrated so the South Downs Way comes out at 7 days. Day routes show walking time instead. The A4 planner will let people choose their own number of days.
 
 ### 1.9 Design (basic, to iterate on)
 
@@ -311,7 +311,7 @@ Results are in [data-spike/FINDINGS.md](data-spike/FINDINGS.md), and the approac
 - [ ] Follow-ups: hide the difficulty and surface breakdowns when mostly unrecorded, redirect old slugs, show the waymark (later).
 
 **A3. Places to stay along a route**
-- [ ] Decide on the spatial query approach: D1 grid cells or PostGIS through Hyperdrive (deferred until now).
+- [x] Spatial query approach decided: D1 chunked box queries (see 1.6).
 - [ ] `GET /api/routes/:id/places?radius=…&categories=…` (queries the `places-<cc>` database for each country the route passes through).
 - [ ] Map markers plus a list sorted by km along the route, with distance off the route.
 - [ ] Basic category filters.
@@ -408,3 +408,5 @@ None right now. New questions get added here as they come up.
 | — | Data request contact for the `/data` page: **hiking@questionablefocus.com**. | 2026-12-28 |
 | — | Paces: relaxed is 0.8× Tobler speed, average is 1.0×, fast is 1.2×. Times exclude breaks. | 2026-12-28 |
 | — | Variant ways with no relation of their own aren't imported for now. Old slugs redirect through `route_aliases`. | 2026-12-28 |
+| — | **Recommended days replace the pace selector.** Days = total walking hours ÷ a daily walking budget, calibrated so the South Downs Way (the user walked it in 7 days) comes out at 7. Day routes show walking time instead. | 2026-12-28 |
+| Q21 | **Places along a route use D1 first**: chunk the route into boxes, query places in each, then work out exact distances in the Worker and cache the result. PostGIS through Hyperdrive only if that proves too slow. | 2026-12-28 |
