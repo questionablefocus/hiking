@@ -12,7 +12,8 @@ on:
       - ".github/workflows/places-pipeline.yml"
   schedule:
     # Weekly import into production, Mondays 04:17 UTC. Geofabrik builds its extracts each evening,
-    # so this picks up OSM data up to Sunday night.
+    # so this picks up OSM data up to Sunday night. Only what changed is written, within the 40,000-row budget.
+    # Preview is never imported on a schedule: it shares the account's D1 limits with production.
     - cron: "17 4 * * 1"
   workflow_dispatch:
     inputs:
@@ -21,8 +22,16 @@ on:
         type: choice
         options: [production, preview]
         default: production
+      dry_run:
+        description: Only print what would change, writing nothing
+        type: boolean
+        default: false
+      max_rows_written:
+        description: Stop once the changes would cost about this many D1 rows written (the next run carries on)
+        type: number
+        default: 40000
       allow_shrink:
-        description: Swap in the run even if it has under 80% of the places D1 has now
+        description: Load the run even if it deletes over 20% of the live places
         type: boolean
         default: false
 
@@ -62,12 +71,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
-      # Two imports into the same database would clash over places_staging. Never cancel one mid-swap.
+      # Two imports into the same database would diff against the same live data and write the same changes twice.
+      # Never cancel one mid-write.
       group: places-import-${{ inputs.target || 'production' }}
       cancel-in-progress: false
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       TARGET: ${{ inputs.target || 'production' }}
+      DRY_RUN: ${{ inputs.dry_run || false }}
+      MAX_ROWS_WRITTEN: ${{ inputs.max_rows_written || 40000 }}
       ALLOW_SHRINK: ${{ inputs.allow_shrink || false }}
       EXTRACT_URL: https://download.geofabrik.de/europe/united-kingdom-latest.osm.pbf
       EXTRACT_CACHE_PATH: ~/.cache/hiking-data/osm/united-kingdom-latest.osm.pbf # where places-import looks for it
@@ -95,7 +107,8 @@ jobs:
       - name: Import
         working-directory: pipelines/places
         run: |
-          arguments=(--country gb --target "$TARGET")
+          arguments=(--country gb --target "$TARGET" --max-rows-written "$MAX_ROWS_WRITTEN")
+          if [ "$DRY_RUN" = "true" ]; then arguments+=(--dry-run); fi
           if [ "$ALLOW_SHRINK" = "true" ]; then arguments+=(--allow-shrink); fi
           uv run places-import "${arguments[@]}"
       # Saved even when the import fails (e.g. a D1 error), which is exactly when a retry would want it.

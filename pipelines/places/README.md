@@ -62,8 +62,10 @@ A day's OSM edits come to a few hundred changes, about a thousand rows written. 
 [`.github/workflows/places-pipeline.yml`](../../.github/workflows/places-pipeline.yml):
 
 - **Pull requests and pushes to `main`** that touch this package run ruff and pytest.
-- **Weekly, Mondays 04:17 UTC**, it imports the UK into production (`hiking-places-gb`), after the same checks pass.
-- **By hand:** Actions → Places pipeline → Run workflow, with a target (`production` or `preview`) and an optional `allow_shrink`.
+- **Weekly, Mondays 04:17 UTC**, it imports the UK into production (`hiking-places-gb`), after the same checks pass, with the default 40,000-row budget. A week's diff is small. Each run reads all ~158,000 live places, which is why it isn't daily.
+- **By hand:** Actions → Places pipeline → Run workflow, or `gh workflow run places-pipeline.yml -f target=production`. Inputs: `target` (`production` or `preview`), `dry_run`, `max_rows_written` (default 40,000) and `allow_shrink`. Use it to finish a `partial` run before the next Monday.
+
+Preview (`hiking-preview-places-gb`) is never imported on a schedule, because it shares the account's daily D1 limits with production. Run it by hand when a preview needs fresher places; a dry run first shows what it would cost.
 
 The import job installs osmium-tool and the repo's Node dependencies (for Wrangler), and uses the `CLOUDFLARE_API_TOKEN` secret. The PBF is cached with `actions/cache`, keyed on Geofabrik's MD5: the weekly run always downloads a fresh extract, but a retry the same day doesn't. Imports into the same database queue behind each other (concurrency group `places-import-<target>`) and are never cancelled mid-run.
 
