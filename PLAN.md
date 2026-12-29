@@ -344,10 +344,10 @@ Results are in [data-spike/FINDINGS.md](data-spike/FINDINGS.md), and the approac
 - [x] Map markers plus a list sorted by km along the route, with distance off the route.
 - [x] Category chips, a "Useful stops" toggle, and a radius choice.
 
-**A3.1 Places on demand** *(next; also the main fix for D1 reads, see 1.14)*
-- [ ] Opening a route shows **just the route**: no place pins and no places lookup.
-- [ ] The user switches on the types of place they want (campsites, hostels, B&Bs, …, useful stops). Only the types switched on are fetched, one category per request, and cached.
-- [ ] Measure D1 `rows_read` per user action (D1 returns it in each query's `meta`), and keep a budget for it in tests.
+**A3.1 Places on demand** ✅ *(PRs #82, #83, #84)*
+- [x] Opening a route shows **just the route**: no place pins and no places lookup.
+- [x] The user switches on the types of place they want (campsites, hostels, B&Bs, …, useful stops). Only the types switched on are fetched, one category per request, and cached.
+- [x] Measure D1 `rows_read` per user action (D1 returns it in each query's `meta`), and keep a budget for it in tests.
 - [ ] *Deferred until accounts:* remember the user's preferred place types, so they don't have to choose them again.
 
 **A4. Multi-day planner v1** ✅ *(PRs #63, #65, #67, #71; saving and sharing in #69)*
@@ -357,17 +357,18 @@ Results are in [data-spike/FINDINGS.md](data-spike/FINDINGS.md), and the approac
 - [x] Manual adjustment: drag a day's end, or choose a different overnight stop.
 - [x] Itinerary with day stats, stops along the way and mini profiles. Days are drawn on the map.
 - [x] GPX export (one track, or one per day) and a printable view.
-- [ ] Save and share by link (PR #69).
+- [x] Save and share by link (PR #69).
 
-**A4.2 Planning UX v2** *(after A3.1)*
+**A4.2 Planning UX v2** ✅ *(PRs #86, #87, #88, #92)*
 The user decides; the app shows the options.
-- [ ] **Inputs:** how many days, and/or how far to walk per day. Either one sets the other, and both can be adjusted for each day.
-- [ ] **See the segments:** each day's stretch on the map and the profile, with its distance, climb and walking time.
-- [ ] **Places near each night's stop:** places within a window around each day's end, by the place types the user has switched on. This is visual only: no ranking and no automatic choice. Lookups cover only these windows, not the whole route.
-- [ ] **Star places** to add them to the plan: any number per night, as options.
-- [ ] **Plan summary:** a written-up overview for organising. For each night, the day's stats and the starred options (name, type, distance off route, website, phone, OSM link). Printable and shareable.
-- [ ] **Data model:** a plan stays independent of the routes and places data. It **references** them by ID (route ID and slug, place IDs) and stores a small snapshot of each starred place (name, category, position), so the plan still reads correctly if the source data changes. It's versioned JSON in `core.plans`, with a schema version bump from v1.
-- [ ] The v1 automatic rules ("prefer campsites", "indoor every Nth night") become optional helpers, or are dropped if v2 makes them unnecessary.
+- [x] **Inputs:** how many days, and/or how far to walk per day. Either one sets the other, and both can be adjusted for each day.
+- [x] **See the segments:** each day's stretch on the map and the profile, with its distance, climb and walking time.
+- [x] **Places near each night's stop:** places within a window around each day's end, by the place types the user has switched on. This is visual only: no ranking and no automatic choice. Lookups cover only these windows, not the whole route.
+- [x] **Star places** to add them to the plan: any number per night, as options.
+- [x] **Plan summary:** a written-up overview for organising. For each night, the day's stats and the starred options (name, type, distance off route, website, phone, OSM link). Printable and shareable.
+- [x] **Data model:** a plan stays independent of the routes and places data. It **references** them by ID (route ID and slug, place IDs) and stores a small snapshot of each starred place (name, category, position), so the plan still reads correctly if the source data changes. It's versioned JSON in `core.plans`, with a schema version bump from v1.
+- [x] The v1 automatic rules ("prefer campsites", "indoor every Nth night") become optional helpers, or are dropped if v2 makes them unnecessary.
+- [ ] Follow-ups: type a distance for an individual day (only dragging the day's end is built so far); give unnamed places a better label than repeating their type.
 
 **A5. Offline** *(parked: a nice-to-have)*
 - [x] Self-hosted Protomaps basemap built and behind a switch (PRs #62, #64, #68). **Parked:** production stays on OpenFreeMap. The preference is to use someone else's hosted tiles rather than host our own. The monthly refresh schedule is off (PR #77). The branch that moves tiles to a public bucket (`gobbledygook88/basemap-public`) is unmerged.
@@ -458,3 +459,4 @@ None right now. New questions get added here as they come up.
 | — | **Planning UX v2 (A4.2):** days and/or distance per day, visible segments, unranked places near each night, starred places, and a plan summary. Plans reference routes and places by ID with snapshots, and are never coupled to them. | 2026-12-29 |
 | — | **Basemap parked.** Prefer someone else's hosted tiles over hosting our own. The places lookup is separate from map tiles and still needed. | 2026-12-29 |
 | Q29/Q31 | **Repo made public** (2026-12-29) after the org's free GitHub Actions minutes for December ran out. Hiking used ~1,490 of 2,000 in two days, almost all on CI. Public repos get unlimited minutes. The ODbL 4.6 "method" is now public in the repo; data dumps on request via hiking@questionablefocus.com still stand. The user plans to make the repo private again in future, so CI is being made cheaper anyway: docs-only changes skip CI, superseded runs are cancelled, e2e runs only on app changes, `main` only deploys, and previews need a `preview` label. | 2026-12-29 |
+| — | Planner v2 replaces v1 entirely. v1 plans return 404, and v1's automatic rules ("prefer campsites", "indoors every Nth night") are dropped. Starred places are a flat list of snapshots, grouped under the night within 3 km of them; any others show under "Other starred places". Up to 40 walking days and 300 starred places per plan. | 2026-12-29 |
