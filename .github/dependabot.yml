@@ -8,6 +8,10 @@ updates:
       npm-dependencies:
         patterns: ["*"]
     open-pull-requests-limit: 5
+    ignore:
+      # v2 needs cloudflare.config.ts and the cf CLI, and can't be deployed by Wrangler (see PLAN.md decisions log).
+      - dependency-name: "@cloudflare/vite-plugin"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     # Workflows, plus the composite actions they use.
