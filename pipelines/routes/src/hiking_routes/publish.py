@@ -1,13 +1,14 @@
 """Load a run into D1 and R2 with Wrangler, for one target: local, preview or production.
 
-Order matters, so the app never sees a row whose objects aren't there yet:
-1. upload the R2 objects that changed;
-2. run the D1 import SQL (upsert, delete routes that dropped out);
-3. delete the R2 objects of routes that dropped out, and check the name search index (rebuilding it only if it
-   has drifted, e.g. after a VACUUM renumbered rowids);
-4. save the manifest: every object's key and SHA-256, so the next run uploads only what changed. A run with
-   unchanged OSM data produces identical bytes, so a weekly run uploads only the routes that were edited.
-   Delete routes/_manifest.json from the bucket to force a full upload.
+1. Read the live routes rows and aliases, and work out the changes that fit this run's write budget (d1_diff).
+   A dry run stops here and reports them.
+2. Upload the R2 objects whose content changed (compared with the manifest of SHA-256s saved by the last run),
+   except those of rows whose change is still pending, so a row never points at objects newer than itself.
+3. Load the changes into D1 (one SQL file, ending with the import_runs row).
+4. Delete the R2 objects of routes that were removed, check the name search index, and save the manifest.
+
+A run with unchanged OSM data writes no route rows and uploads nothing. Delete routes/_manifest.json from the
+bucket to force every object to be uploaded again.
 """
 
 import hashlib
@@ -15,11 +16,14 @@ import json
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
 
+from .d1_diff import describe, live_json_rows, read_live_state
+from .d1_import import ImportBatch, Provenance, prepare_import, write_import_sql
 from .r2_objects import R2Object
+from .route_rows import RouteRow
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 MANIFEST_KEY = "routes/_manifest.json"
@@ -54,35 +58,72 @@ TARGETS: dict[TargetName, Target] = {
 }
 
 
-def publish(target: Target, objects: list[R2Object], objects_root: Path, import_sql: Path) -> None:
-    previous_keys = existing_object_keys(target)
-    manifest = {obj.key: _sha256(obj.body) for obj in objects}
+@dataclass(frozen=True)
+class RunToPublish:
+    rows: list[RouteRow]
+    objects: list[R2Object]
+    objects_root: Path  # the objects laid out by key
+    provenance: Provenance
+
+
+def publish(
+    target: Target, run: RunToPublish, work_dir: Path, *, max_rows_written: int, dry_run: bool = False
+) -> ImportBatch:
+    live = read_live_state(lambda sql: live_json_rows(_d1_command(target, sql)))
+    batch = prepare_import(live, run.rows, run.provenance, max_rows_written)
+    print(describe(batch.applied, batch.pending))
+    if dry_run:
+        return batch
+
     uploaded = read_manifest(target)
-    changed = [obj for obj in objects if uploaded.get(obj.key) != manifest[obj.key]]
-    print(
-        f"Uploading {len(changed)} of {len(objects)} objects to {target.bucket} ({target.name}); the rest are unchanged"
-    )
+    hashes = {obj.key: _sha256(obj.body) for obj in run.objects}
+    pending_ids = {row_id for unit in batch.pending for row_id in unit.written_ids}
+    held_back = _object_keys([asdict(row) for row in run.rows if row.id in pending_ids])
+    changed = [obj for obj in run.objects if uploaded.get(obj.key) != hashes[obj.key] and obj.key not in held_back]
+    print(f"Uploading {len(changed)} of {len(run.objects)} objects to {target.bucket} ({target.name})")
     with ThreadPoolExecutor(target.upload_threads) as pool:
-        list(pool.map(lambda obj: put_object(target, obj, objects_root / obj.key), changed))
-    print(f"Loading {import_sql.name} into {target.database} ({target.name})")
-    _wrangler("d1", "execute", target.database, target.location_flag, "--yes", "--file", str(import_sql.resolve()))
-    repair_search_index_if_needed(target)
-    stale_keys = sorted(previous_keys - manifest.keys())
-    if stale_keys:
-        print(f"Deleting {len(stale_keys)} objects of routes that dropped out")
+        list(pool.map(lambda obj: put_object(target, obj, run.objects_root / obj.key), changed))
+
+    import_sql = write_import_sql(batch, work_dir / "import.sql")
+    print(f"Loading {import_sql.name} into {target.database} ({target.name}), status {batch.status}")
+    load_output = _wrangler(
+        "d1",
+        "execute",
+        target.database,
+        target.location_flag,
+        "--yes",
+        "--file",
+        str(import_sql.resolve()),
+        capture=True,
+    )
+    print(load_output.strip().splitlines()[-1] if load_output.strip() else "")
+
+    removed = sorted(_object_keys([row for unit in batch.applied for row in unit.deleted_rows]) - hashes.keys())
+    if removed:
+        print(f"Deleting {len(removed)} objects of routes that were removed")
         with ThreadPoolExecutor(target.upload_threads) as pool:
-            list(pool.map(lambda key: delete_object(target, key), stale_keys))
-    write_manifest(target, manifest)
+            list(pool.map(lambda key: delete_object(target, key), removed))
+    warn_if_search_index_drifted(target)
+    manifest = {key: digest for key, digest in uploaded.items() if key not in removed}
+    manifest |= {obj.key: hashes[obj.key] for obj in changed}
+    if manifest != uploaded:
+        write_manifest(target, manifest)
+    return batch
 
 
-def repair_search_index_if_needed(target: Target) -> None:
-    """routes_fts is kept in step by triggers. Its integrity check fails if it has drifted from routes (its
-    external content is keyed on rowid), and only then is it rebuilt: a rebuild rewrites the whole index."""
+def _object_keys(rows: list[dict]) -> set[str]:
+    """R2 keys of rows, as read from D1 or as RouteRow fields."""
+    return {row[key] for row in rows for key in ("geometry_key", "profile_key")}
+
+
+def warn_if_search_index_drifted(target: Target) -> None:
+    """routes_fts follows routes through its triggers. Its integrity check (reads only) fails if it has drifted,
+    e.g. after a VACUUM renumbered rowids. A rebuild rewrites the whole index (thousands of rows written), so it's
+    left to a person: INSERT INTO routes_fts (routes_fts) VALUES ('rebuild')."""
     try:
         _d1_command(target, "INSERT INTO routes_fts (routes_fts) VALUES ('integrity-check')")
     except RuntimeError:
-        print("Name search index had drifted from routes; rebuilding it")
-        _d1_command(target, "INSERT INTO routes_fts (routes_fts) VALUES ('rebuild')")
+        print("WARNING: the routes name search index has drifted from routes; rebuild it by hand (see docs/schema.md)")
 
 
 def _d1_command(target: Target, sql: str) -> str:
@@ -110,14 +151,6 @@ def write_manifest(target: Target, manifest: dict[str, str]) -> None:
 
 def _sha256(body: bytes) -> str:
     return hashlib.sha256(body).hexdigest()
-
-
-def existing_object_keys(target: Target) -> set[str]:
-    """R2 keys of the routes already loaded. The database is the index: R2 holds nothing else under routes/
-    except the manifest."""
-    output = _d1_command(target, "SELECT geometry_key, profile_key FROM routes")
-    rows = json.loads(output)[0]["results"]
-    return {key for row in rows for key in (row["geometry_key"], row["profile_key"])}
 
 
 def put_object(target: Target, obj: R2Object, path: Path) -> None:

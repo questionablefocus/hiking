@@ -7,14 +7,13 @@ import json
 
 import pytest
 
-from hiking_routes.d1_import import Provenance
-from hiking_routes.discovery import plan_run
-from hiking_routes.importer import measure_families, stitch_families, write_run_files
-from hiking_routes.osm_model import load_route_data
+from hiking_routes.d1_diff import read_live_state
+from hiking_routes.d1_import import DEFAULT_MAX_ROWS_WRITTEN, prepare_import, write_import_sql
 
 from .core_database import migrated_core_database
 from .dem_fixtures import write_dem
-from .osm_fixtures import ROUTE_ID, OsmFixture, configured_route, run_config
+from .osm_fixtures import ROUTE_ID, OsmFixture, configured_route
+from .run_fixtures import build_test_run, osm_for_test_way, rename_relation
 
 
 @pytest.fixture
@@ -27,39 +26,22 @@ def sampler(tmp_path):
     return write_dem(tmp_path / "dem.tif", lambda lons: 100 + 10_000 * lons)  # climbs 100 m west to east
 
 
-def osm_for_test_way() -> OsmFixture:
-    """Test Way: a superroute of two stages, west to east, with a high-route variant."""
-    osm = OsmFixture()
-    osm.path_along(10, 100, [0.000, 0.005], sac_scale="hiking", surface="gravel")
-    osm.path_along(11, 200, [0.005, 0.008, 0.010], sac_scale="mountain_hiking")
-    osm.node(400, 0.0065, 51.001)
-    osm.way(20, [osm.ways[10][0][1], 400, osm.ways[11][0][1]])
-    osm.relation(2, [("w", 10, "")], type="route", name="Test Way (West)")
-    osm.relation(3, [("w", 11, "")], type="route", name="Test Way (East)")
-    osm.relation(4, [("w", 20, "")], type="route", name="Test Way High Route")
-    osm.relation(
-        ROUTE_ID,
-        [("r", 2, ""), ("r", 3, ""), ("r", 4, "alternative")],
-        type="superroute",
-        route="hiking",
-        network="nwn",
-        name="Test Way",
-        ref="TW",
-        distance="0.7 km",
-        operator="Test Trails",
-    )
-    return osm
-
-
-def run_import(osm: OsmFixture, tmp_path, sampler, database, routes=None, imported_at="2026-12-28T12:00:00Z"):
-    data = load_route_data(osm.write(tmp_path / "route.osm"))
-    config = run_config(routes or [configured_route()])
-    provenance = Provenance(config.source, source_timestamp="2026-12-27T21:21:36Z", started_at=imported_at)
-    families, _ = stitch_families(plan_run(config, data.relations, discover=False), data)
-    output = measure_families(families, sampler, config.country, provenance)
-    files = write_run_files(output, tmp_path / f"run-{imported_at}")
-    database.executescript(files.import_sql.read_text())
-    return output, files
+def run_import(
+    osm: OsmFixture,
+    tmp_path,
+    sampler,
+    database,
+    routes=None,
+    imported_at="2026-12-28T12:00:00Z",
+    max_rows_written=DEFAULT_MAX_ROWS_WRITTEN,
+):
+    """The whole job against SQLite standing in for D1: build the run, diff it with the live rows, load the SQL."""
+    output, files = build_test_run(osm, tmp_path, sampler, routes, imported_at)
+    provenance = output.provenance
+    live = read_live_state(lambda sql: [dict(row) for row in database.execute(sql)])
+    batch = prepare_import(live, output.rows, provenance, max_rows_written)
+    database.executescript(write_import_sql(batch, tmp_path / f"run-{imported_at}" / "import.sql").read_text())
+    return output, files, batch
 
 
 def rows_by_slug(database) -> dict[str, dict]:
@@ -105,7 +87,7 @@ def test_a_run_loads_the_route_its_stages_and_variants_with_measurements(tmp_pat
 
 
 def test_each_row_gets_a_simplified_line_and_an_elevation_profile(tmp_path, sampler, database):
-    output, files = run_import(osm_for_test_way(), tmp_path, sampler, database)
+    output, files, _ = run_import(osm_for_test_way(), tmp_path, sampler, database)
 
     assert len(output.objects) == 2 * len(output.rows)
     geometry = json.loads((files.objects_root / "routes/osm-relation-1/geometry.geojson").read_text())
@@ -119,14 +101,16 @@ def test_each_row_gets_a_simplified_line_and_an_elevation_profile(tmp_path, samp
     assert profile["piece_starts"] == []
 
 
-def test_running_the_same_import_again_changes_nothing(tmp_path, sampler, database):
+def test_running_the_same_import_again_writes_nothing_but_the_run_record(tmp_path, sampler, database):
     run_import(osm_for_test_way(), tmp_path, sampler, database)
     first = rows_by_slug(database)
+    changes_before = database.total_changes
 
-    run_import(osm_for_test_way(), tmp_path, sampler, database)
+    _, _, batch = run_import(osm_for_test_way(), tmp_path, sampler, database, imported_at="2027-01-04T12:00:00Z")
 
     assert rows_by_slug(database) == first
-    assert database.execute("SELECT count(*) FROM routes_staging").fetchone()[0] == 0
+    assert batch.applied == []
+    assert database.total_changes - changes_before == 1  # the import_runs row
 
 
 def test_rows_that_drop_out_of_the_run_are_deleted(tmp_path, sampler, database):
@@ -194,12 +178,6 @@ def test_names_with_quotes_are_stored_as_written(tmp_path, sampler, database):
 
     names = [row["name"] for row in database.execute("SELECT name FROM routes WHERE kind = 'route'")]
     assert names == ["Wainwright's Way; DROP TABLE routes; --"]
-
-
-def rename_relation(osm: OsmFixture, relation_id: int, name: str) -> OsmFixture:
-    members, tags = osm.relations[relation_id]
-    osm.relations[relation_id] = (members, {**tags, "name": name})
-    return osm
 
 
 def current_slug_for(database, old_slug: str) -> str | None:

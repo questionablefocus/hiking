@@ -29,9 +29,28 @@ A run:
 2. cuts those relations out with `osmium getid --add-referenced` and stitches each route, its stages (direct stage sub-relations) and its variants (relations it lists with a non-main role, plus `variant_relation_ids` from the config) into lines, walked in the route's direction and numbered by where they start along it. Variant *ways* inside a route relation (ways with an `alternative`-style role but no relation of their own, such as the South West Coast Path's 108 and the Coast to Coast's 56) are intentionally not imported yet: they have no ID to key a row on;
 3. downloads the Copernicus tiles they cross and samples a profile every 25 m;
 4. writes the rows as SQL and the R2 objects (`routes/osm-relation-<id>/geometry.geojson` simplified to 10 m, and `…/profile.json`) to `~/.cache/hiking-data/work/routes-import/`;
-5. uploads the objects whose content changed (a manifest at `routes/_manifest.json` in the bucket holds every object's SHA-256; delete it to force a full upload), loads the SQL with `wrangler d1 execute --file` (upsert by ID, writing only rows that changed; delete what dropped out; record aliases for recreated relations and old slugs; log the run in `import_runs`), checks the name search index (rebuilding it only if it drifted), then deletes the objects of routes that dropped out and saves the new manifest.
+5. reads the live `routes` rows and aliases from D1 and works out the changes (`d1_diff.py`), then applies as many as fit the run's write budget: uploads the R2 objects whose content changed (a manifest at `routes/_manifest.json` holds every object's SHA-256; delete it to force a full upload), loads the changes with `wrangler d1 execute --file`, records the run in `import_runs`, deletes the objects of removed routes and checks the name search index. `--dry-run` stops after reporting the changes.
 
-It's idempotent: running it twice leaves the same rows. A run with nothing changed writes about 2,300 D1 rows (the staging table) instead of re-writing every route; the first UK run measured 10,290. Slugs are deterministic: configured routes take theirs from the config, other routes are named after their OSM `name` (or `ref`), stages and variants after their own name (prefixed with the route's slug), and any clash gets the relation ID appended. Slugs are given out to the configured routes' families first, so adding routes never changes a pilot slug; the newcomer gets the relation ID instead. (Appending a county would need admin boundaries, which the job doesn't read.)
+It's idempotent: a run with nothing to change writes only its `import_runs` row and uploads nothing.
+
+### D1 write budget
+
+The account is on Cloudflare's free plan: D1 allows **100,000 rows written a day** across every database (production and preview together), resetting at 00:00 UTC, and imports get about 60,000 of that. So the import writes only what changed, and each run has a budget, `--max-rows-written` (default **20,000**; the workflow input `max_rows_written`).
+
+- Changes are applied one route family at a time, in a fixed order: removed routes first (stages and variants before their route), then changed families with `nwn` routes first, then `iwn`, then `rwn`, by relation ID; within a family the route comes before its stages and variants. A run stops before the first family that would go over the budget, so it never leaves a stage without its route or a family half-written.
+- A run that stops early is recorded in `import_runs` as `partial`, with `pending_changes`; the next run carries on from the live data. The workflow runs weekly (Mondays 05:17 UTC); a change bigger than one budget can be finished sooner with extra `workflow_dispatch` runs, at most one per UTC day.
+- The R2 objects of rows still pending aren't uploaded yet, so a row never points at objects newer than itself.
+
+D1 counts the row plus each index entry a write touches, and the FTS triggers write to `routes_fts`'s shadow tables. The estimates used for the budget (`ESTIMATED_ROWS_WRITTEN` in `d1_diff.py`):
+
+| Statement | Estimated rows written | Why |
+|---|---|---|
+| Insert a route row | 8 | the row, 4 index entries (primary key, slug, bbox, parent), ~3 for the FTS insert trigger |
+| Delete a route row | 8 | the same in reverse |
+| Update a route row | 1 + 2 per changed index + 6 if `name` or `ref` changed | only the changed columns are set, so untouched indexes and the FTS trigger don't fire |
+| Alias row, parked slug, `import_runs` row | 2–4 | |
+
+The first measured run (before this design) wrote 10,290 rows to re-load 1,143 unchanged rows through a staging table and rebuild the search index, roughly 4 rows per row upsert plus about 1 per row for the index rebuild, which these estimates follow with some margin. Each load prints Wrangler's own count of rows written, to check them against.
 
 ### Routes, stages and variants
 
@@ -72,7 +91,8 @@ Climb uses a **3 m hysteresis threshold**: keep a reference height, and count a 
 | `geo.py` | Geodesic distances, and a UTM projection for working in metres. |
 | `dem.py`, `elevation.py` | Copernicus tiles and height lookup; the 25 m profile and the 3 m climb rule. |
 | `route_rows.py`, `slugs.py`, `r2_objects.py` | The `core.routes` row, its slug, and its two R2 objects. |
-| `d1_import.py`, `publish.py` | The import SQL, and loading it all with Wrangler. |
+| `d1_diff.py`, `d1_import.py`, `d1_sql.py` | The changes against the live rows (ordered, budgeted units), the SQL file that applies them, SQL literals. |
+| `publish.py` | Reads the live data, uploads changed objects and loads the changes with Wrangler. |
 | `seed.py` | `--target seed`: the run as files for the app's seed loaders. |
 
 ## Development

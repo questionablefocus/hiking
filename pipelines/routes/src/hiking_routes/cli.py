@@ -9,8 +9,10 @@ import os
 from pathlib import Path
 
 from .config import load_run_config
+from .d1_diff import describe
+from .d1_import import DEFAULT_MAX_ROWS_WRITTEN, ImportBatch
 from .importer import build_run, write_run_files
-from .publish import TARGETS, publish
+from .publish import TARGETS, RunToPublish, publish
 from .seed import DEFAULT_SEED_DIR, write_seed
 
 DEFAULT_CACHE_DIR = Path(os.environ.get("HIKING_DATA_CACHE", Path.home() / ".cache" / "hiking-data"))
@@ -32,6 +34,15 @@ def main() -> None:
         action="store_true",
         help="import only the routes the config lists (the pilot), not every route in its networks; implied by seed",
     )
+    parser.add_argument(
+        "--max-rows-written",
+        type=int,
+        default=DEFAULT_MAX_ROWS_WRITTEN,
+        help=f"D1 rows-written budget (default {DEFAULT_MAX_ROWS_WRITTEN:,}); changes over it wait for the next run",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="read the live data and report the changes, write nothing"
+    )
     arguments = parser.parse_args()
 
     discover = not (arguments.configured_only or arguments.target == "seed")
@@ -40,11 +51,21 @@ def main() -> None:
         write_seed(output, arguments.seed_dir)
         print(f"Wrote {len(output.rows)} rows to {arguments.seed_dir}")
         return
-    files = write_run_files(output, arguments.cache_dir / "work" / "routes-import")
+    work_dir = arguments.cache_dir / "work" / "routes-import"
+    files = write_run_files(output, work_dir)
     print(f"Quality report: {files.quality_report}")
-    publish(TARGETS[arguments.target], output.objects, files.objects_root, files.import_sql)
-    print(f"Imported {len(output.rows)} rows into {arguments.target}")
-    add_to_github_step_summary(files.quality_report.read_text())
+    run = RunToPublish(output.rows, output.objects, files.objects_root, output.provenance)
+    batch = publish(
+        TARGETS[arguments.target], run, work_dir, max_rows_written=arguments.max_rows_written, dry_run=arguments.dry_run
+    )
+    outcome = "Dry run, nothing written" if arguments.dry_run else f"Import {batch.status}"
+    print(f"{outcome}: {len(output.rows)} rows in the run ({arguments.target})")
+    add_to_github_step_summary(_changes_summary(batch, dry_run=arguments.dry_run) + files.quality_report.read_text())
+
+
+def _changes_summary(batch: ImportBatch, *, dry_run: bool) -> str:
+    heading = "Changes (dry run, not applied)" if dry_run else f"Changes ({batch.status})"
+    return f"## {heading}\n\n{describe(batch.applied, batch.pending)}\n\n"
 
 
 def add_to_github_step_summary(markdown: str) -> None:
