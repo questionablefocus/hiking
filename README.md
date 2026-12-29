@@ -172,12 +172,14 @@ Table definitions are in [docs/schema.md](docs/schema.md).
 | **Worker tests** | The app (`app/`, `workers/`, `public/`, `migrations/`, `fixtures/`, `scripts/`, `package.json`, `pnpm-lock.yaml`, `.nvmrc`, `.dev.vars.example`, the Vite, React Router, TypeScript and Wrangler config), `test/`, `vitest.config.ts`, or CI itself (`ci.yml`, `.github/actions/`) |
 | **End-to-end tests** | The app, `e2e/`, `playwright.config.ts`, or CI itself |
 
-A docs-only PR runs none of them. The Playwright browser and the pnpm store are cached between runs. When the browser tests ran and every check passed, CI also:
+A docs-only PR runs none of them. The Playwright browser and the pnpm store are cached between runs.
+
+**PR previews, on request.** Add the **`preview`** label to a PR (`gh pr edit <number> --add-label preview`) to get a preview. The PR preview workflow (`.github/workflows/preview.yml`) then:
 1. applies D1 migrations to the preview databases
 2. deploys a [Workers Preview](https://developers.cloudflare.com/workers/previews/) named `pr-<number>` at `https://pr-<number>-hiking.questionable-focus.workers.dev`
 3. comments the URL on the PR
 
-The preview is deleted when the PR closes.
+Every later push to the PR redeploys it while the label is on. Removing the label, or closing or merging the PR, deletes the preview and says so in the same comment. The preview deploys without waiting for CI's checks. Forked and Dependabot PRs never get a preview, because they don't get the deploy token.
 
 **Merging to `main`.** The same checks run on the merge, then CI applies D1 migrations to the production databases, deploys to https://hiking.questionablefocus.com and checks that `/api/health` reports the new commit.
 
@@ -191,7 +193,7 @@ PR runs are cancelled when a newer commit arrives. A production deploy that has 
 
 ### Merging
 
-Merge a PR only when **CI result** is green. It's the last job in CI and passes when every check above passed or was skipped as not needed, and fails when any failed or was cancelled. It always reports, even on a docs-only PR. **Deploy PR preview** isn't part of the rule (it's skipped for Dependabot and forked PRs), but a failing one still needs a look before merging. Nor are the path-filtered workflows (**Data spike (ruff and pytest)** and the pipelines' tests), which only run when their own files change; if one ran, it should be green too.
+Merge a PR only when **CI result** is green. It's the last job in CI and passes when every check above passed or was skipped as not needed, and fails when any failed or was cancelled. It always reports, even on a docs-only PR. **Deploy PR preview** isn't part of the rule (it only runs on request), but a failing one still needs a look before merging. Nor are the path-filtered workflows (**Data spike (ruff and pytest)** and the pipelines' tests), which only run when their own files change; if one ran, it should be green too.
 
 GitHub doesn't enforce this yet: require **CI result** (from GitHub Actions) on `main`, block force pushes and deletion, and don't require reviews.
 
@@ -230,7 +232,7 @@ CI deploys need one repository secret, `CLOUDFLARE_API_TOKEN`. Deploy jobs fail 
 
 The account ID is set in `wrangler.jsonc`, so no account ID secret is needed.
 
-The preview deploy runs a PR's own code with this token, so anyone who can push a branch to the repo can deploy. Keep push access to trusted collaborators. Forked and Dependabot PRs never get the token, so they skip the preview.
+The preview deploy runs a PR's own code with this token, so anyone who can push a branch to the repo can deploy. Keep push access to trusted collaborators. Forked and Dependabot PRs never get the token, so they never get a preview, even with the `preview` label.
 
 ### Dependency updates
 

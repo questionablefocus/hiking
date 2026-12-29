@@ -1,0 +1,110 @@
+name: PR preview
+
+# A PR gets a Workers Preview only while it has the `preview` label: adding the label deploys one, later pushes
+# redeploy it, and removing the label or closing the PR deletes it. Forked and Dependabot PRs never get one: they
+# don't get repository secrets.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled, closed]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-preview:
+    name: Deploy PR preview
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login != 'dependabot[bot]'
+      && (
+        (github.event.action == 'labeled' && github.event.label.name == 'preview')
+        || (contains(fromJSON('["opened", "reopened", "synchronize"]'), github.event.action)
+          && contains(github.event.pull_request.labels.*.name, 'preview'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      # Shared by both jobs, so a newer push, removing the label or closing the PR cancels a deploy in flight. Events
+      # that leave the preview alone (other labels, pushes to unlabelled PRs) skip both jobs, so they cancel nothing.
+      group: pr-preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/require-cloudflare-token
+      - uses: ./.github/actions/setup
+      - run: pnpm db:migrate:preview
+      - run: pnpm build
+        env:
+          APP_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+      - id: deploy
+        name: Deploy preview
+        env:
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.ndjson
+        run: |
+          pnpm exec wrangler preview --name "$PREVIEW_NAME" --tag "${HEAD_SHA::7}"
+          url=$(jq -er 'select(.type == "preview") | .preview_urls[0]' "$WRANGLER_OUTPUT_FILE_PATH")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Comment the preview URL on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          gh pr comment "$PR_NUMBER" --edit-last --create-if-none \
+            --body "Preview deployed: $PREVIEW_URL (commit ${HEAD_SHA::7}). Health check: $PREVIEW_URL/api/health"
+
+  delete-preview:
+    name: Delete PR preview
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login != 'dependabot[bot]'
+      && (
+        (github.event.action == 'unlabeled' && github.event.label.name == 'preview')
+        || (github.event.action == 'closed' && contains(github.event.pull_request.labels.*.name, 'preview'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      # Shared with deploy-preview.
+      group: pr-preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/require-cloudflare-token
+      - uses: ./.github/actions/setup
+      - name: Delete the preview, if one was deployed
+        run: |
+          if output=$(pnpm exec wrangler preview delete --name "$PREVIEW_NAME" --skip-confirmation 2>&1); then
+            echo "$output"
+          elif grep -q "code: 10025" <<< "$output"; then
+            echo "No preview named $PREVIEW_NAME to delete."
+          else
+            echo "$output"
+            exit 1
+          fi
+      - name: Say on the PR that the preview is gone
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr comment "$PR_NUMBER" --edit-last --create-if-none \
+            --body "Preview deleted: the \`preview\` label was removed or the PR closed."
