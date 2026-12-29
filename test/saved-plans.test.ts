@@ -151,7 +151,6 @@ describe("a saved plan's page", () => {
     expect(html).toMatch(/<meta name="description" content="163\.6 km in 8 days, about 36 h of walking\. Nights at /);
     expect(html).toContain("Day 4: rest day");
     for (const name of nightNames) expect(html).toContain(name.replaceAll("&", "&amp;").replaceAll("'", "&#x27;"));
-    expect(html).toContain(`href="/routes/south-downs-way/plan?from=${body.id}"`);
   });
 
   it("still shows each night's place after it has gone from the places data", async () => {

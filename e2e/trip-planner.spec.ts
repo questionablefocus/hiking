@@ -10,6 +10,13 @@ function settings(page: Page) {
   return page.getByRole("region", { name: "Trip settings" });
 }
 
+/** Types a number of days and presses Enter, which is when the trip is re-split. */
+async function setDays(page: Page, days: string) {
+  const field = settings(page).getByRole("spinbutton", { name: "Days" });
+  await field.fill(days);
+  await field.press("Enter");
+}
+
 function day(page: Page, dayNumber: number) {
   return itinerary(page).getByRole("listitem", { name: `Day ${dayNumber}`, exact: true });
 }
@@ -19,7 +26,7 @@ async function openPlanner(page: Page) {
   await expect(itinerary(page)).toBeVisible({ timeout: 20_000 });
 }
 
-test("planning a trip from a route page splits the South Downs Way into 7 days with somewhere to stay each night", async ({
+test("planning a trip from a route page splits the South Downs Way into 7 days, with a stop each night", async ({
   page,
 }) => {
   await page.goto("/routes/south-downs-way");
@@ -28,16 +35,20 @@ test("planning a trip from a route page splits the South Downs Way into 7 days w
   await expect(page).toHaveURL(/\/routes\/south-downs-way\/plan$/);
   await expect(itinerary(page)).toContainText("7 days · 163.6 km", { timeout: 20_000 });
   await expect(itinerary(page).getByText(/^Night \d$/)).toHaveText([1, 2, 3, 4, 5, 6].map((night) => `Night ${night}`));
-  await expect(itinerary(page)).not.toContainText("No accommodation found nearby");
   await expect(day(page, 7)).toContainText("You've arrived.");
 });
 
-test("a different number of days re-plans the trip", async ({ page }) => {
+test("a different number of days re-splits the trip, and so does a distance a day", async ({ page }) => {
   await openPlanner(page);
 
-  await settings(page).getByRole("spinbutton", { name: "Days" }).fill("9");
-
+  await setDays(page, "9");
   await expect(itinerary(page)).toContainText("9 days · 163.6 km");
+
+  const distanceADay = settings(page).getByRole("spinbutton", { name: "km a day" });
+  await distanceADay.fill("30");
+  await distanceADay.press("Enter");
+  await expect(itinerary(page)).toContainText("6 days · 163.6 km");
+  await expect(settings(page).getByRole("spinbutton", { name: "Days" })).toHaveValue("6");
 });
 
 test("walking in reverse starts at the far end", async ({ page }) => {
@@ -48,28 +59,62 @@ test("walking in reverse starts at the far end", async ({ page }) => {
   await expect(day(page, 1)).toContainText("163.6 km to");
 });
 
-test("staying somewhere else on a night moves that day's end", async ({ page }) => {
-  await openPlanner(page);
-  const dayWithChoices = itinerary(page)
-    .getByRole("listitem")
-    .filter({ has: page.getByText(/^Other places nearby/) })
-    .first();
-  await dayWithChoices.getByText(/^Other places nearby/).click();
-  const alternative = dayWithChoices.getByRole("listitem").first();
-  const alternativeName = (await alternative.locator("span > span").first().textContent())!;
-
-  await alternative.getByRole("button", { name: "Stay here" }).click();
-
-  await expect(dayWithChoices.locator("p.font-semibold").filter({ hasText: alternativeName }).first()).toBeVisible();
-});
-
-test("a rest day adds a day without adding distance", async ({ page }) => {
+test("a rest day adds a day without adding distance, and stays when the trip is re-split", async ({ page }) => {
   await openPlanner(page);
 
   await day(page, 3).getByLabel("Rest day after this night").check();
 
   await expect(itinerary(page)).toContainText("8 days · including 1 rest day · 163.6 km");
   await expect(day(page, 4)).toContainText("Day 4: rest day");
+
+  const daysField = settings(page).getByRole("spinbutton", { name: "Days" });
+  await daysField.selectText();
+  await daysField.pressSequentially("10");
+  await daysField.press("Enter");
+
+  await expect(itinerary(page)).toContainText("11 days · including 1 rest day · 163.6 km");
+  await expect(day(page, 4)).toContainText("Day 4: rest day");
+});
+
+test("places near each night are looked up only once a kind is switched on, around each night's stop", async ({
+  page,
+}) => {
+  const placesRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/places?")) placesRequests.push(request.url());
+  });
+  await openPlanner(page);
+  await expect(itinerary(page).getByText("Switch on kinds of place to see what's near this stop.")).toHaveCount(6);
+  expect(placesRequests).toEqual([]);
+
+  await settings(page).getByRole("button", { name: "Campsites" }).click();
+
+  await expect(
+    itinerary(page)
+      .getByRole("button", { name: /^Star / })
+      .first(),
+  ).toBeVisible({ timeout: 20_000 });
+  expect(placesRequests).toHaveLength(6);
+  for (const url of placesRequests) expect(new URL(url).searchParams.get("near")).toMatch(/^\d+(\.5)?$/);
+});
+
+test("a starred place stays with the plan when the days change, under other starred places", async ({ page }) => {
+  await openPlanner(page);
+  await settings(page).getByRole("button", { name: "Campsites" }).click();
+  const starButtons = itinerary(page).getByRole("button", { name: /^Star / });
+  await expect(starButtons.first()).toBeVisible({ timeout: 20_000 });
+  const starName = (await starButtons.first().getAttribute("aria-label"))!;
+  const starFor = (scope: ReturnType<typeof itinerary>) => scope.getByRole("button", { name: starName, exact: true });
+
+  await starFor(itinerary(page)).first().click();
+  await expect(starFor(itinerary(page)).first()).toHaveAttribute("aria-pressed", "true");
+
+  await setDays(page, "3");
+  const otherStarred = itinerary(page).getByRole("region", { name: "Other starred places" });
+  await expect(starFor(otherStarred)).toHaveAttribute("aria-pressed", "true");
+
+  await starFor(otherStarred).click();
+  await expect(otherStarred).toBeHidden();
 });
 
 test("a trip can start part way along, at a point chosen on the profile", async ({ page }) => {
@@ -140,24 +185,4 @@ test("prints just the itinerary", async ({ page }) => {
   await expect(page.getByTestId("map")).toBeHidden();
   await expect(settings(page)).toBeHidden();
   await expect(page.getByRole("region", { name: "Take it with you" })).toBeHidden();
-});
-
-test("saving a plan shares it by link, and editing it starts a copy with the same settings", async ({ page }) => {
-  await openPlanner(page);
-  await day(page, 3).getByLabel("Rest day after this night").check();
-  await expect(itinerary(page)).toContainText("8 days · including 1 rest day");
-
-  await page.getByRole("button", { name: "Save and share this plan" }).click();
-
-  await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });
-  await expect(page.getByRole("heading", { level: 2, name: "8-day trip on the South Downs Way" })).toBeVisible();
-  await expect(day(page, 4)).toContainText("Day 4: rest day");
-  await expect(page.getByTestId("map")).toHaveAttribute("data-trip-nights", "6", { timeout: 20_000 });
-
-  await expect(page.getByRole("region", { name: "Take it with you" })).toBeVisible();
-
-  await page.getByRole("link", { name: "Edit a copy" }).click();
-
-  await expect(page).toHaveURL(/\/routes\/south-downs-way\/plan\?from=/);
-  await expect(itinerary(page)).toContainText("8 days · including 1 rest day", { timeout: 20_000 });
 });

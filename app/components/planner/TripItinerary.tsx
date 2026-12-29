@@ -1,11 +1,11 @@
-import { useState } from "react";
-
 import { type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
 import { formatDistance, formatHeight, formatShortDistance, formatWalkingTime } from "~/lib/format";
 import { PLACE_CATEGORY_COLOURS, PLACE_CATEGORY_LABELS } from "~/lib/place-data";
 import type { PlaceOnTrip, RestDay, StopsOnTheWay, TripPlan, WalkingDay } from "~/lib/trip-planner";
 import type { ElevationProfile } from "~/lib/walking-time";
-import { isWebLink } from "~/lib/web-links";
+
+import { PlaceLink } from "../PlaceLink";
+import { DayEndSlider, MiniProfile, SHORTEST_DAY_M } from "./DayProfile";
 
 /** What the itinerary can change about a day. Absent on a saved plan's read-only itinerary. */
 export interface ItineraryActions {
@@ -27,97 +27,6 @@ function placeName(stop: PlaceOnTrip): string {
   return stop.place.name ?? PLACE_CATEGORY_LABELS[stop.place.category];
 }
 
-function PlaceLink({ stop }: { stop: PlaceOnTrip }) {
-  const hasWebsite = isWebLink(stop.website);
-  return (
-    <a
-      href={hasWebsite ? stop.website! : stop.osmUrl}
-      target="_blank"
-      rel="noreferrer"
-      className="text-sm font-medium text-accent-700 underline underline-offset-2 hover:text-accent-800"
-    >
-      {hasWebsite ? "Website" : "View on OpenStreetMap"}
-    </a>
-  );
-}
-
-/** A day's heights as a small filled line, in walking order. Decoration: the numbers are in the day's stats. */
-function MiniProfile({ profile, day }: { profile: ElevationProfile; day: WalkingDay }) {
-  const lowKm = Math.min(day.fromKm, day.toKm);
-  const highKm = Math.max(day.fromKm, day.toKm);
-  const samples = profile.distances_m.flatMap((distanceM, index) =>
-    distanceM >= lowKm * 1000 && distanceM <= highKm * 1000
-      ? [{ distanceM, heightM: profile.elevations_m[index] }]
-      : [],
-  );
-  if (samples.length < 2) return null;
-  const heights = samples.map((sample) => sample.heightM);
-  const lowest = Math.min(...heights);
-  const range = Math.max(50, Math.max(...heights) - lowest);
-  const reverse = day.fromKm > day.toKm;
-  const step = Math.max(1, Math.floor(samples.length / 200));
-  const points = samples
-    .filter((_, index) => index % step === 0)
-    .map(({ distanceM, heightM }) => {
-      const share = (distanceM / 1000 - lowKm) / (highKm - lowKm);
-      return `${((reverse ? 1 - share : share) * 100).toFixed(2)},${(40 - ((heightM - lowest) / range) * 36).toFixed(2)}`;
-    })
-    .toSorted((a, b) => Number(a.split(",")[0]) - Number(b.split(",")[0]));
-  return (
-    <svg aria-hidden="true" viewBox="0 0 100 40" preserveAspectRatio="none" className="h-10 w-full">
-      <path d={`M0,40L${points.join("L")}L100,40Z`} className="fill-accent-600/15" />
-      <path
-        d={`M${points.join("L")}`}
-        className="fill-none stroke-accent-700"
-        strokeWidth={1}
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
-  );
-}
-
-/**
- * Drag (or use the arrow keys) to end the day sooner or later, up to where the next day ends. The planner then
- * picks the best place near the new point and re-plans the days after it.
- */
-function DayEndSlider({
-  day,
-  longestDistanceM,
-  units,
-  onMove,
-}: {
-  day: WalkingDay;
-  longestDistanceM: number;
-  units: DistanceUnits;
-  onMove: (km: number) => void;
-}) {
-  const [draggedDistanceM, setDraggedDistanceM] = useState<number | null>(null);
-  const shownDistanceM = draggedDistanceM ?? day.distanceM;
-  const direction = day.toKm >= day.fromKm ? 1 : -1;
-  const commit = () => {
-    if (draggedDistanceM === null) return;
-    onMove(day.fromKm + (direction * draggedDistanceM) / 1000);
-    setDraggedDistanceM(null);
-  };
-  return (
-    <label className="block">
-      <span className="text-sm text-stone-800">{`Move this day's end: ${formatDistance(shownDistanceM, units)} today`}</span>
-      <input
-        type="range"
-        min={1000}
-        max={Math.round(longestDistanceM)}
-        step={100}
-        value={Math.round(shownDistanceM)}
-        onChange={(event) => setDraggedDistanceM(Number(event.target.value))}
-        onPointerUp={commit}
-        onKeyUp={commit}
-        onBlur={commit}
-        className="h-11 w-full accent-accent-700"
-      />
-    </label>
-  );
-}
-
 function OvernightStop({ day, units, actions }: { day: WalkingDay; units: DistanceUnits; actions?: ItineraryActions }) {
   if (day.isLastDay) return <p className="text-sm font-semibold text-stone-900">You've arrived.</p>;
   const night = day.walkingDayNumber;
@@ -137,7 +46,7 @@ function OvernightStop({ day, units, actions }: { day: WalkingDay; units: Distan
           <p className="text-sm text-stone-700">
             {`${PLACE_CATEGORY_LABELS[day.overnight.place.category]} · ${formatShortDistance(day.overnight.distanceOffRouteM, units)} off the route`}
           </p>
-          <PlaceLink stop={day.overnight} />
+          <PlaceLink website={day.overnight.website} osmUrl={day.overnight.osmUrl} />
         </div>
       ) : (
         <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-900">
@@ -162,7 +71,7 @@ function OvernightStop({ day, units, actions }: { day: WalkingDay; units: Distan
                   <span className="block text-stone-700">
                     {`${PLACE_CATEGORY_LABELS[stop.place.category]} · ${formatDistance(stop.km * 1000, units)} along · ${formatShortDistance(stop.distanceOffRouteM, units)} off`}
                   </span>
-                  <PlaceLink stop={stop} />
+                  <PlaceLink website={stop.website} osmUrl={stop.osmUrl} />
                 </span>
                 <button
                   type="button"
@@ -247,7 +156,7 @@ function WalkingDayCard({
         <DayEndSlider
           key={day.toKm}
           day={day}
-          longestDistanceM={day.distanceM + nextDay.distanceM - 1000}
+          longestDistanceM={day.distanceM + nextDay.distanceM - SHORTEST_DAY_M}
           units={units}
           onMove={(km) => actions.endDayNear(day.walkingDayNumber, km)}
         />

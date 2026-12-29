@@ -1,46 +1,34 @@
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { data, Link, useLoaderData } from "react-router";
 
 import { AppHeader } from "~/components/AppHeader";
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { ElevationCredit } from "~/components/ElevationCredit";
 import { HikingMap } from "~/components/HikingMap";
-import { PlanControls } from "~/components/planner/PlanControls";
-import { SavePlan } from "~/components/planner/SavePlan";
+import { PlannedDays } from "~/components/planner/PlannedDays";
 import { TripExports } from "~/components/planner/TripExports";
-import { TripItinerary } from "~/components/planner/TripItinerary";
+import { TripSettings } from "~/components/planner/TripSettings";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
 import { RoutePanel } from "~/components/RoutePanel";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
+import type { RouteDetail } from "~/lib/route-data";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { findRouteBySlug } from "~/lib/routes.server";
-import { findSavedPlan } from "~/lib/saved-plans.server";
-import { tripOverlayOf } from "~/lib/trip-overlay";
-import { turnstileSiteKeyFor } from "~/lib/turnstile.server";
+import { plannedTripGpx } from "~/lib/trip-gpx";
+import { tripOverlayOfDays } from "~/lib/trip-overlay";
+import type { DayStats } from "~/lib/trip-plan";
 import { useRouteLines } from "~/lib/use-route-lines";
-import { useTripPlanner } from "~/lib/use-trip-planner";
+import { type RouteProfile, useRouteProfile } from "~/lib/use-route-profile";
+import { useTripPlan } from "~/lib/use-trip-plan";
 
 import type { Route } from "./+types/plan";
-
-/** A saved plan's inputs to start from (`?from=<plan id>`, from "Edit a copy"), if it's a plan for this route. */
-async function savedInputsFrom(request: Request, routeId: string) {
-  const fromPlanId = new URL(request.url).searchParams.get("from");
-  const saved = fromPlanId ? await findSavedPlan(fromPlanId) : null;
-  return saved?.route.id === routeId ? saved.inputs : null;
-}
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   const route = await findRouteBySlug(params.slug);
   if (!route) throw (await redirectFromOldSlug(request, params.slug)) ?? data(null, { status: 404 });
-  const savedInputs = await savedInputsFrom(request, route.id);
   return data(
-    {
-      route,
-      savedInputs,
-      turnstileSiteKey: turnstileSiteKeyFor(request),
-      pageUrl: new URL(`/routes/${route.slug}/plan`, request.url).href,
-    },
-    { headers: savedInputs ? {} : { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
+    { route, pageUrl: new URL(`/routes/${route.slug}/plan`, request.url).href },
+    { headers: { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
   );
 }
 
@@ -55,31 +43,42 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
     { title: `Plan a trip on the ${route.name} · Hiking` },
     {
       name: "description",
-      content: `Split the ${route.name} into days, with somewhere to stay each night, water and resupply on the way.`,
+      content: `Split the ${route.name} into days, and find places to stay, water and food near each night's stop.`,
     },
   ];
 }
 
-export default function PlanTrip() {
-  const { route, savedInputs, turnstileSiteKey, pageUrl } = useLoaderData<typeof loader>();
-  const planner = useTripPlanner(route, savedInputs);
-  const routesOnMap = useMemo(() => [route], [route]);
-  const routeLines = useRouteLines(routesOnMap);
-  const [pointed, setPointed] = useState<{ slug: string; distanceM: number } | null>(null);
-  // The last point pointed at stays available for "Start at" and "Finish at" after the pointer moves away.
-  const [lastPointed, setLastPointed] = useState<{ slug: string; distanceM: number } | null>(null);
-  const pointedDistanceM = pointed?.slug === route.slug ? pointed.distanceM : null;
-  const lastPointedDistanceM = lastPointed?.slug === route.slug ? lastPointed.distanceM : null;
-  const pointAt = (distanceM: number | null) => {
-    setPointed(distanceM === null ? null : { slug: route.slug, distanceM });
-    if (distanceM !== null) setLastPointed({ slug: route.slug, distanceM });
-  };
-  const locator = planner.routeProfile?.locator ?? null;
-  const tripOverlay = useMemo(
-    () => (planner.plan && locator ? tripOverlayOf(planner.plan, locator) : null),
-    [planner.plan, locator],
-  );
+/** Each walking day as distances along the route, for the profile's day bands. */
+function profileBandsOf(days: DayStats[]): { fromM: number; toM: number }[] {
+  return days.flatMap((day) => (day.kind === "walk" ? [{ fromM: day.fromKm * 1000, toM: day.toKm * 1000 }] : []));
+}
 
+/** Where someone is pointing on the profile or map, and the last point they pointed at (to start or finish there). */
+function usePointing(slug: string) {
+  const [pointed, setPointed] = useState<{ slug: string; distanceM: number } | null>(null);
+  const [lastPointed, setLastPointed] = useState<{ slug: string; distanceM: number } | null>(null);
+  const pointAt = (distanceM: number | null) => {
+    setPointed(distanceM === null ? null : { slug, distanceM });
+    if (distanceM !== null) setLastPointed({ slug, distanceM });
+  };
+  return {
+    pointedDistanceM: pointed?.slug === slug ? pointed.distanceM : null,
+    lastPointedKm: lastPointed?.slug === slug ? lastPointed.distanceM / 1000 : null,
+    pointAt,
+  };
+}
+
+function PlanPage({
+  route,
+  profileChart,
+  children,
+  map,
+}: {
+  route: RouteDetail;
+  profileChart: ReactNode;
+  children: ReactNode;
+  map: ReactNode;
+}) {
   return (
     <div className="flex h-dvh flex-col print:h-auto">
       <AppHeader />
@@ -98,67 +97,92 @@ export default function PlanTrip() {
               <h2 className="text-2xl font-bold text-stone-900">Plan a trip</h2>
             </header>
             <section aria-label="Elevation profile" className="space-y-2 print:hidden">
-              {planner.routeProfile ? (
-                <ElevationProfileChart
-                  profile={planner.routeProfile.profile}
-                  highlightDistanceM={pointedDistanceM}
-                  onHighlight={pointAt}
-                />
-              ) : (
-                <div className="h-40 animate-pulse rounded-md bg-stone-100" />
-              )}
+              {profileChart}
               <ElevationCredit />
             </section>
-            <PlanControls
-              route={route}
-              planner={planner}
-              pointedKm={lastPointedDistanceM === null ? null : lastPointedDistanceM / 1000}
-            />
-            {planner.plan ? (
-              <TripItinerary
-                plan={planner.plan}
-                profile={planner.routeProfile?.profile ?? null}
-                actions={{
-                  stayAt: (day, placeId) => planner.setDayEnd(day, { kind: "place", placeId }),
-                  endDayNear: (day, km) => planner.setDayEnd(day, { kind: "km", km }),
-                  toggleRestAfterNight: planner.toggleRestAfterNight,
-                  restAfterNights: planner.inputs?.restAfterNights ?? [],
-                }}
-              />
-            ) : (
-              <output className="block text-sm text-stone-700">Planning your trip…</output>
-            )}
-            {planner.plan && planner.routeProfile?.locator && (
-              <TripExports
-                title={`${planner.plan.days.length}-day trip on the ${route.name}`}
-                slug={route.slug}
-                pageUrl={pageUrl}
-                plan={planner.plan}
-                profile={planner.routeProfile.profile}
-                locator={planner.routeProfile.locator}
-              />
-            )}
-            {planner.plan && planner.inputs && (
-              <SavePlan
-                routeId={route.id}
-                inputs={planner.inputs}
-                plan={planner.plan}
-                turnstileSiteKey={turnstileSiteKey}
-              />
-            )}
+            {children}
           </article>
           <DataSourcesFooter />
         </RoutePanel>
-        <main className="relative min-w-0 flex-1 print:hidden">
-          <HikingMap
-            focusBounds={route.bbox}
-            routeLines={routeLines}
-            highlightedPosition={locator && pointedDistanceM !== null ? locator.positionAt(pointedDistanceM) : null}
-            onRoutePointed={(position) => pointAt(locator && position ? locator.distanceNearest(position) : null)}
-            tripOverlay={tripOverlay}
-          />
-        </main>
+        <main className="relative min-w-0 flex-1 print:hidden">{map}</main>
       </div>
     </div>
+  );
+}
+
+function Planner({
+  route,
+  routeProfile,
+  pageUrl,
+}: {
+  route: RouteDetail;
+  routeProfile: RouteProfile;
+  pageUrl: string;
+}) {
+  const plan = useTripPlan(route, routeProfile);
+  const routesOnMap = useMemo(() => [route], [route]);
+  const routeLines = useRouteLines(routesOnMap);
+  const { pointedDistanceM, lastPointedKm, pointAt } = usePointing(route.slug);
+  const { profile, locator } = routeProfile;
+  const tripOverlay = useMemo(() => (locator ? tripOverlayOfDays(plan.days, locator) : null), [plan.days, locator]);
+  const profileBands = useMemo(() => profileBandsOf(plan.days), [plan.days]);
+
+  return (
+    <PlanPage
+      route={route}
+      profileChart={
+        <ElevationProfileChart
+          profile={profile}
+          highlightDistanceM={pointedDistanceM}
+          onHighlight={pointAt}
+          days={profileBands}
+        />
+      }
+      map={
+        <HikingMap
+          focusBounds={route.bbox}
+          routeLines={routeLines}
+          highlightedPosition={locator && pointedDistanceM !== null ? locator.positionAt(pointedDistanceM) : null}
+          onRoutePointed={(position) => pointAt(locator && position ? locator.distanceNearest(position) : null)}
+          places={plan.placesOnMap}
+          tripOverlay={tripOverlay}
+        />
+      }
+    >
+      <TripSettings route={route} plan={plan} pointedKm={lastPointedKm} />
+      <PlannedDays plan={plan} profile={profile} />
+      {locator && (
+        <TripExports
+          slug={route.slug}
+          gpxFor={(form) =>
+            plannedTripGpx({
+              title: `${plan.days.length}-day trip on the ${route.name}`,
+              pageUrl,
+              days: plan.days,
+              starred: plan.starredGroups,
+              profile,
+              locator,
+              form,
+              generatedAt: new Date(),
+            })
+          }
+        />
+      )}
+    </PlanPage>
+  );
+}
+
+export default function PlanTrip() {
+  const { route, pageUrl } = useLoaderData<typeof loader>();
+  const routeProfile = useRouteProfile(route.slug);
+  if (routeProfile) return <Planner route={route} routeProfile={routeProfile} pageUrl={pageUrl} />;
+  return (
+    <PlanPage
+      route={route}
+      profileChart={<div className="h-40 animate-pulse rounded-md bg-stone-100" />}
+      map={<HikingMap focusBounds={route.bbox} />}
+    >
+      <output className="block text-sm text-stone-700">Planning your trip…</output>
+    </PlanPage>
   );
 }
