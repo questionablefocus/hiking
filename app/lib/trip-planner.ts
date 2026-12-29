@@ -1,5 +1,6 @@
 import type { PlaceAlongRoute, PlaceCategory } from "./place-data";
-import { climbOver, type ElevationProfile, recommendedDays, segmentWalkingSeconds } from "./walking-time";
+import { alongMAfterSeconds, climbBetween, type Direction, secondsAt, type TripTrack, tripTrack } from "./trip-track";
+import { type ElevationProfile, recommendedDays } from "./walking-time";
 
 /**
  * The multi-day planner (PLAN A4): splits a stretch of a route into days, ending each day at a suitable place to
@@ -7,7 +8,7 @@ import { climbOver, type ElevationProfile, recommendedDays, segmentWalkingSecond
  * things and the server can render a saved plan from its inputs.
  */
 
-export type Direction = "forward" | "reverse";
+export type { Direction } from "./trip-track";
 
 /** How far to walk in a day: a distance, or a walking time (Tobler, without breaks). */
 export type DayTarget = { kind: "distance"; km: number } | { kind: "time"; hours: number };
@@ -141,95 +142,6 @@ const MOST_ALTERNATIVES = 8;
 /** Water, shops and pubs only count as "on the way" this close to the route. */
 const STOPS_MAX_OFF_ROUTE_M = 1000;
 const MOST_DAYS = 200;
-
-/** The stretch being walked, as profile samples in walking order. */
-interface TripTrack {
-  /** Metres walked from the trip's start, at each sample. */
-  alongM: number[];
-  elevations: number[];
-  /** Walking seconds from the trip's start, at each sample. */
-  seconds: number[];
-  lengthM: number;
-  routeKmAt: (alongM: number) => number;
-  alongMOfRouteKm: (km: number) => number;
-}
-
-function tripTrack(profile: ElevationProfile, { direction, fromKm, toKm }: TripInputs): TripTrack {
-  const fromM = fromKm * 1000;
-  const toM = toKm * 1000;
-  const indexes = profile.distances_m.flatMap((distanceM, index) =>
-    distanceM >= fromM && distanceM <= toM ? [index] : [],
-  );
-  if (direction === "reverse") indexes.reverse();
-  const alongM = indexes.map((index) =>
-    direction === "forward" ? profile.distances_m[index] - fromM : toM - profile.distances_m[index],
-  );
-  const elevations = indexes.map((index) => profile.elevations_m[index]);
-  const seconds = [0];
-  for (let index = 1; index < indexes.length; index++) {
-    seconds.push(
-      seconds[index - 1] +
-        segmentWalkingSeconds(alongM[index] - alongM[index - 1], elevations[index] - elevations[index - 1]),
-    );
-  }
-  return {
-    alongM,
-    elevations,
-    seconds,
-    lengthM: alongM.at(-1) ?? 0,
-    routeKmAt: (along) => (direction === "forward" ? fromM + along : toM - along) / 1000,
-    alongMOfRouteKm: (km) => (direction === "forward" ? km * 1000 - fromM : toM - km * 1000),
-  };
-}
-
-/** The last index whose value is at most `target` (values never decrease). */
-function lastIndexAtMost(values: number[], target: number): number {
-  let low = 0;
-  let high = values.length - 1;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (values[middle] <= target) low = middle;
-    else high = middle - 1;
-  }
-  return low;
-}
-
-/** Linear interpolation of `outputs` at `input` along `inputs` (which never decrease). */
-function interpolate(inputs: number[], outputs: number[], input: number): number {
-  const index = lastIndexAtMost(inputs, input);
-  if (index >= inputs.length - 1) return outputs[inputs.length - 1];
-  const span = inputs[index + 1] - inputs[index];
-  const fraction = span > 0 ? (input - inputs[index]) / span : 0;
-  return outputs[index] + fraction * (outputs[index + 1] - outputs[index]);
-}
-
-function secondsAt(track: TripTrack, alongM: number): number {
-  return interpolate(track.alongM, track.seconds, alongM);
-}
-
-function alongMAfterSeconds(track: TripTrack, seconds: number): number {
-  return seconds >= track.seconds.at(-1)! ? track.lengthM : interpolate(track.seconds, track.alongM, seconds);
-}
-
-/** Climb between two points, never counting the jump across a gap or ferry (where distance doesn't move). */
-function climbBetween(track: TripTrack, fromM: number, toM: number) {
-  let ascentM = 0;
-  let descentM = 0;
-  let pieceHeights: number[] = [];
-  const addPiece = () => {
-    const climb = climbOver(pieceHeights);
-    ascentM += climb.ascentM;
-    descentM += climb.descentM;
-    pieceHeights = [];
-  };
-  for (let index = 0; index < track.alongM.length; index++) {
-    if (track.alongM[index] < fromM || track.alongM[index] > toM) continue;
-    if (pieceHeights.length > 0 && track.alongM[index] === track.alongM[index - 1]) addPiece();
-    pieceHeights.push(track.elevations[index]);
-  }
-  if (pieceHeights.length > 0) addPiece();
-  return { ascentM: Math.round(ascentM), descentM: Math.round(descentM) };
-}
 
 /** Walking seconds per day when the trip is paced as a number of days. */
 function secondsPerDay(track: TripTrack, pace: TripPace): number | null {
