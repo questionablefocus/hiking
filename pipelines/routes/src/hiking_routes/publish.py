@@ -13,6 +13,7 @@ bucket to force every object to be uploaded again.
 
 import hashlib
 import json
+import re
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -96,7 +97,8 @@ def publish(
         str(import_sql.resolve()),
         capture=True,
     )
-    print(load_output.strip().splitlines()[-1] if load_output.strip() else "")
+    estimate = sum(unit.estimated_rows_written for unit in batch.applied)
+    print(f"{describe_reported_usage(load_output)} (estimated ~{estimate} rows written)")
 
     removed = sorted(_object_keys([row for unit in batch.applied for row in unit.deleted_rows]) - hashes.keys())
     if removed:
@@ -109,6 +111,16 @@ def publish(
     if manifest != uploaded:
         write_manifest(target, manifest)
     return batch
+
+
+def describe_reported_usage(load_output: str) -> str:
+    """D1's own count of rows read and written for the load, summed over the result entries in Wrangler's JSON
+    output, to check the budget's estimates against. Local D1 doesn't report them."""
+    read = [int(value) for value in re.findall(r'"rows_read":\s*(\d+)', load_output)]
+    written = [int(value) for value in re.findall(r'"rows_written":\s*(\d+)', load_output)]
+    if not (read and written):
+        return "D1 didn't report rows read and written"
+    return f"D1 reported {sum(read):,} rows read and {sum(written):,} rows written"
 
 
 def _object_keys(rows: list[dict]) -> set[str]:

@@ -152,3 +152,10 @@ def test_a_dry_run_reports_the_changes_and_writes_nothing(cloudflare, tmp_path, 
     assert [dict(unit.changes) for unit in batch.applied] == [{"update": 1}]
     assert cloudflare.database.total_changes == changes_before
     assert cloudflare.puts() == []
+
+
+def test_the_load_reports_what_d1_says_it_wrote():
+    wrangler_output = '[{"results": [], "success": true, "meta": {"rows_read": 1234, "rows_written": 8013}}]'
+
+    assert publishing.describe_reported_usage(wrangler_output) == "D1 reported 1,234 rows read and 8,013 rows written"
+    assert publishing.describe_reported_usage("Executed") == "D1 didn't report rows read and written"
