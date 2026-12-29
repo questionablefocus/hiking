@@ -62,6 +62,8 @@ jobs:
         with:
           working-directory: pipelines/routes
           enable-cache: true
+      - name: Install osmium-tool # the multiple-extracts tests cut and merge small OSM files with it
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
       - run: uv sync --locked
       - run: uv run ruff check
       - run: uv run ruff format --check
@@ -98,7 +100,7 @@ jobs:
       - name: Look up the extract's checksum
         id: extract
         run: |
-          url=$(jq -er .extract.url pipelines/routes/pilot-routes.json)
+          url=$(jq -er '.extracts | if length == 1 then .[0].url else error("cache only knows one extract") end' pipelines/routes/pilot-routes.json)
           echo "path=$CACHE_DIR/osm/${url##*/}" >> "$GITHUB_OUTPUT"
           echo "md5=$(curl --fail --silent --show-error --location "$url.md5" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       # Keyed on Geofabrik's checksum: a weekly run always gets a fresh extract, but a retry the same day doesn't.

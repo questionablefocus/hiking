@@ -25,8 +25,8 @@ Add `--configured-only` to import just the routes the config lists (the 9 pilots
 Downloads are cached in `~/.cache/hiking-data/` (override with `--cache-dir` or `HIKING_DATA_CACHE`): the Geofabrik UK extract (2.3 GB, replaced when Geofabrik's published md5 changes) and the Copernicus tiles the routes cross (71 tiles, 1.2 GB, never change). With those cached, a full UK run takes about 4 minutes of compute on a laptop (2.1 GB of memory at peak), then the uploads.
 
 A run:
-1. downloads the extract (if it changed), reads every hiking/foot route relation's tags and members (`osmium tags-filter`), and **plans** the run (`discovery.py`): which relations are routes, which are their stages and variants, and which are excluded;
-2. cuts those relations out with `osmium getid --add-referenced` and stitches each route, its stages (direct stage sub-relations) and its variants (relations it lists with a non-main role, plus `variant_relation_ids` from the config) into lines, walked in the route's direction and numbered by where they start along it. Variant *ways* inside a route relation (ways with an `alternative`-style role but no relation of their own, such as the South West Coast Path's 108 and the Coast to Coast's 56) are intentionally not imported yet: they have no ID to key a row on;
+1. downloads the extracts (each only if it changed), reads every hiking/foot route relation's tags and members (`osmium tags-filter`), and **plans** the run (`discovery.py`): which relations are routes, which are their stages and variants, and which are excluded;
+2. cuts those relations out of each extract with `osmium getid --add-referenced`, merges the pieces and stitches each route, its stages (direct stage sub-relations) and its variants (relations it lists with a non-main role, plus `variant_relation_ids` from the config) into lines, walked in the route's direction and numbered by where they start along it. Variant *ways* inside a route relation (ways with an `alternative`-style role but no relation of their own, such as the South West Coast Path's 108 and the Coast to Coast's 56) are intentionally not imported yet: they have no ID to key a row on;
 3. downloads the Copernicus tiles they cross and samples a profile every 25 m;
 4. writes the rows as SQL and the R2 objects (`routes/osm-relation-<id>/geometry.geojson` simplified to 10 m, and `…/profile.json`) to `~/.cache/hiking-data/work/routes-import/`;
 5. reads the live `routes` rows and aliases from D1 and works out the changes (`d1_diff.py`), then applies as many as fit the run's write budget: uploads the R2 objects whose content changed (a manifest at `routes/_manifest.json` holds every object's SHA-256; delete it to force a full upload), loads the changes with `wrangler d1 execute --file`, records the run in `import_runs`, deletes the objects of removed routes and checks the name search index. `--dry-run` stops after reporting the changes.
@@ -68,7 +68,9 @@ Each run writes `quality-report.md` to the work folder (and, in GitHub Actions, 
 
 ## The config
 
-[`pilot-routes.json`](./pilot-routes.json) holds the extract, the networks to import (`discover.networks`), an `exclude` list (`{relation_id, reason}`) and **overrides** for specific routes (the 9 pilots). For each overridden route: the public `slug`, the top-level OSM `relation_id`, any `variant_relation_ids` the relation doesn't list itself, and the official `start` and `end`, which set the walking direction. A run warns when the stitched line starts or ends more than 1 km from them. The Coast to Coast's start was corrected to the beach at St Bees, where the OSM line begins (St Bees Promenade, [way 354097967](https://www.openstreetmap.org/way/354097967)); the spike's point was 2 km out to sea.
+[`pilot-routes.json`](./pilot-routes.json) holds the extracts, the networks to import (`discover.networks`), an `exclude` list (`{relation_id, reason}`) and **overrides** for specific routes (the 9 pilots). For each overridden route: the public `slug`, the top-level OSM `relation_id`, any `variant_relation_ids` the relation doesn't list itself, and the official `start` and `end`, which set the walking direction. A run warns when the stitched line starts or ends more than 1 km from them. The Coast to Coast's start was corrected to the beach at St Bees, where the OSM line begins (St Bees Promenade, [way 354097967](https://www.openstreetmap.org/way/354097967)); the spike's point was 2 km out to sea.
+
+**Several extracts.** `extracts` lists one or more Geofabrik extracts, each with its `url`, the `source` recorded in `import_runs` and its ISO 3166-1 `country`. A run reads route relations from all of them and cuts its relations out of each one, then merges the pieces (`osmium merge`), so a route that crosses from one extract into the next is joined whole: the Tour du Mont Blanc needs `france/rhone-alpes`, `italy/nord-ovest` and `switzerland`. Regional extracts keep downloads small. A row's `countries` are those of the extracts its ways were found in. Geofabrik extracts overlap by a small buffer, so a route that runs right along a border can pick up its neighbour. The weekly workflow's extract cache still assumes a single extract.
 
 ## How climb is worked out
 
@@ -84,7 +86,7 @@ Climb uses a **3 m hysteresis threshold**: keep a reference height, and count a 
 | `config.py` | Reads the run config. |
 | `discovery.py` | Plans the run: routes, their stages and variants, exclusions. |
 | `quality.py` | The data quality report. |
-| `download.py`, `extract.py` | Cached, md5-checked downloads; `osmium getid` for the run's relations. |
+| `download.py`, `extract.py` | Cached, md5-checked downloads; the route relations in each extract, and the run's relations cut from each (`osmium getid`) and merged. |
 | `osm_model.py` | Reads ways (with node locations) and relations from an OSM file. |
 | `stitching.py` | Joins ways into walkable pieces in walking order, with holes and ferries as typed gaps. |
 | `route_family.py` | A route with its stages and variants, oriented and ordered along it. |

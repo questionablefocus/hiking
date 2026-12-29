@@ -44,6 +44,7 @@ def build_test_run(osm: OsmFixture, tmp_path, sampler, routes=None, imported_at=
     config = run_config(routes or [configured_route()])
     provenance = Provenance(config.source, source_timestamp="2026-12-27T21:21:36Z", started_at=imported_at)
     families, _ = stitch_families(plan_run(config, data.relations, discover=False), data)
-    output: RunOutput = measure_families(families, sampler, config.country, provenance)
+    countries_by_way = dict.fromkeys(data.ways, ("gb",))
+    output: RunOutput = measure_families(families, sampler, countries_by_way, provenance)
     files: RunFiles = write_run_files(output, tmp_path / f"run-{imported_at}")
     return output, files

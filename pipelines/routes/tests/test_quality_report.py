@@ -15,7 +15,8 @@ def report_for(osm: OsmFixture, tmp_path) -> str:
     run_plan = plan_run(config, data.relations)
     families, failed = stitch_families(run_plan, data)
     sampler = write_dem(tmp_path / "dem.tif", lambda lons: 100 + 0 * lons)
-    output = measure_families(families, sampler, "gb", Provenance("test", None, "2026-12-28T12:00:00Z"))
+    countries_by_way = {way_id: ["gb"] for way_id in data.ways}
+    output = measure_families(families, sampler, countries_by_way, Provenance("test", None, "2026-12-28T12:00:00Z"))
     output.excluded = [*run_plan.excluded, *failed]
     return write_run_files(output, tmp_path / "run").quality_report.read_text()
 

@@ -1,6 +1,7 @@
-"""The routes import job, end to end: config → OSM extract → run plan → stitched lines → profiles → rows and
+"""The routes import job, end to end: config → OSM extracts → run plan → stitched lines → profiles → rows and
 R2 objects."""
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,9 +12,9 @@ from .dem import DemSampler, prepare_copernicus_mosaics
 from .discovery import RunPlan, plan_run
 from .download import download_verified
 from .elevation import build_profile
-from .extract import extract_relations, extract_route_relations
+from .extract import DownloadedExtract, cut_run_relations, read_route_relations
 from .geo import geodesic_distance_m
-from .osm_model import OsmRouteData, extract_timestamp, load_route_data, utc_iso
+from .osm_model import OsmRouteData, OsmWay, extract_timestamp, load_route_data, utc_iso
 from .quality import QualityInputs, quality_report
 from .r2_objects import R2Object, route_objects, write_objects
 from .route_family import RouteFamily, StitchedRelation, UnjoinableRouteError, stitch_route_family
@@ -21,6 +22,8 @@ from .route_rows import RouteRow, build_route_row, route_id
 from .slugs import CONFIGURED_TIER, DISCOVERED_TIER, SlugRequest, assign_slugs
 
 ENDS_WARNING_M = 1000
+
+CountriesByWay = Mapping[int, Iterable[str]]  # way ID → the countries of the extracts it's in
 
 
 @dataclass
@@ -47,16 +50,18 @@ def build_run(config: RunConfig, cache_dir: Path, *, discover: bool = True) -> R
     discover=False imports only the configured routes (the pilot)."""
     started_at = utc_iso(datetime.now(UTC))
     work_dir = cache_dir / "work"
-    extract = download_verified(config.extract_url, cache_dir / "osm" / config.extract_url.rsplit("/", 1)[-1])
-    provenance = Provenance(config.source, extract_timestamp(extract), started_at)
-    relations = load_route_data(extract_route_relations(extract, work_dir / "route-relations.osm.pbf")).relations
-    plan = plan_run(config, relations, discover=discover)
+    extracts = [
+        DownloadedExtract(extract, download_verified(extract.url, cache_dir / "osm" / extract.file_name))
+        for extract in config.extracts
+    ]
+    provenance = Provenance(config.source, _oldest_extract_timestamp(extracts), started_at)
+    plan = plan_run(config, read_route_relations(extracts, work_dir), discover=discover)
     print(f"Planned {len(plan.routes)} routes; {len(plan.excluded)} relations excluded")
-    run_pbf = extract_relations(extract, plan.relation_ids, work_dir / "routes-import.osm.pbf")
+    run_pbf, countries_by_way = cut_run_relations(extracts, plan.relation_ids, work_dir)
     families, failed = stitch_families(plan, load_route_data(run_pbf))
     bboxes = [_bbox(member) for family in families for member in family.members]
     sampler = DemSampler(prepare_copernicus_mosaics(bboxes, cache_dir / "copernicus-glo30"))
-    output = measure_families(families, sampler, config.country, provenance)
+    output = measure_families(families, sampler, countries_by_way, provenance)
     output.excluded = sorted([*plan.excluded, *failed], key=lambda exclusion: exclusion.relation_id)
     return output
 
@@ -86,7 +91,7 @@ def stitch_families(plan: RunPlan, data: OsmRouteData) -> tuple[list[RouteFamily
 
 
 def measure_families(
-    families: list[RouteFamily], sampler: DemSampler, country: str, provenance: Provenance
+    families: list[RouteFamily], sampler: DemSampler, countries_by_way: CountriesByWay, provenance: Provenance
 ) -> RunOutput:
     names = {member.relation.id: _name(member, family) for family in families for member in family.members}
     slugs = assign_slugs(_slug_requests(families, names))
@@ -105,7 +110,7 @@ def measure_families(
                 name=names[member.relation.id],
                 parent_relation_id=None if member.kind == "route" else family.route.relation.id,
                 profile=profile,
-                country=country,
+                countries=countries_of(member.ways, countries_by_way),
                 imported_at=provenance.started_at,
             )
             output.rows.append(row)
@@ -114,12 +119,24 @@ def measure_families(
     return output
 
 
+def countries_of(ways: list[OsmWay], countries_by_way: CountriesByWay) -> list[str]:
+    """The countries of the extracts a route's ways were found in. Geofabrik extracts overlap by a small buffer,
+    so a route that runs right along a border can pick up its neighbour."""
+    return sorted({country for way in ways for country in countries_by_way.get(way.id, ())})
+
+
 def write_run_files(output: RunOutput, work_dir: Path) -> RunFiles:
     objects_root = work_dir / "r2"
     write_objects(output.objects, objects_root)
     report = work_dir / "quality-report.md"
     report.write_text(quality_report(output.quality))
     return RunFiles(objects_root, report)
+
+
+def _oldest_extract_timestamp(extracts: list[DownloadedExtract]) -> str | None:
+    """The run's data is as fresh as its oldest extract."""
+    timestamps = [timestamp for downloaded in extracts if (timestamp := extract_timestamp(downloaded.path))]
+    return min(timestamps, default=None)
 
 
 def _slug_requests(families: list[RouteFamily], names: dict[int, str]) -> list[SlugRequest]:

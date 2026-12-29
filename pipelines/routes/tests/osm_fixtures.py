@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
-from hiking_routes.config import ConfiguredRoute, NamedPoint, RunConfig
+from hiking_routes.config import ConfiguredRoute, Extract, NamedPoint, RunConfig
 from hiking_routes.discovery import plan_run
 from hiking_routes.osm_model import load_route_data
 from hiking_routes.route_family import RouteFamily, stitch_route_family
@@ -29,9 +29,7 @@ def configured_route(variant_relation_ids=(), relation_id=ROUTE_ID, slug="test-w
 
 def run_config(routes=(), discover_networks=("iwn", "nwn", "rwn"), exclusions=()) -> RunConfig:
     return RunConfig(
-        "gb",
-        "test:extract",
-        extract_url="unused",
+        extracts=[Extract("gb", "test:extract", url="unused")],
         routes=list(routes),
         discover_networks=list(discover_networks),
         exclusions=list(exclusions),

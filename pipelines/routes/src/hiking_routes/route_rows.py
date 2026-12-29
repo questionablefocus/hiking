@@ -78,7 +78,7 @@ def build_route_row(
     name: str,
     parent_relation_id: int | None,
     profile: ElevationProfile,
-    country: str,
+    countries: list[str],
     imported_at: str,
 ) -> RouteRow:
     relation_id, tags, line = stitched.relation.id, stitched.relation.tags, stitched.line
@@ -95,7 +95,7 @@ def build_route_row(
         position=stitched.position,
         source="osm",
         source_ref=f"relation/{relation_id}",
-        countries=json.dumps([country]),
+        countries=json.dumps(countries),
         name=name,
         ref=tags.get("ref"),
         network=tags.get("network"),
