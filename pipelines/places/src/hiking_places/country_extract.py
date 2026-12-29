@@ -38,13 +38,13 @@ def download_country_extract(country: Country, cache_dir: Path = CACHE_DIR) -> C
 def extract_url(country: Country) -> str:
     """Geofabrik keeps each region's files in a folder of its own, e.g. europe/united-kingdom/united-kingdom-latest.
     (The old europe/united-kingdom-latest.osm.pbf only redirects there.)"""
-    region_name = country.geofabrik_path.rsplit("/", 1)[-1]
-    return f"{GEOFABRIK_BASE_URL}/{country.geofabrik_path}/{region_name}-latest.osm.pbf"
+    region_name = country.geofabrik_region.rsplit("/", 1)[-1]
+    return f"{GEOFABRIK_BASE_URL}/{country.geofabrik_region}/{region_name}-latest.osm.pbf"
 
 
 def local_country_extract(country: Country, path: Path) -> CountryExtract:
     return CountryExtract(
-        path=path, source=f"geofabrik:{country.geofabrik_path}", source_timestamp=_osm_data_time(path)
+        path=path, source=f"geofabrik:{country.geofabrik_region}", source_timestamp=_osm_data_time(path)
     )
 
 
