@@ -18,8 +18,67 @@ env:
   PRODUCTION_URL: https://hiking.questionablefocus.com
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      lint: ${{ steps.filter.outputs.lint }}
+      worker-tests: ${{ steps.filter.outputs.worker-tests }}
+      e2e: ${{ steps.filter.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # A file matches a filter when it matches one of its patterns and none of its "!" patterns.
+          predicate-quantifier: some-with-excludes
+          filters: |
+            ci: &ci
+              - .github/workflows/ci.yml
+              - .github/actions/**
+            app: &app
+              - app/**
+              - workers/**
+              - public/**
+              - migrations/**
+              - fixtures/**
+              - scripts/**
+              - package.json
+              - pnpm-lock.yaml
+              - .nvmrc
+              - .dev.vars.example
+              - vite.config.ts
+              - react-router.config.ts
+              - tsconfig*.json
+              - wrangler.jsonc
+            lint:
+              - "**"
+              - "!**/*.md"
+              - "!docs/**"
+              - "!**/*.py"
+              - "!**/uv.lock"
+              - "!**/.python-version"
+            worker-tests:
+              - *ci
+              - *app
+              - test/**
+              - vitest.config.ts
+            e2e:
+              - *ci
+              - *app
+              - e2e/**
+              - playwright.config.ts
+
   lint:
     name: Lint, format and typecheck
+    needs: changes
+    if: needs.changes.outputs.lint == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -33,6 +92,8 @@ jobs:
 
   test:
     name: Worker tests
+    needs: changes
+    if: needs.changes.outputs.worker-tests == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -44,6 +105,8 @@ jobs:
 
   e2e:
     name: End-to-end tests
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -51,7 +114,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: pnpm exec playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright-browsers
       - run: pnpm e2e
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -62,12 +125,29 @@ jobs:
             test-results/
           retention-days: 7
 
+  ci-result:
+    name: CI result
+    needs: [changes, lint, test, e2e]
+    # Runs even when a check failed or the run was cancelled, so this one required check always reports.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail if any check failed or was cancelled (skipped checks pass)
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$RESULTS" > /dev/null
+
   deploy-preview:
     name: Deploy PR preview
-    needs: [lint, test, e2e]
+    needs: [changes, ci-result]
     # Forked and Dependabot PRs don't get repository secrets.
     if: >-
       github.event_name == 'pull_request'
+      && needs.ci-result.result == 'success'
+      && needs.changes.outputs.e2e == 'true'
       && github.event.pull_request.head.repo.full_name == github.repository
       && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
@@ -109,7 +189,7 @@ jobs:
 
   deploy-production:
     name: Deploy to production
-    needs: [lint, test, e2e]
+    needs: ci-result
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
