@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 
-import { DEFAULT_PLACES_RADIUS_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
+import { DEFAULT_PLACES_RADIUS_M, NEAR_POINT_WINDOW_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 import type { RouteDetail } from "./route-data";
 import {
   type DayStats,
   dayStatsOf,
   evenDays,
   nightKmsOf,
+  SHORTEST_DAY_KM,
   type StarredByNight,
   starredByNight,
   type StarredPlace,
@@ -15,7 +16,6 @@ import {
   type TripInputs,
   walkingDaysAt,
   walkingDaysOf,
-  withDayDistance,
   withDayEnd,
   withRestToggled,
   withWalkingDayCount,
@@ -23,24 +23,15 @@ import {
 import type { Direction, TripStretch } from "./trip-track";
 import { placesPath, useShownCategories } from "./use-places-along-route";
 import { usePlacesLookups } from "./use-places-lookups";
-import { type RouteProfile, useRouteProfile } from "./use-route-profile";
+import type { RouteProfile } from "./use-route-profile";
 import { estimateWalkingSeconds, recommendedDays } from "./walking-time";
 
-/** A plan to start from: a saved plan being edited as a copy. */
-export interface StartingPlan {
-  inputs: TripInputs;
-  starred: StarredPlace[];
-}
-
 export interface TripPlanState {
-  routeProfile: RouteProfile | null;
-  /** Null until the route's profile has loaded (the default days come from its walking time). */
-  inputs: TripInputs | null;
-  days: DayStats[] | null;
+  inputs: TripInputs;
+  days: DayStats[];
   setWalkingDays: (walkingDays: number) => void;
   setDistancePerDay: (km: number) => void;
   setDayEnd: (walkingDayNumber: number, km: number) => void;
-  setDayDistance: (walkingDayNumber: number, km: number) => void;
   toggleRestAfterNight: (night: number) => void;
   setDirection: (direction: Direction) => void;
   setStretch: (fromKm: number, toKm: number) => void;
@@ -49,13 +40,18 @@ export interface TripPlanState {
   toggleCategory: (category: PlaceCategory) => void;
   radiusM: number;
   setRadiusM: (radiusM: number) => void;
-  /** Places of the kinds switched on, near each night's stop (by night number), in km order. Unranked. */
-  placesNearNight: Map<number, PlaceAlongRoute[]>;
+  /**
+   * Places of the kinds switched on within NEAR_POINT_WINDOW_M of each night's stop (by night number), in km order,
+   * unranked, as they'd be kept if starred.
+   */
+  placesNearNight: Map<number, StarredPlace[]>;
+  /** The same places, each once, for the map. */
+  placesOnMap: PlaceAlongRoute[];
   isLoadingPlaces: boolean;
-  starred: StarredPlace[];
+  hasFailedPlaces: boolean;
   starredGroups: StarredByNight;
   isStarred: (placeId: string) => boolean;
-  toggleStar: (place: PlaceAlongRoute | StarredPlace) => void;
+  toggleStar: (place: StarredPlace) => void;
 }
 
 function wholeRouteOf(route: RouteDetail, routeProfile: RouteProfile): TripStretch {
@@ -63,64 +59,71 @@ function wholeRouteOf(route: RouteDetail, routeProfile: RouteProfile): TripStret
   return { direction: "forward", fromKm: 0, toKm: lengthKm };
 }
 
-function isStarredPlace(place: PlaceAlongRoute | StarredPlace): place is StarredPlace {
-  return "phone" in place;
+function defaultInputsFor(route: RouteDetail, routeProfile: RouteProfile): TripInputs {
+  const stretch = wholeRouteOf(route, routeProfile);
+  const walkingSeconds = route.walkingSeconds ?? estimateWalkingSeconds(routeProfile.profile);
+  return { ...stretch, days: evenDays(stretch, recommendedDays(walkingSeconds)) };
 }
 
 /**
- * The v2 planner's state (PLAN A4.2): the stretch and its days, set by the person; places of the kinds they switch on
- * near each night's stop, looked up only in a window around each stop; and the places they star.
+ * Each night's places-API paths (one per kind switched on) and the places they found, kept to those near the
+ * night's exact stop: a lookup's window is centred on the stop rounded to 0.5 km, so it can reach a little further.
  */
-export function useTripPlan(route: RouteDetail, startingPlan: StartingPlan | null = null): TripPlanState {
-  const routeProfile = useRouteProfile(route.slug);
-  const [changedInputs, setChangedInputs] = useState<TripInputs | null>(startingPlan?.inputs ?? null);
-  const [starred, setStarred] = useState<StarredPlace[]>(startingPlan?.starred ?? []);
+function usePlacesNearNights(slug: string, inputs: TripInputs) {
   const { shownCategories, toggleCategory } = useShownCategories();
   const [radiusM, setRadiusM] = useState<number>(DEFAULT_PLACES_RADIUS_M);
-
-  const inputs = useMemo(() => {
-    if (changedInputs) return changedInputs;
-    if (!routeProfile) return null;
-    const stretch = wholeRouteOf(route, routeProfile);
-    const walkingSeconds = route.walkingSeconds ?? estimateWalkingSeconds(routeProfile.profile);
-    return { ...stretch, days: evenDays(stretch, recommendedDays(walkingSeconds)) };
-  }, [changedInputs, routeProfile, route]);
-
-  const days = useMemo(
-    () => (routeProfile && inputs ? dayStatsOf(routeProfile.profile, inputs) : null),
-    [routeProfile, inputs],
-  );
-
-  const nightKms = useMemo(() => (inputs ? nightKmsOf(inputs.days) : []), [inputs]);
+  const nightKms = useMemo(() => nightKmsOf(inputs.days), [inputs]);
   const pathsByNight = useMemo(
-    () => nightKms.map((km) => [...shownCategories].map((category) => placesPath(route.slug, radiusM, category, km))),
-    [nightKms, shownCategories, radiusM, route.slug],
+    () => nightKms.map((km) => [...shownCategories].map((category) => placesPath(slug, radiusM, category, km))),
+    [nightKms, shownCategories, radiusM, slug],
   );
-  const { placesFor, isLoading: isLoadingPlaces } = usePlacesLookups(pathsByNight.flat());
-  const placesNearNight = useMemo(
+  const uniquePaths = useMemo(() => [...new Set(pathsByNight.flat())], [pathsByNight]);
+  const { placesFor, isLoading, hasFailed } = usePlacesLookups(uniquePaths);
+  const foundByNight = useMemo(
     () =>
-      new Map(
-        pathsByNight.map((paths, index) => [
-          index + 1,
-          paths.flatMap((path) => placesFor(path) ?? []).toSorted((a, b) => a.kmAlongRoute - b.kmAlongRoute),
-        ]),
+      pathsByNight.map((paths, index) =>
+        paths
+          .flatMap((path) => placesFor(path) ?? [])
+          .filter((place) => Math.abs(place.kmAlongRoute - nightKms[index]) * 1000 <= NEAR_POINT_WINDOW_M)
+          .toSorted((a, b) => a.kmAlongRoute - b.kmAlongRoute),
       ),
-    [pathsByNight, placesFor],
+    [pathsByNight, placesFor, nightKms],
   );
+  const placesNearNight = useMemo(
+    () => new Map(foundByNight.map((places, index) => [index + 1, places.map(starredPlaceFrom)])),
+    [foundByNight],
+  );
+  const placesOnMap = useMemo(
+    () => [...new Map(foundByNight.flat().map((place) => [place.id, place])).values()],
+    [foundByNight],
+  );
+  return { shownCategories, toggleCategory, radiusM, setRadiusM, placesNearNight, placesOnMap, isLoading, hasFailed };
+}
 
-  const changeDays = (change: (stretch: TripStretch, days: TripDay[]) => TripDay[]) => {
-    if (inputs) setChangedInputs({ ...inputs, days: change(inputs, inputs.days) });
-  };
+/**
+ * The v2 planner's state (PLAN A4.2), once the route's profile has loaded: the stretch and its days, set by the
+ * person; places of the kinds they switch on near each night's stop; and the places they star.
+ */
+export function useTripPlan(route: RouteDetail, routeProfile: RouteProfile): TripPlanState {
+  const [changedInputs, setChangedInputs] = useState<TripInputs | null>(null);
+  const [starred, setStarred] = useState<StarredPlace[]>([]);
+  const inputs = useMemo(
+    () => changedInputs ?? defaultInputsFor(route, routeProfile),
+    [changedInputs, route, routeProfile],
+  );
+  const days = useMemo(() => dayStatsOf(routeProfile.profile, inputs), [routeProfile, inputs]);
+  const places = usePlacesNearNights(route.slug, inputs);
+  const starredGroups = useMemo(() => starredByNight(inputs.days, starred), [inputs, starred]);
+  const starredIds = new Set(starred.map((place) => place.id));
+
+  const changeDays = (change: (stretch: TripStretch, days: TripDay[]) => TripDay[]) =>
+    setChangedInputs({ ...inputs, days: change(inputs, inputs.days) });
   const changeStretch = (stretch: TripStretch) => {
-    if (!inputs) return;
     const walkingDays = walkingDaysOf(inputs.days).length;
     setChangedInputs({ ...stretch, days: withWalkingDayCount(stretch, inputs.days, walkingDays) });
   };
-  const starredGroups = useMemo(() => starredByNight(inputs?.days ?? [], starred), [inputs, starred]);
-  const starredIds = new Set(starred.map((place) => place.id));
 
   return {
-    routeProfile,
     inputs,
     days,
     setWalkingDays: (walkingDays) =>
@@ -128,29 +131,28 @@ export function useTripPlan(route: RouteDetail, startingPlan: StartingPlan | nul
     setDistancePerDay: (km) =>
       changeDays((stretch, current) => withWalkingDayCount(stretch, current, walkingDaysAt(stretch, km))),
     setDayEnd: (day, km) => changeDays((stretch, current) => withDayEnd(stretch, current, day, km)),
-    setDayDistance: (day, km) => changeDays((stretch, current) => withDayDistance(stretch, current, day, km)),
     toggleRestAfterNight: (night) => changeDays((_stretch, current) => withRestToggled(current, night)),
-    setDirection: (direction) => {
-      if (inputs) changeStretch({ ...inputs, direction });
-    },
+    setDirection: (direction) => changeStretch({ ...inputs, direction }),
     setStretch: (fromKm, toKm) => {
-      if (inputs)
-        changeStretch({ direction: inputs.direction, fromKm: Math.min(fromKm, toKm), toKm: Math.max(fromKm, toKm) });
+      // A stretch needs some length to split; a start and finish picked at the same point are ignored.
+      if (Math.abs(toKm - fromKm) < SHORTEST_DAY_KM) return;
+      changeStretch({ direction: inputs.direction, fromKm: Math.min(fromKm, toKm), toKm: Math.max(fromKm, toKm) });
     },
-    shownCategories,
-    toggleCategory,
-    radiusM,
-    setRadiusM,
-    placesNearNight,
-    isLoadingPlaces,
-    starred,
+    shownCategories: places.shownCategories,
+    toggleCategory: places.toggleCategory,
+    radiusM: places.radiusM,
+    setRadiusM: places.setRadiusM,
+    placesNearNight: places.placesNearNight,
+    placesOnMap: places.placesOnMap,
+    isLoadingPlaces: places.isLoading,
+    hasFailedPlaces: places.hasFailed,
     starredGroups,
     isStarred: (placeId) => starredIds.has(placeId),
     toggleStar: (place) =>
       setStarred((current) =>
         current.some((starredPlace) => starredPlace.id === place.id)
           ? current.filter((starredPlace) => starredPlace.id !== place.id)
-          : [...current, isStarredPlace(place) ? place : starredPlaceFrom(place)],
+          : [...current, place],
       ),
   };
 }

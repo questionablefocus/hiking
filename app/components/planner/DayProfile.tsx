@@ -2,7 +2,11 @@ import { useState } from "react";
 
 import type { DistanceUnits } from "~/lib/distance-units";
 import { formatDistance } from "~/lib/format";
+import { SHORTEST_DAY_KM } from "~/lib/trip-plan";
 import type { ElevationProfile } from "~/lib/walking-time";
+
+/** The shortest a day can be dragged to, and the least it leaves the next day. */
+export const SHORTEST_DAY_M = SHORTEST_DAY_KM * 1000;
 
 /** A walking day's stretch: route km where it starts and ends, in walking order, and its length. */
 export interface DayStretch {
@@ -74,7 +78,7 @@ export function DayEndSlider({
       <span className="text-sm text-stone-800">{`Move this day's end: ${formatDistance(shownDistanceM, units)} today`}</span>
       <input
         type="range"
-        min={1000}
+        min={SHORTEST_DAY_M}
         max={Math.round(longestDistanceM)}
         step={100}
         value={Math.round(shownDistanceM)}

@@ -18,6 +18,8 @@ export interface PlacesLookups {
   /** The places for a path, once they've arrived. Changes identity only when something new arrives. */
   placesFor: (path: string) => PlaceAlongRoute[] | undefined;
   isLoading: boolean;
+  /** Whether a lookup failed. It's tried again when it's next asked for. */
+  hasFailed: boolean;
 }
 
 /**
@@ -26,23 +28,37 @@ export interface PlacesLookups {
  */
 export function usePlacesLookups(paths: string[]): PlacesLookups {
   const [arrived, setArrived] = useState<Record<string, PlaceAlongRoute[]>>({});
+  // Failures count only for the paths asked for when they failed: a new set of paths tries them again.
+  const [failures, setFailures] = useState<{ pathsKey: string; paths: ReadonlySet<string> } | null>(null);
   const placesFor = useCallback((path: string) => arrived[path] ?? placesByPath.get(path), [arrived]);
   const pathsKey = paths.join("\n");
 
   useEffect(() => {
     const request = new AbortController();
-    for (const path of pathsKey.split("\n").filter((wanted) => wanted && !placesByPath.has(wanted))) {
+    const wanted = pathsKey.split("\n").filter((path) => path && !placesByPath.has(path));
+    for (const path of wanted) {
       fetchPlaces(path, request.signal)
         .then((places) => {
           placesByPath.set(path, places);
           setArrived((earlier) => ({ ...earlier, [path]: places }));
         })
         .catch((error: unknown) => {
-          if (!request.signal.aborted) console.warn(error);
+          if (request.signal.aborted) return;
+          console.warn(error);
+          setFailures((earlier) => ({
+            pathsKey,
+            paths: new Set([...(earlier?.pathsKey === pathsKey ? earlier.paths : []), path]),
+          }));
         });
     }
     return () => request.abort();
   }, [pathsKey]);
 
-  return { placesFor, isLoading: paths.some((path) => placesFor(path) === undefined) };
+  const failed = failures?.pathsKey === pathsKey ? failures.paths : new Set<string>();
+  const isPending = (path: string) => placesFor(path) === undefined && !failed.has(path);
+  return {
+    placesFor,
+    isLoading: paths.some(isPending),
+    hasFailed: paths.some((path) => failed.has(path)),
+  };
 }

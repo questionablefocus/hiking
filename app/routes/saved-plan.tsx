@@ -86,14 +86,12 @@ function CopyLinkButton({ url }: { url: string }) {
 }
 
 export default function SavedPlan() {
-  const { id, savedAt, route, plan, pageUrl } = useLoaderData<typeof loader>();
+  const { savedAt, route, plan, pageUrl } = useLoaderData<typeof loader>();
   const routesOnMap = useMemo(() => [route], [route]);
   const routeLines = useRouteLines(routesOnMap);
   const routeProfile = useRouteProfile(route.slug);
-  const tripOverlay = useMemo(
-    () => (routeProfile?.locator ? tripOverlayOf(plan, routeProfile.locator) : null),
-    [plan, routeProfile],
-  );
+  const locator = routeProfile?.locator ?? null;
+  const tripOverlay = useMemo(() => (locator ? tripOverlayOf(plan, locator) : null), [plan, locator]);
 
   return (
     <div className="flex h-dvh flex-col print:h-auto">
@@ -115,15 +113,9 @@ export default function SavedPlan() {
             </header>
             <div className="flex gap-2 print:hidden">
               <CopyLinkButton url={pageUrl} />
-              <Link
-                to={`/routes/${route.slug}/plan?from=${id}`}
-                className="flex min-h-11 flex-1 items-center justify-center rounded-lg bg-accent-700 px-3 font-semibold text-white hover:bg-accent-800"
-              >
-                Edit a copy
-              </Link>
             </div>
             <TripItinerary plan={plan} profile={routeProfile?.profile ?? null} />
-            {routeProfile?.locator && (
+            {routeProfile && locator && (
               <TripExports
                 slug={route.slug}
                 gpxFor={(form) =>
@@ -132,7 +124,7 @@ export default function SavedPlan() {
                     pageUrl,
                     plan,
                     profile: routeProfile.profile,
-                    locator: routeProfile.locator!,
+                    locator,
                     form,
                     generatedAt: new Date(),
                   })

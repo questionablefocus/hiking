@@ -53,8 +53,8 @@ function Segmented<T extends string>({
 }
 
 /**
- * A number someone types, showing the plan's value while they aren't typing. With `commitWhileTyping`, each valid
- * number they type changes the plan; otherwise it changes on Enter or leaving the field.
+ * A number someone types, showing the plan's value while they aren't typing. The plan changes on Enter or leaving
+ * the field, not on each keystroke: typing "10" would otherwise re-split the trip into 1 day on the way.
  */
 function NumberField({
   label,
@@ -62,7 +62,6 @@ function NumberField({
   min,
   max,
   step,
-  commitWhileTyping,
   onCommit,
 }: {
   label: string;
@@ -70,7 +69,6 @@ function NumberField({
   min: number;
   max?: number;
   step: number;
-  commitWhileTyping: boolean;
   onCommit: (value: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -95,11 +93,7 @@ function NumberField({
         max={max}
         step={step}
         value={draft ?? String(value)}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          const number = parsed(event.target.value);
-          if (commitWhileTyping && number !== null) onCommit(number);
-        }}
+        onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter") commitDraft();
         }}
@@ -112,7 +106,7 @@ function NumberField({
 
 /** How many walking days, or how far a day: setting one sets the other. */
 function DaysControl({ plan, stretch, units }: { plan: TripPlanState; stretch: TripStretch; units: DistanceUnits }) {
-  const walkingDays = walkingDaysOf(plan.inputs?.days ?? []).length;
+  const walkingDays = walkingDaysOf(plan.inputs.days).length;
   const lengthM = (stretch.toKm - stretch.fromKm) * 1000;
   const unit = DISTANCE_UNITS[units];
   const distancePerDay = Math.round(distanceInUnits(lengthM / Math.max(1, walkingDays), units) * 10) / 10;
@@ -125,7 +119,6 @@ function DaysControl({ plan, stretch, units }: { plan: TripPlanState; stretch: T
         min={1}
         max={MOST_WALKING_DAYS}
         step={1}
-        commitWhileTyping
         onCommit={(days) => plan.setWalkingDays(Math.round(days))}
       />
       <NumberField
@@ -133,7 +126,6 @@ function DaysControl({ plan, stretch, units }: { plan: TripPlanState; stretch: T
         value={distancePerDay}
         min={shortestDayInUnits}
         step={0.5}
-        commitWhileTyping={false}
         onCommit={(amount) => plan.setDistancePerDay((amount * unit.metresPerUnit) / 1000)}
       />
     </div>
@@ -253,7 +245,6 @@ export function TripSettings({
 }) {
   const [units] = useDistanceUnits();
   const { inputs } = plan;
-  if (!inputs) return <p className="text-sm text-stone-700">Loading the route…</p>;
 
   return (
     <section aria-label="Trip settings" className="space-y-4 print:hidden">

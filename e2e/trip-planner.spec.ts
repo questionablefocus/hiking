@@ -10,6 +10,13 @@ function settings(page: Page) {
   return page.getByRole("region", { name: "Trip settings" });
 }
 
+/** Types a number of days and presses Enter, which is when the trip is re-split. */
+async function setDays(page: Page, days: string) {
+  const field = settings(page).getByRole("spinbutton", { name: "Days" });
+  await field.fill(days);
+  await field.press("Enter");
+}
+
 function day(page: Page, dayNumber: number) {
   return itinerary(page).getByRole("listitem", { name: `Day ${dayNumber}`, exact: true });
 }
@@ -34,7 +41,7 @@ test("planning a trip from a route page splits the South Downs Way into 7 days, 
 test("a different number of days re-splits the trip, and so does a distance a day", async ({ page }) => {
   await openPlanner(page);
 
-  await settings(page).getByRole("spinbutton", { name: "Days" }).fill("9");
+  await setDays(page, "9");
   await expect(itinerary(page)).toContainText("9 days · 163.6 km");
 
   const distanceADay = settings(page).getByRole("spinbutton", { name: "km a day" });
@@ -60,9 +67,12 @@ test("a rest day adds a day without adding distance, and stays when the trip is 
   await expect(itinerary(page)).toContainText("8 days · including 1 rest day · 163.6 km");
   await expect(day(page, 4)).toContainText("Day 4: rest day");
 
-  await settings(page).getByRole("spinbutton", { name: "Days" }).fill("9");
+  const daysField = settings(page).getByRole("spinbutton", { name: "Days" });
+  await daysField.selectText();
+  await daysField.pressSequentially("10");
+  await daysField.press("Enter");
 
-  await expect(itinerary(page)).toContainText("10 days · including 1 rest day · 163.6 km");
+  await expect(itinerary(page)).toContainText("11 days · including 1 rest day · 163.6 km");
   await expect(day(page, 4)).toContainText("Day 4: rest day");
 });
 
@@ -99,7 +109,7 @@ test("a starred place stays with the plan when the days change, under other star
   await starFor(itinerary(page)).first().click();
   await expect(starFor(itinerary(page)).first()).toHaveAttribute("aria-pressed", "true");
 
-  await settings(page).getByRole("spinbutton", { name: "Days" }).fill("3");
+  await setDays(page, "3");
   const otherStarred = itinerary(page).getByRole("region", { name: "Other starred places" });
   await expect(starFor(otherStarred)).toHaveAttribute("aria-pressed", "true");
 

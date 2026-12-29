@@ -50,7 +50,7 @@ export type DayStats =
   | { kind: "rest"; dayNumber: number; afterNight: number; atKm: number };
 
 /** No day is shorter than this when someone moves a day's end. */
-const SHORTEST_DAY_KM = 0.5;
+export const SHORTEST_DAY_KM = 0.5;
 
 /** More walking days than this isn't a trip the planner can help with (and each night means places lookups). */
 export const MOST_WALKING_DAYS = 40;

@@ -3,9 +3,9 @@ import { formatDistance, formatHeight, formatShortDistance, formatWalkingTime } 
 import { PLACE_CATEGORY_COLOURS, PLACE_CATEGORY_LABELS } from "~/lib/place-data";
 import type { PlaceOnTrip, RestDay, StopsOnTheWay, TripPlan, WalkingDay } from "~/lib/trip-planner";
 import type { ElevationProfile } from "~/lib/walking-time";
-import { isWebLink } from "~/lib/web-links";
 
-import { DayEndSlider, MiniProfile } from "./DayProfile";
+import { PlaceLink } from "../PlaceLink";
+import { DayEndSlider, MiniProfile, SHORTEST_DAY_M } from "./DayProfile";
 
 /** What the itinerary can change about a day. Absent on a saved plan's read-only itinerary. */
 export interface ItineraryActions {
@@ -27,20 +27,6 @@ function placeName(stop: PlaceOnTrip): string {
   return stop.place.name ?? PLACE_CATEGORY_LABELS[stop.place.category];
 }
 
-function PlaceLink({ stop }: { stop: PlaceOnTrip }) {
-  const hasWebsite = isWebLink(stop.website);
-  return (
-    <a
-      href={hasWebsite ? stop.website! : stop.osmUrl}
-      target="_blank"
-      rel="noreferrer"
-      className="text-sm font-medium text-accent-700 underline underline-offset-2 hover:text-accent-800"
-    >
-      {hasWebsite ? "Website" : "View on OpenStreetMap"}
-    </a>
-  );
-}
-
 function OvernightStop({ day, units, actions }: { day: WalkingDay; units: DistanceUnits; actions?: ItineraryActions }) {
   if (day.isLastDay) return <p className="text-sm font-semibold text-stone-900">You've arrived.</p>;
   const night = day.walkingDayNumber;
@@ -60,7 +46,7 @@ function OvernightStop({ day, units, actions }: { day: WalkingDay; units: Distan
           <p className="text-sm text-stone-700">
             {`${PLACE_CATEGORY_LABELS[day.overnight.place.category]} · ${formatShortDistance(day.overnight.distanceOffRouteM, units)} off the route`}
           </p>
-          <PlaceLink stop={day.overnight} />
+          <PlaceLink website={day.overnight.website} osmUrl={day.overnight.osmUrl} />
         </div>
       ) : (
         <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-900">
@@ -85,7 +71,7 @@ function OvernightStop({ day, units, actions }: { day: WalkingDay; units: Distan
                   <span className="block text-stone-700">
                     {`${PLACE_CATEGORY_LABELS[stop.place.category]} · ${formatDistance(stop.km * 1000, units)} along · ${formatShortDistance(stop.distanceOffRouteM, units)} off`}
                   </span>
-                  <PlaceLink stop={stop} />
+                  <PlaceLink website={stop.website} osmUrl={stop.osmUrl} />
                 </span>
                 <button
                   type="button"
@@ -170,7 +156,7 @@ function WalkingDayCard({
         <DayEndSlider
           key={day.toKm}
           day={day}
-          longestDistanceM={day.distanceM + nextDay.distanceM - 1000}
+          longestDistanceM={day.distanceM + nextDay.distanceM - SHORTEST_DAY_M}
           units={units}
           onMove={(km) => actions.endDayNear(day.walkingDayNumber, km)}
         />
