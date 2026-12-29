@@ -1,0 +1,29 @@
+[90m├[39m Checking if file needs uploading
+[90m│[39m
+[90m├[39m 🌀 Uploading 4f1c2b7e9d3a5f60c8b1e2d3a4f5b6c7.sql
+[90m│[39m 🌀 Uploading complete.
+[90m│[39m
+[
+  {
+    "results": [
+      {
+        "Total queries executed": 3,
+        "Rows read": 303,
+        "Rows written": 634,
+        "Database size (MB)": "47.67"
+      }
+    ],
+    "success": true,
+    "finalBookmark": "0000004a-00000007-00004f9c-6b1e0c1d9d6a0b4a3f2e1d0c9b8a7f6e",
+    "meta": {
+      "served_by": "v3-prod",
+      "duration": 41.2,
+      "changes": 303,
+      "last_row_id": 2,
+      "changed_db": true,
+      "size_after": 47665152,
+      "rows_read": 303,
+      "rows_written": 634
+    }
+  }
+]

@@ -37,7 +37,7 @@ class WranglerD1:
         return _rows_written_reported(self._wrangler("--file", str(path.resolve()), "--json"))
 
     def query(self, sql: str) -> list[dict]:
-        return json.loads(self._wrangler("--command", sql, "--json"))[0]["results"]
+        return _wrangler_json(self._wrangler("--command", sql, "--json"))[0]["results"]
 
     def _wrangler(self, *arguments: str) -> str:
         """Run `wrangler d1 execute`, returning its output. Wrangler is only shown if it fails: on success its output
@@ -50,12 +50,22 @@ class WranglerD1:
         return completed.stdout
 
 
+def _wrangler_json(wrangler_output: str) -> list[dict]:
+    """The JSON in Wrangler's output. When stdout isn't a terminal (as in CI), a remote file import first prints its
+    progress there too ("├ Checking if file needs uploading", "│ 🌀 Uploading complete."), so the JSON is the rest of
+    the output from the line that opens it."""
+    lines = wrangler_output.splitlines()
+    json_start = next((index for index, line in enumerate(lines) if line.lstrip().startswith("[")), len(lines))
+    return json.loads("\n".join(lines[json_start:]))
+
+
 def _rows_written_reported(wrangler_output: str) -> int | None:
     """A remote file import reports one summary row, with "Rows written". Local runs report each statement instead.
-    The file has already run by now, so output that can't be read is ignored rather than failing the run."""
+    The file has already run by now, so output that can't be read is reported rather than failing the run."""
     try:
-        output = json.loads(wrangler_output)
+        output = _wrangler_json(wrangler_output)
     except json.JSONDecodeError:
+        print(f"Couldn't read the rows written from Wrangler's output, which began:\n{wrangler_output[:500]}")
         return None
     first_results = output[0].get("results") if output else None
     return first_results[0].get("Rows written") if first_results else None

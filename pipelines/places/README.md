@@ -35,7 +35,7 @@ Options:
 
 A UK run takes about two minutes plus the download (2.3 GB):
 
-1. **Download** `europe/united-kingdom-latest.osm.pbf` from Geofabrik into `$HIKING_DATA_CACHE/osm/` (default `~/.cache/hiking-data`). A cached copy is reused while it matches Geofabrik's published MD5.
+1. **Download** `europe/united-kingdom/united-kingdom-latest.osm.pbf` from Geofabrik into `$HIKING_DATA_CACHE/osm/` (default `~/.cache/hiking-data`). A cached copy is reused while it matches Geofabrik's published MD5.
 2. **Filter** it with `osmium tags-filter` down to candidate places and the boundary relation (about 25 s).
 3. **Extract** places as described above (about 20 s).
 4. **Diff** against what's live. The job reads every row of `places` in pages of 10,000, in `id` order (about 160,000 rows read for the UK, against D1's free 5 million a day), and compares each with the fresh run, ignoring `imported_at`. Attributes are compared as JSON objects, so key order doesn't matter. That gives three lists, each in `id` order:
