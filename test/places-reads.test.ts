@@ -1,10 +1,10 @@
 import { exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-/** Rows one category's lookup on the South Downs Way at 2 km may read: 240 measured on the local seed, plus margin. */
-const ONE_CATEGORY_READ_BUDGET = 300;
+/** Rows one category's lookup on the South Downs Way at 2 km may read: 75 measured on the local seed, plus margin. */
+const ONE_CATEGORY_READ_BUDGET = 100;
 /** The same, but only within 3 km either way of one night's stop: 14 measured locally, plus margin. */
-const NEAR_A_NIGHT_READ_BUDGET = 30;
+const NEAR_A_NIGHT_READ_BUDGET = 20;
 
 interface PlacesLookup {
   route: string;
@@ -58,7 +58,7 @@ describe("D1 reads for places along a route (PLAN 1.14)", () => {
 
     expect(aroundNight).toMatchObject({ categories: "campsite", cache: "miss" });
     expect(aroundNight.rowsRead).toBeLessThan(NEAR_A_NIGHT_READ_BUDGET);
-    expect(aroundNight.rowsRead).toBeLessThan(wholeRoute.rowsRead / 10);
+    expect(aroundNight.rowsRead).toBeLessThan(wholeRoute.rowsRead / 3);
   });
 
   it("reads nothing more when the same lookup is asked for again", async () => {

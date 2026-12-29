@@ -128,3 +128,46 @@ export function nearestPointOnChunk({ origin, segments }: RouteChunk, [lon, lat]
 export function chunksBetween(chunks: RouteChunk[], fromM: number, toM: number): RouteChunk[] {
   return chunks.filter((chunk) => chunk.toAlongM >= fromM && chunk.fromAlongM <= toM);
 }
+
+/** A chunk with its box grown by the search radius. */
+export interface SearchedChunk {
+  chunk: RouteChunk;
+  box: BoundingBox;
+}
+
+/** Chunks whose grown boxes overlap in latitude, searched with one box query covering them all. */
+export interface LatitudeBand {
+  box: BoundingBox;
+  chunks: SearchedChunk[];
+}
+
+/**
+ * Groups chunks into bands of overlapping latitude, each searched with one query. The places index is on
+ * (category, lat, lon), so a box query seeks on latitude and scans every longitude in it: one query per band reads
+ * each place in the band once, where a query per chunk read it once for every chunk whose latitudes overlapped.
+ */
+export function latitudeBands(chunks: RouteChunk[], radiusM: number): LatitudeBand[] {
+  const searched = chunks
+    .map((chunk) => ({ chunk, box: expandBoundingBox(chunk.bbox, radiusM) }))
+    .toSorted((a, b) => a.box[1] - b.box[1]);
+  const bands: LatitudeBand[] = [];
+  for (const entry of searched) {
+    const band = bands.at(-1);
+    if (band && entry.box[1] <= band.box[3]) {
+      band.chunks.push(entry);
+      band.box = [
+        Math.min(band.box[0], entry.box[0]),
+        band.box[1],
+        Math.max(band.box[2], entry.box[2]),
+        Math.max(band.box[3], entry.box[3]),
+      ];
+    } else {
+      bands.push({ box: [...entry.box], chunks: [entry] });
+    }
+  }
+  return bands;
+}
+
+export function boxContains([west, south, east, north]: BoundingBox, [lon, lat]: Position): boolean {
+  return lon >= west && lon <= east && lat >= south && lat <= north;
+}

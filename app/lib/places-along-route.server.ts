@@ -5,9 +5,11 @@ import { latestImportRun } from "./import-runs.server";
 import { NEAR_POINT_WINDOW_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 import { profileDistancesOfPoints } from "./route-measure";
 import {
+  boxContains,
   chunkRouteLine,
   chunksBetween,
-  expandBoundingBox,
+  type LatitudeBand,
+  latitudeBands,
   nearestPointOnChunk,
   type RouteChunk,
 } from "./route-proximity";
@@ -97,9 +99,9 @@ async function loadRouteChunks(route: RouteFiles): Promise<RouteChunk[] | null> 
   return chunkRouteLine(geometry.geometry.coordinates, alongRoute, CHUNK_LENGTH_M);
 }
 
-/** One bounding-box query per chunk, on the (category, lat, lon) index. */
-function placesInChunk(database: D1Database, chunk: RouteChunk, { radiusM, categories }: PlacesQuery) {
-  const [west, south, east, north] = expandBoundingBox(chunk.bbox, radiusM);
+/** One bounding-box query per latitude band, on the (category, lat, lon) index. */
+function placesInBand(database: D1Database, band: LatitudeBand, { categories }: PlacesQuery) {
+  const [west, south, east, north] = band.box;
   return database
     .prepare(
       `SELECT id, category, lat, lon FROM places
@@ -177,22 +179,28 @@ async function queryPlacesAlongRoute(
   query: PlacesQuery,
 ): Promise<{ places: PlaceAlongRoute[]; rowsRead: number }> {
   const databases = route.countries.flatMap((country) => PLACES_DATABASES[country]?.() ?? []);
+  const bands = latitudeBands(chunks, query.radiusM);
   const resultsByDatabase = await Promise.all(
     databases.map((database) =>
-      database.batch<PlacePosition>(chunks.map((chunk) => placesInChunk(database, chunk, query))),
+      database.batch<PlacePosition>(bands.map((band) => placesInBand(database, band, query))),
     ),
   );
 
   const [fromAlongM, toAlongM] = alongRangeOf(query);
   const nearestById = new Map<string, NearestPlace>();
   resultsByDatabase.forEach((results, databaseIndex) => {
-    results.forEach(({ results: places }, chunkIndex) => {
+    results.forEach(({ results: places }, bandIndex) => {
       for (const place of places) {
-        const { offRouteM, alongRouteM } = nearestPointOnChunk(chunks[chunkIndex], [place.lon, place.lat]);
-        const known = nearestById.get(place.id);
-        const isInRange = offRouteM <= query.radiusM && alongRouteM >= fromAlongM && alongRouteM <= toAlongM;
-        if (isInRange && (!known || offRouteM < known.offRouteM)) {
-          nearestById.set(place.id, { place, database: databases[databaseIndex], offRouteM, alongRouteM });
+        const position: [number, number] = [place.lon, place.lat];
+        // Only the chunks whose own grown boxes hold the place can be within the radius of it.
+        for (const { chunk, box } of bands[bandIndex].chunks) {
+          if (!boxContains(box, position)) continue;
+          const { offRouteM, alongRouteM } = nearestPointOnChunk(chunk, position);
+          const known = nearestById.get(place.id);
+          const isInRange = offRouteM <= query.radiusM && alongRouteM >= fromAlongM && alongRouteM <= toAlongM;
+          if (isInRange && (!known || offRouteM < known.offRouteM)) {
+            nearestById.set(place.id, { place, database: databases[databaseIndex], offRouteM, alongRouteM });
+          }
         }
       }
     });
