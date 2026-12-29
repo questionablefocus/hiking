@@ -195,7 +195,13 @@ PR runs are cancelled when a newer commit arrives. A production deploy that has 
 
 Merge a PR only when **CI result** is green. It's the last job in CI and passes when every check above passed or was skipped as not needed, and fails when any failed or was cancelled. It always reports, even on a docs-only PR. **Deploy PR preview** isn't part of the rule (it only runs on request), but a failing one still needs a look before merging. Nor are the path-filtered workflows (**Data spike (ruff and pytest)** and the pipelines' tests), which only run when their own files change; if one ran, it should be green too.
 
-GitHub doesn't enforce this yet: require **CI result** (from GitHub Actions) on `main`, block force pushes and deletion, and don't require reviews.
+Branch protection on `main` enforces this:
+- **CI result**, from GitHub Actions, must pass. The branch doesn't have to be up to date with `main`.
+- No reviews are required, so agents can merge.
+- Force pushes and deleting the branch are blocked.
+- The rules apply to admins too, so nothing lands on `main` without a PR whose **CI result** passed.
+
+To change them, use Settings → Branches, or `gh api repos/questionablefocus/hiking/branches/main/protection`.
 
 ### Cloudflare resources
 
