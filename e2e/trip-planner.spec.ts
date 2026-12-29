@@ -140,6 +140,7 @@ test("prints just the itinerary", async ({ page }) => {
   await expect(page.getByTestId("map")).toBeHidden();
   await expect(settings(page)).toBeHidden();
   await expect(page.getByRole("region", { name: "Take it with you" })).toBeHidden();
+});
 
 test("saving a plan shares it by link, and editing it starts a copy with the same settings", async ({ page }) => {
   await openPlanner(page);
@@ -152,6 +153,8 @@ test("saving a plan shares it by link, and editing it starts a copy with the sam
   await expect(page.getByRole("heading", { level: 2, name: "8-day trip on the South Downs Way" })).toBeVisible();
   await expect(day(page, 4)).toContainText("Day 4: rest day");
   await expect(page.getByTestId("map")).toHaveAttribute("data-trip-nights", "6", { timeout: 20_000 });
+
+  await expect(page.getByRole("region", { name: "Take it with you" })).toBeVisible();
 
   await page.getByRole("link", { name: "Edit a copy" }).click();
 

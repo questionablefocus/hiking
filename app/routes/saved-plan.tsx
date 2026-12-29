@@ -5,6 +5,7 @@ import { AppHeader } from "~/components/AppHeader";
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { ElevationCredit } from "~/components/ElevationCredit";
 import { HikingMap } from "~/components/HikingMap";
+import { TripExports } from "~/components/planner/TripExports";
 import { TripItinerary } from "~/components/planner/TripItinerary";
 import { RoutePanel } from "~/components/RoutePanel";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
@@ -94,9 +95,9 @@ export default function SavedPlan() {
   );
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="flex h-dvh flex-col print:h-auto">
       <AppHeader />
-      <div className="relative flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1 print:block">
         <RoutePanel initialSheetPosition="half">
           <article className="space-y-5 p-4">
             <header className="space-y-1">
@@ -121,11 +122,21 @@ export default function SavedPlan() {
               </Link>
             </div>
             <TripItinerary plan={plan} profile={routeProfile?.profile ?? null} />
+            {routeProfile?.locator && (
+              <TripExports
+                title={tripTitle(plan, route.name)}
+                slug={route.slug}
+                pageUrl={pageUrl}
+                plan={plan}
+                profile={routeProfile.profile}
+                locator={routeProfile.locator}
+              />
+            )}
             <ElevationCredit />
           </article>
           <DataSourcesFooter />
         </RoutePanel>
-        <main className="relative min-w-0 flex-1">
+        <main className="relative min-w-0 flex-1 print:hidden">
           <HikingMap focusBounds={route.bbox} routeLines={routeLines} tripOverlay={tripOverlay} />
         </main>
       </div>
