@@ -144,15 +144,22 @@ type WalkingTimes = Record<string, { importedAt: string; seconds: number }>;
 const WALKING_TIMES_CACHE_KEY = "walking-seconds/v2";
 
 /**
+ * At most this many profiles are read from R2 to work out walking times in one request. With the cache read and
+ * write that stays under the Free plan's 50 subrequests a request, and keeps the parsing within its CPU time. A
+ * longer list shows the rest without a time until a later request (any list) has filled them in.
+ */
+const MOST_PROFILE_READS_PER_REQUEST = 40;
+
+/**
  * Walking time at Tobler's standard pace for each route, worked out from its profile once per import. All routes'
  * times are cached together under one key, so a list of any length costs one cache read (and one write when
- * something was missing): the Free plan allows 50 cache operations a request. Null for a route with no profile.
+ * something was missing). Null for a route with no profile, or one whose time isn't worked out yet.
  */
 async function standardWalkingSeconds(rows: RouteSummaryRow[]): Promise<Map<string, number | null>> {
   const cachedText = await readCachedText(WALKING_TIMES_CACHE_KEY);
   const times: WalkingTimes = cachedText ? (JSON.parse(cachedText) as WalkingTimes) : {};
   const isCurrent = (row: RouteSummaryRow) => times[row.id]?.importedAt === row.imported_at;
-  const missing = rows.filter((row) => !isCurrent(row));
+  const missing = rows.filter((row) => !isCurrent(row)).slice(0, MOST_PROFILE_READS_PER_REQUEST);
 
   const profiles = await Promise.all(missing.map((row) => readRouteProfile(row.profile_key)));
   missing.forEach((row, index) => {
