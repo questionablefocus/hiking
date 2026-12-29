@@ -15,6 +15,8 @@ uv run routes-import --config pilot-routes.json --target seed
 routes.json                                    99 core.routes rows: 9 routes, 74 stages, 16 variants
 r2/routes/osm-relation-<id>/geometry.geojson   the R2 object at geometry_key
 r2/routes/osm-relation-<id>/profile.json       the R2 object at profile_key
+r2/overview/current.json                       the browsing overview of the 9 routes (docs/schema.md, "The browsing overview")
+r2/overview/routes-<hash>.json, route-lines-<hash>.geojson
 ```
 
 Everything under `r2/` is laid out by its R2 key, so `geometry_key` and `profile_key` are paths relative to `r2/`.

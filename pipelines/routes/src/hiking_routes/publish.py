@@ -6,6 +6,7 @@
    except those of rows whose change is still pending, so a row never points at objects newer than itself.
 3. Load the changes into D1 (one SQL file, ending with the import_runs row).
 4. Delete the R2 objects of routes that were removed, check the name search index, and save the manifest.
+5. Write the overview the app browses from (overview.py), if it changed: its two files, then overview/current.json.
 
 A run with unchanged OSM data writes no route rows and uploads nothing. Delete routes/_manifest.json from the
 bucket to force every object to be uploaded again.
@@ -21,9 +22,10 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
 
-from .d1_diff import describe, live_json_rows, read_live_state
+from .d1_diff import LiveState, describe, live_json_rows, read_live_state
 from .d1_import import ImportBatch, Provenance, prepare_import, write_import_sql
-from .r2_objects import R2Object
+from .overview import CURRENT_OVERVIEW_KEY, build_overview
+from .r2_objects import R2Object, write_objects
 from .route_rows import RouteRow
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -110,7 +112,34 @@ def publish(
     manifest |= {obj.key: hashes[obj.key] for obj in changed}
     if manifest != uploaded:
         write_manifest(target, manifest)
+    publish_overview(target, run, live_rows_after_load(run, live, pending_ids))
     return batch
+
+
+def live_rows_after_load(run: RunToPublish, live: LiveState, pending_ids: set[str]) -> list[RouteRow]:
+    """The run's rows as the app will find them once this load is done: all of them except new routes that wait
+    for a later run. A changed route that waits is shown as it is in the run, so it isn't missing meanwhile."""
+    return [row for row in run.rows if row.id not in pending_ids or row.id in live.rows]
+
+
+def publish_overview(target: Target, run: RunToPublish, rows: list[RouteRow]) -> None:
+    """Uploads the overview of these rows if it differs from the current one: its two files first, then
+    overview/current.json naming them, then deletes the overview before the one it replaces."""
+    overview = build_overview(rows, {obj.key: obj.body for obj in run.objects})
+    current = read_json_object(target, CURRENT_OVERVIEW_KEY)
+    if current and (current.get("routes"), current.get("lines")) == (overview.routes.key, overview.lines.key):
+        print("Overview unchanged")
+        return
+    new_current = overview.current(current)
+    write_objects([overview.routes, overview.lines, new_current], run.objects_root)
+    for obj in (overview.routes, overview.lines, new_current):
+        put_object(target, obj, run.objects_root / obj.key)
+    retired = (current or {}).get("previous", {})
+    for key in sorted(set(retired.values()) - {overview.routes.key, overview.lines.key}):
+        delete_object(target, key)
+    print(
+        f"Overview: {len(overview.routes_summaries())} main routes; wrote {overview.routes.key}, {overview.lines.key}"
+    )
 
 
 def describe_reported_usage(load_output: str) -> str:
@@ -144,13 +173,16 @@ def _d1_command(target: Target, sql: str) -> str:
 
 def read_manifest(target: Target) -> dict[str, str]:
     """Key → SHA-256 of the objects the last successful run uploaded. Empty (upload everything) if there's none."""
+    return read_json_object(target, MANIFEST_KEY) or {}
+
+
+def read_json_object(target: Target, key: str) -> dict | None:
+    """A JSON object from the bucket, or None if it isn't there (or isn't JSON)."""
     try:
-        body = _wrangler(
-            "r2", "object", "get", f"{target.bucket}/{MANIFEST_KEY}", target.location_flag, "--pipe", capture=True
-        )
+        body = _wrangler("r2", "object", "get", f"{target.bucket}/{key}", target.location_flag, "--pipe", capture=True)
         return json.loads(body)
     except (RuntimeError, json.JSONDecodeError):
-        return {}
+        return None
 
 
 def write_manifest(target: Target, manifest: dict[str, str]) -> None:

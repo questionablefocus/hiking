@@ -2,6 +2,7 @@
 
 import json
 
+from hiking_routes.overview import CURRENT_OVERVIEW_KEY, build_overview
 from hiking_routes.route_rows import RouteRow
 from hiking_routes.seed import DEFAULT_SEED_DIR
 
@@ -31,3 +32,18 @@ def test_every_row_has_its_geometry_and_profile():
         assert len(geometry["geometry"]["coordinates"]) == row["piece_count"]
         assert len(profile["distances_m"]) == len(profile["elevations_m"])
         assert abs(profile["distances_m"][-1] - row["distance_m"]) <= 1 + len(profile["piece_starts"])
+
+
+def test_the_overview_is_the_one_the_import_makes_of_these_routes():
+    rows = [RouteRow(**row) for row in ROWS]
+    objects = {
+        key: (DEFAULT_SEED_DIR / "r2" / key).read_bytes()
+        for row in ROWS
+        for key in (row["geometry_key"], row["profile_key"])
+    }
+    overview = build_overview(rows, objects)
+
+    current = json.loads((DEFAULT_SEED_DIR / "r2" / CURRENT_OVERVIEW_KEY).read_text())
+    assert current == {"routes": overview.routes.key, "lines": overview.lines.key}
+    assert (DEFAULT_SEED_DIR / "r2" / overview.routes.key).read_bytes() == overview.routes.body
+    assert (DEFAULT_SEED_DIR / "r2" / overview.lines.key).read_bytes() == overview.lines.body
