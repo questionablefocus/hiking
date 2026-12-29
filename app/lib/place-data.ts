@@ -22,6 +22,26 @@ export const PLACE_CATEGORY_LABELS: Record<PlaceCategory, string> = {
   station: "Station",
 };
 
+/** What to call a place with no name, rather than repeating its kind as if it were one. */
+const UNNAMED_PLACE_NAMES: Record<PlaceCategory, string> = {
+  campsite: "Unnamed campsite",
+  bothy: "Unnamed bothy",
+  hut: "Unnamed hut",
+  hostel: "Unnamed hostel",
+  guesthouse: "Unnamed B&B or guest house",
+  hotel: "Unnamed hotel",
+  water: "Unnamed water point",
+  shop: "Unnamed shop",
+  pub: "Unnamed pub",
+  cafe: "Unnamed café",
+  station: "Unnamed station",
+};
+
+/** A place's name, or "Unnamed campsite" (and so on) if it has none. */
+export function placeName(place: { name: string | null; category: PlaceCategory }): string {
+  return place.name ?? UNNAMED_PLACE_NAMES[place.category];
+}
+
 /** Marker colours on the map, repeated as dots in the list so the two read together. */
 export const PLACE_CATEGORY_COLOURS: Record<PlaceCategory, string> = {
   campsite: "#15803d",

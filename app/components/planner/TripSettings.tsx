@@ -1,18 +1,16 @@
-import { useState } from "react";
-
 import { type DistanceUnits, DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
-import { distanceInUnits, formatDistance } from "~/lib/format";
+import { formatDistance } from "~/lib/format";
 import type { RouteDetail } from "~/lib/route-data";
 import { MOST_WALKING_DAYS, walkingDaysOf } from "~/lib/trip-plan";
 import type { TripStretch } from "~/lib/trip-track";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 
+import { INPUT_CLASS_NAME } from "../form-styles";
+import { DistanceField, NumberField } from "../NumberField";
 import { PlaceKindChips } from "../PlaceKindChips";
 
 const segmentClassName =
   "flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md px-2 text-center text-sm font-semibold text-stone-700 hover:bg-stone-100 has-checked:bg-accent-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-accent-600";
-const inputClassName =
-  "min-h-11 w-full rounded-lg border border-stone-400 bg-white px-3 text-base text-stone-900 focus:border-accent-700 focus:outline-2 focus:outline-accent-600";
 const secondaryButtonClassName =
   "min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100 disabled:opacity-50";
 
@@ -52,65 +50,10 @@ function Segmented<T extends string>({
   );
 }
 
-/**
- * A number someone types, showing the plan's value while they aren't typing. The plan changes on Enter or leaving
- * the field, not on each keystroke: typing "10" would otherwise re-split the trip into 1 day on the way.
- */
-function NumberField({
-  label,
-  value,
-  min,
-  max,
-  step,
-  onCommit,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max?: number;
-  step: number;
-  onCommit: (value: number) => void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const parsed = (text: string) => {
-    const number = Number(text);
-    return text.trim() !== "" && Number.isFinite(number) && number >= min && (max === undefined || number <= max)
-      ? number
-      : null;
-  };
-  const commitDraft = () => {
-    const number = draft === null ? null : parsed(draft);
-    if (number !== null) onCommit(number);
-    setDraft(null);
-  };
-  return (
-    <label className="block">
-      <span className="text-sm font-medium text-stone-800">{label}</span>
-      <input
-        type="number"
-        inputMode="decimal"
-        min={min}
-        max={max}
-        step={step}
-        value={draft ?? String(value)}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") commitDraft();
-        }}
-        onBlur={commitDraft}
-        className={inputClassName}
-      />
-    </label>
-  );
-}
-
 /** How many walking days, or how far a day: setting one sets the other. */
 function DaysControl({ plan, stretch, units }: { plan: TripPlanState; stretch: TripStretch; units: DistanceUnits }) {
   const walkingDays = walkingDaysOf(plan.inputs.days).length;
   const lengthM = (stretch.toKm - stretch.fromKm) * 1000;
-  const unit = DISTANCE_UNITS[units];
-  const distancePerDay = Math.round(distanceInUnits(lengthM / Math.max(1, walkingDays), units) * 10) / 10;
-  const shortestDayInUnits = Math.max(0.5, Math.ceil(distanceInUnits(lengthM / MOST_WALKING_DAYS, units) * 2) / 2);
   return (
     <div className="grid grid-cols-2 gap-2">
       <NumberField
@@ -121,12 +64,12 @@ function DaysControl({ plan, stretch, units }: { plan: TripPlanState; stretch: T
         step={1}
         onCommit={(days) => plan.setWalkingDays(Math.round(days))}
       />
-      <NumberField
-        label={`${unit.abbreviation} a day`}
-        value={distancePerDay}
-        min={shortestDayInUnits}
-        step={0.5}
-        onCommit={(amount) => plan.setDistancePerDay((amount * unit.metresPerUnit) / 1000)}
+      <DistanceField
+        label={`${DISTANCE_UNITS[units].abbreviation} a day`}
+        valueM={lengthM / Math.max(1, walkingDays)}
+        minM={lengthM / MOST_WALKING_DAYS}
+        units={units}
+        onCommit={(metres) => plan.setDistancePerDay(metres / 1000)}
       />
     </div>
   );
@@ -171,7 +114,7 @@ function StretchControl({
           <label>
             <span className="text-sm text-stone-800">Start at</span>
             <select
-              className={inputClassName}
+              className={INPUT_CLASS_NAME}
               value={stages.find((stage) => Math.abs(stage.km - stretch.fromKm) < 0.05)?.km ?? ""}
               onChange={(event) => onChange(Number(event.target.value), stretch.toKm)}
             >
@@ -186,7 +129,7 @@ function StretchControl({
           <label>
             <span className="text-sm text-stone-800">Finish at</span>
             <select
-              className={inputClassName}
+              className={INPUT_CLASS_NAME}
               value={stageEnds.find((stage) => Math.abs(stage.km - stretch.toKm) < 0.05)?.km ?? ""}
               onChange={(event) => onChange(stretch.fromKm, Number(event.target.value))}
             >

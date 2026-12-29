@@ -1,4 +1,4 @@
-import { PLACE_CATEGORY_LABELS } from "./place-data";
+import { PLACE_CATEGORY_LABELS, placeName } from "./place-data";
 import type { Position } from "./route-data";
 import { escapeXml, gpxDocument, track, trackSegment } from "./route-gpx";
 import { heightAt, type RouteLocator } from "./route-measure";
@@ -46,7 +46,7 @@ function starredWaypoint(label: string, place: StarredPlace): string {
   const details = [category, `${Math.round(place.distanceOffRouteM)} m from the route`, place.phone].filter(Boolean);
   return waypoint(
     [place.lon, place.lat],
-    `${label}: ${place.name ?? category}`,
+    `${label}: ${placeName(place)}`,
     details.join(", "),
     isWebLink(place.website) ? place.website : place.osmUrl,
     place.category === "campsite" ? "Campground" : "Lodging",

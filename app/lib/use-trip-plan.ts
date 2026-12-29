@@ -17,7 +17,7 @@ import {
   type TripInputs,
   walkingDaysAt,
   walkingDaysOf,
-  withDayEnd,
+  withDayDistance,
   withRestToggled,
   withWalkingDayCount,
 } from "./trip-plan";
@@ -35,7 +35,8 @@ export interface TripPlanState {
   days: DayStats[];
   setWalkingDays: (walkingDays: number) => void;
   setDistancePerDay: (km: number) => void;
-  setDayEnd: (walkingDayNumber: number, km: number) => void;
+  /** Sets how far a walking day goes (re-splitting the days after it). */
+  setDayDistance: (walkingDayNumber: number, km: number) => void;
   toggleRestAfterNight: (night: number) => void;
   setDirection: (direction: Direction) => void;
   setStretch: (fromKm: number, toKm: number) => void;
@@ -139,7 +140,7 @@ export function useTripPlan(
       changeDays((stretch, current) => withWalkingDayCount(stretch, current, walkingDays)),
     setDistancePerDay: (km) =>
       changeDays((stretch, current) => withWalkingDayCount(stretch, current, walkingDaysAt(stretch, km))),
-    setDayEnd: (day, km) => changeDays((stretch, current) => withDayEnd(stretch, current, day, km)),
+    setDayDistance: (day, km) => changeDays((stretch, current) => withDayDistance(stretch, current, day, km)),
     toggleRestAfterNight: (night) => changeDays((_stretch, current) => withRestToggled(current, night)),
     setDirection: (direction) => changeStretch({ ...inputs, direction }),
     setStretch: (fromKm, toKm) => {

@@ -1,0 +1,97 @@
+import { useState } from "react";
+
+import { type DistanceUnits, DISTANCE_UNITS } from "~/lib/distance-units";
+import { distanceInUnits } from "~/lib/format";
+
+import { INPUT_CLASS_NAME } from "./form-styles";
+
+/**
+ * A number someone types, showing the plan's value while they aren't typing. The plan changes on Enter or leaving
+ * the field, not on each keystroke: typing "10" would otherwise re-split the trip into 1 day on the way. A number
+ * outside `min` to `max` is ignored, and the field shows the plan's value again.
+ */
+export function NumberField({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onCommit,
+  className,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max?: number;
+  step: number;
+  onCommit: (value: number) => void;
+  /** Layout for the field as a whole, such as its width. */
+  className?: string;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const parsed = (text: string) => {
+    const number = Number(text);
+    return text.trim() !== "" && Number.isFinite(number) && number >= min && (max === undefined || number <= max)
+      ? number
+      : null;
+  };
+  const commitDraft = () => {
+    const number = draft === null ? null : parsed(draft);
+    if (number !== null) onCommit(number);
+    setDraft(null);
+  };
+  return (
+    <label className={`block ${className ?? ""}`}>
+      <span className="text-sm font-medium text-stone-800">{label}</span>
+      <input
+        type="number"
+        inputMode="decimal"
+        min={min}
+        max={max}
+        step={step}
+        value={draft ?? String(value)}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commitDraft();
+        }}
+        onBlur={commitDraft}
+        className={INPUT_CLASS_NAME}
+      />
+    </label>
+  );
+}
+
+/**
+ * A distance typed in the units chosen (km or mi), to one decimal place, given and committed in metres. Its limits
+ * are rounded inwards to that step, so a number the field accepts is always within `minM` to `maxM`.
+ */
+export function DistanceField({
+  label,
+  valueM,
+  minM,
+  maxM,
+  units,
+  onCommit,
+  className,
+}: {
+  label: string;
+  valueM: number;
+  minM: number;
+  maxM?: number;
+  units: DistanceUnits;
+  onCommit: (metres: number) => void;
+  className?: string;
+}) {
+  const tenths = (metres: number, round: (value: number) => number) => round(distanceInUnits(metres, units) * 10) / 10;
+  return (
+    <NumberField
+      label={label}
+      value={tenths(valueM, Math.round)}
+      min={tenths(minM, Math.ceil)}
+      max={maxM === undefined ? undefined : tenths(maxM, Math.floor)}
+      step={0.1}
+      onCommit={(amount) => onCommit(amount * DISTANCE_UNITS[units].metresPerUnit)}
+      className={className}
+    />
+  );
+}

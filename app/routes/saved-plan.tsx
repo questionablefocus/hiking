@@ -9,10 +9,11 @@ import { ElevationProfileChart } from "~/components/route-page/ElevationProfileC
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { useDistanceUnits } from "~/lib/distance-units";
 import { formatDate, formatDistance, formatWalkingTime } from "~/lib/format";
+import { placeName } from "~/lib/place-data";
 import { findSavedPlan, renderSavedPlan } from "~/lib/saved-plans.server";
 import { plannedTripGpx } from "~/lib/trip-gpx";
 import { tripOverlayOfDays } from "~/lib/trip-overlay";
-import { type DayStats, placeFromStarred, placeName, type StarredPlace, starredByNight } from "~/lib/trip-plan";
+import { type DayStats, placeFromStarred, type StarredPlace, starredByNight } from "~/lib/trip-plan";
 import { formatTripSummary, profileBandsOf, tripTitle, tripTotalsOf } from "~/lib/trip-summary";
 import { useRouteLines } from "~/lib/use-route-lines";
 import { useRouteProfile } from "~/lib/use-route-profile";

@@ -63,14 +63,14 @@ export function DayEndSlider({
   day: DayStretch;
   longestDistanceM: number;
   units: DistanceUnits;
-  onMove: (km: number) => void;
+  /** Called with how far the day should go, in metres, once it's let go. */
+  onMove: (distanceM: number) => void;
 }) {
   const [draggedDistanceM, setDraggedDistanceM] = useState<number | null>(null);
   const shownDistanceM = draggedDistanceM ?? day.distanceM;
-  const direction = day.toKm >= day.fromKm ? 1 : -1;
   const commit = () => {
     if (draggedDistanceM === null) return;
-    onMove(day.fromKm + (direction * draggedDistanceM) / 1000);
+    onMove(draggedDistanceM);
     setDraggedDistanceM(null);
   };
   return (
