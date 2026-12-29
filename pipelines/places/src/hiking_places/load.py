@@ -1,55 +1,107 @@
-"""Load a run's places into a places database without leaving the live table half-empty."""
+"""Load a run into a places database by writing only what changed since the live data, within a write budget."""
 
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 from .d1 import PlacesDatabase
+from .diff import PlacesDiff, diff_places, within_budget
 from .place import Place
-from .sql import ImportRun, staging_load_scripts, swap_in_staging_script
+from .sql import ImportRun, RunOutcome, change_scripts, select_places_page_sql
 
-# A run that would shrink the live table below this share of its current size is refused, since that is far more
-# likely to be a broken extract than half the country's pubs closing in a week.
-MIN_SHARE_OF_LIVE_ROWS = 0.8
+DEFAULT_MAX_ROWS_WRITTEN = 40_000
+# A run that would delete more than this share of the live places is refused, since that is far more likely to be a
+# broken extract than a fifth of the country's pubs closing overnight.
+MAX_SHARE_OF_LIVE_ROWS_DELETED = 0.2
+LIVE_ROWS_PAGE_SIZE = 10_000
 
 
 class LoadRefusedError(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class LoadReport:
+    live_by_category: Counter  # places in D1 before the run
+    diff: PlacesDiff  # every change the run found
+    applied: PlacesDiff  # the changes that fit the budget: written, or on a dry run the ones that would be
+    dry_run: bool
+
+    @property
+    def live_rows(self) -> int:
+        return self.live_by_category.total()
+
+    @property
+    def pending_changes(self) -> int:
+        return self.diff.changes - self.applied.changes
+
+    @property
+    def status(self) -> str:
+        """The import_runs status: partial when the budget left changes for the next run."""
+        return "partial" if self.pending_changes else "succeeded"
+
+    @property
+    def outcome(self) -> RunOutcome:
+        rows_after = self.live_rows - len(self.applied.deletes) + len(self.applied.inserts)
+        return RunOutcome(status=self.status, row_count=rows_after, pending_changes=self.pending_changes)
+
+    @property
+    def deletes_too_many_live_places(self) -> bool:
+        return len(self.diff.deletes) > MAX_SHARE_OF_LIVE_ROWS_DELETED * self.live_rows
+
+
 def load_places(
-    database: PlacesDatabase, places: list[Place], run: ImportRun, work_dir: Path, allow_shrink: bool = False
-) -> dict[str, int]:
-    """Stage the run, check it arrived whole, swap it in, and return the live counts by category."""
-    stage_places(database, places, run, work_dir)
-    check_run_can_replace_live_places(database, expected_rows=len(places), allow_shrink=allow_shrink)
-    database.execute_file(_write(work_dir / "swap.sql", swap_in_staging_script(run)))
-    rows = database.query("SELECT category, COUNT(*) AS places FROM places GROUP BY category")
-    return {row["category"]: row["places"] for row in rows}
-
-
-def stage_places(database: PlacesDatabase, places: list[Place], run: ImportRun, work_dir: Path) -> None:
-    scripts = staging_load_scripts(places, imported_at=run.started_at)
-    for number, script in enumerate(scripts, start=1):
-        print(f"Staging part {number} of {len(scripts)}")
-        database.execute_file(_write(work_dir / f"staging-{number:03}.sql", script))
-
-
-def check_run_can_replace_live_places(database: PlacesDatabase, expected_rows: int, allow_shrink: bool) -> None:
-    staged_rows = _count(database, "places_staging")
-    if staged_rows != expected_rows:
-        raise LoadRefusedError(f"places_staging has {staged_rows} rows, expected {expected_rows}. Not swapping in.")
-    live_rows = _count(database, "places")
-    if not allow_shrink and staged_rows < MIN_SHARE_OF_LIVE_ROWS * live_rows:
+    database: PlacesDatabase,
+    places: list[Place],
+    run: ImportRun,
+    work_dir: Path,
+    max_rows_written: int = DEFAULT_MAX_ROWS_WRITTEN,
+    allow_shrink: bool = False,
+    dry_run: bool = False,
+) -> LoadReport:
+    """Diff the run against the live places, write as much of it as the budget allows, and record the run."""
+    live_rows = read_live_places(database)
+    diff = diff_places(places, live_rows)
+    report = LoadReport(
+        live_by_category=Counter(row["category"] for row in live_rows.values()),
+        diff=diff,
+        applied=within_budget(diff, max_rows_written),
+        dry_run=dry_run,
+    )
+    if dry_run:
+        return report
+    if report.deletes_too_many_live_places and not allow_shrink:
         raise LoadRefusedError(
-            f"This run has {staged_rows} places but the live table has {live_rows}. "
-            "Not swapping in; rerun with --allow-shrink if the drop is expected."
+            f"This run would delete {len(diff.deletes):,} of the {report.live_rows:,} live places. "
+            "Not loading it; rerun with --allow-shrink if the drop is expected."
         )
+    applied = report.applied
+    upserts = [*applied.updates, *applied.inserts]
+    write_scripts(database, change_scripts(applied.deletes, upserts, run, report.outcome), work_dir)
+    return report
 
 
-def _count(database: PlacesDatabase, table: str) -> int:
-    return database.query(f"SELECT COUNT(*) AS n FROM {table}")[0]["n"]
+def read_live_places(database: PlacesDatabase) -> dict[str, dict]:
+    """Every live place by id, read a page at a time in id order."""
+    rows: dict[str, dict] = {}
+    after_id = None
+    while page := database.query(select_places_page_sql(after_id, LIVE_ROWS_PAGE_SIZE)):
+        rows.update((row["id"], row) for row in page)
+        after_id = page[-1]["id"]
+        if len(page) < LIVE_ROWS_PAGE_SIZE:
+            break
+    return rows
 
 
-def _write(path: Path, script: str) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(script, encoding="utf-8")
-    return path
+def write_scripts(database: PlacesDatabase, scripts: list[str], work_dir: Path) -> None:
+    """Run the scripts in order, keeping them in work_dir (in place of the previous run's) for inspection."""
+    work_dir.mkdir(parents=True, exist_ok=True)
+    for previous_script in work_dir.glob("*.sql"):
+        previous_script.unlink()
+    for number, script in enumerate(scripts, start=1):
+        print(f"Writing part {number} of {len(scripts)}")
+        path = work_dir / f"changes-{number:03}.sql"
+        path.write_text(script, encoding="utf-8")
+        rows_written = database.execute_file(path)
+        if rows_written is not None:
+            print(f"D1 reports {rows_written:,} rows written")
