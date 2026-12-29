@@ -2,6 +2,7 @@ import { type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
 import { formatDistance, formatHeight, formatShortDistance, formatWalkingTime } from "~/lib/format";
 import { PLACE_CATEGORY_COLOURS, PLACE_CATEGORY_LABELS } from "~/lib/place-data";
 import { type DayStats, restNightsOf, type StarredPlace } from "~/lib/trip-plan";
+import { formatTripSummary } from "~/lib/trip-summary";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 import type { ElevationProfile } from "~/lib/walking-time";
 
@@ -194,20 +195,6 @@ function OtherStarredPlaces({ places, stars, units }: { places: StarredPlace[]; 
   );
 }
 
-function tripSummary(days: DayStats[], walkingDays: WalkingDayStats[], units: DistanceUnits): string {
-  const restDays = days.length - walkingDays.length;
-  const distanceM = walkingDays.reduce((total, day) => total + day.distanceM, 0);
-  const walkingSeconds = walkingDays.reduce((total, day) => total + day.walkingSeconds, 0);
-  return [
-    `${days.length} days`,
-    restDays > 0 ? `including ${restDays} rest ${restDays === 1 ? "day" : "days"}` : null,
-    formatDistance(distanceM, units),
-    `about ${formatWalkingTime(walkingSeconds)} walking`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
 /** The trip day by day: where each day goes and how hard it is, and the places near each night's stop. */
 export function PlannedDays({ plan, profile }: { plan: TripPlanState; profile: ElevationProfile }) {
   const [units] = useDistanceUnits();
@@ -218,7 +205,7 @@ export function PlannedDays({ plan, profile }: { plan: TripPlanState; profile: E
   return (
     <section aria-label="Itinerary" className="space-y-2">
       <h3 className="font-semibold text-stone-900">Itinerary</h3>
-      <p className="text-sm text-stone-700">{tripSummary(days, walkingDays, units)}</p>
+      <p className="text-sm text-stone-700">{formatTripSummary(days, units)}</p>
       <ol>
         {days.map((day) =>
           day.kind === "walk" ? (

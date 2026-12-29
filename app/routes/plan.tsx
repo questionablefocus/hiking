@@ -6,6 +6,7 @@ import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { ElevationCredit } from "~/components/ElevationCredit";
 import { HikingMap } from "~/components/HikingMap";
 import { PlannedDays } from "~/components/planner/PlannedDays";
+import { SavePlan } from "~/components/planner/SavePlan";
 import { TripExports } from "~/components/planner/TripExports";
 import { TripSettings } from "~/components/planner/TripSettings";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
@@ -14,21 +15,38 @@ import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import type { RouteDetail } from "~/lib/route-data";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { findRouteBySlug } from "~/lib/routes.server";
+import { findSavedPlan } from "~/lib/saved-plans.server";
 import { plannedTripGpx } from "~/lib/trip-gpx";
 import { tripOverlayOfDays } from "~/lib/trip-overlay";
 import type { DayStats } from "~/lib/trip-plan";
+import { turnstileSiteKeyFor } from "~/lib/turnstile.server";
 import { useRouteLines } from "~/lib/use-route-lines";
 import { type RouteProfile, useRouteProfile } from "~/lib/use-route-profile";
-import { useTripPlan } from "~/lib/use-trip-plan";
+import { type StartingPlan, useTripPlan } from "~/lib/use-trip-plan";
 
 import type { Route } from "./+types/plan";
+
+/** A saved plan to start from (`?from=<plan id>`, from "Edit a copy"), if it's a plan for this route. */
+async function startingPlanFrom(request: Request, routeId: string): Promise<StartingPlan | null> {
+  const fromPlanId = new URL(request.url).searchParams.get("from");
+  const saved = fromPlanId ? await findSavedPlan(fromPlanId) : null;
+  if (saved?.route.id !== routeId) return null;
+  const { direction, fromKm, toKm, days, starred } = saved;
+  return { inputs: { direction, fromKm, toKm, days }, starred };
+}
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   const route = await findRouteBySlug(params.slug);
   if (!route) throw (await redirectFromOldSlug(request, params.slug)) ?? data(null, { status: 404 });
+  const startingPlan = await startingPlanFrom(request, route.id);
   return data(
-    { route, pageUrl: new URL(`/routes/${route.slug}/plan`, request.url).href },
-    { headers: { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
+    {
+      route,
+      startingPlan,
+      turnstileSiteKey: turnstileSiteKeyFor(request),
+      pageUrl: new URL(`/routes/${route.slug}/plan`, request.url).href,
+    },
+    { headers: startingPlan ? {} : { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
   );
 }
 
@@ -113,13 +131,17 @@ function PlanPage({
 function Planner({
   route,
   routeProfile,
+  startingPlan,
+  turnstileSiteKey,
   pageUrl,
 }: {
   route: RouteDetail;
   routeProfile: RouteProfile;
+  startingPlan: StartingPlan | null;
+  turnstileSiteKey: string;
   pageUrl: string;
 }) {
-  const plan = useTripPlan(route, routeProfile);
+  const plan = useTripPlan(route, routeProfile, startingPlan);
   const routesOnMap = useMemo(() => [route], [route]);
   const routeLines = useRouteLines(routesOnMap);
   const { pointedDistanceM, lastPointedKm, pointAt } = usePointing(route.slug);
@@ -168,14 +190,25 @@ function Planner({
           }
         />
       )}
+      <SavePlan routeId={route.id} inputs={plan.inputs} starred={plan.starred} turnstileSiteKey={turnstileSiteKey} />
     </PlanPage>
   );
 }
 
 export default function PlanTrip() {
-  const { route, pageUrl } = useLoaderData<typeof loader>();
+  const { route, startingPlan, turnstileSiteKey, pageUrl } = useLoaderData<typeof loader>();
   const routeProfile = useRouteProfile(route.slug);
-  if (routeProfile) return <Planner route={route} routeProfile={routeProfile} pageUrl={pageUrl} />;
+  if (routeProfile) {
+    return (
+      <Planner
+        route={route}
+        routeProfile={routeProfile}
+        startingPlan={startingPlan}
+        turnstileSiteKey={turnstileSiteKey}
+        pageUrl={pageUrl}
+      />
+    );
+  }
   return (
     <PlanPage
       route={route}

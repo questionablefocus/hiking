@@ -26,6 +26,12 @@ import { usePlacesLookups } from "./use-places-lookups";
 import type { RouteProfile } from "./use-route-profile";
 import { estimateWalkingSeconds, recommendedDays } from "./walking-time";
 
+/** A plan to start from: a saved plan being edited as a copy. */
+export interface StartingPlan {
+  inputs: TripInputs;
+  starred: StarredPlace[];
+}
+
 export interface TripPlanState {
   inputs: TripInputs;
   days: DayStats[];
@@ -49,6 +55,7 @@ export interface TripPlanState {
   placesOnMap: PlaceAlongRoute[];
   isLoadingPlaces: boolean;
   hasFailedPlaces: boolean;
+  starred: StarredPlace[];
   starredGroups: StarredByNight;
   isStarred: (placeId: string) => boolean;
   toggleStar: (place: StarredPlace) => void;
@@ -101,12 +108,16 @@ function usePlacesNearNights(slug: string, inputs: TripInputs) {
 }
 
 /**
- * The v2 planner's state (PLAN A4.2), once the route's profile has loaded: the stretch and its days, set by the
+ * The planner's state (PLAN A4.2), once the route's profile has loaded: the stretch and its days, set by the
  * person; places of the kinds they switch on near each night's stop; and the places they star.
  */
-export function useTripPlan(route: RouteDetail, routeProfile: RouteProfile): TripPlanState {
-  const [changedInputs, setChangedInputs] = useState<TripInputs | null>(null);
-  const [starred, setStarred] = useState<StarredPlace[]>([]);
+export function useTripPlan(
+  route: RouteDetail,
+  routeProfile: RouteProfile,
+  startingPlan: StartingPlan | null,
+): TripPlanState {
+  const [changedInputs, setChangedInputs] = useState<TripInputs | null>(startingPlan?.inputs ?? null);
+  const [starred, setStarred] = useState<StarredPlace[]>(startingPlan?.starred ?? []);
   const inputs = useMemo(
     () => changedInputs ?? defaultInputsFor(route, routeProfile),
     [changedInputs, route, routeProfile],
@@ -146,6 +157,7 @@ export function useTripPlan(route: RouteDetail, routeProfile: RouteProfile): Tri
     placesOnMap: places.placesOnMap,
     isLoadingPlaces: places.isLoading,
     hasFailedPlaces: places.hasFailed,
+    starred,
     starredGroups,
     isStarred: (placeId) => starredIds.has(placeId),
     toggleStar: (place) =>

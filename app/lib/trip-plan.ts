@@ -3,7 +3,7 @@ import { climbBetween, secondsAt, type TripStretch, tripTrack } from "./trip-tra
 import type { ElevationProfile } from "./walking-time";
 
 /**
- * Planning a trip, v2 (PLAN A4.2): the person decides and the app shows the options. A plan is the stretch walked
+ * Planning a trip (PLAN A4.2): the person decides and the app shows the options. A plan is the stretch walked
  * and where each day ends. The planner never picks a place; places near each night's stop are shown, and the ones
  * starred are kept with the plan as snapshots, independent of the places data.
  */

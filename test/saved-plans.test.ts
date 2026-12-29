@@ -3,16 +3,15 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import type { PlaceAlongRoute } from "~/lib/place-data";
 import type { SavePlanRequest } from "~/lib/saved-plan";
-import { defaultTripInputs, planTrip, type TripInputs, type WalkingDay } from "~/lib/trip-planner";
-import { estimateWalkingSeconds } from "~/lib/walking-time";
+import { evenDays, nightKmsOf, type StarredPlace, starredPlaceFrom, type TripInputs } from "~/lib/trip-plan";
 
-import southDownsWayProfile from "../fixtures/seed/routes/r2/routes/osm-relation-77976/profile.json";
 import seedRoutes from "../fixtures/seed/routes/routes.json";
 
 const TOKEN_THAT_PASSES = "a-human";
 const southDownsWay = seedRoutes.find((route) => route.slug === "south-downs-way")!;
 let requestToSave: SavePlanRequest;
-let nightNames: string[];
+let starredForNight2: StarredPlace;
+let starredNearNoNight: StarredPlace;
 
 /** A different made-up address per request, so the rate limit only bites where a test means it to. */
 let addressCount = 0;
@@ -39,26 +38,47 @@ async function fetchPage(path: string) {
   return { response, html: await response.text() };
 }
 
-beforeAll(async () => {
-  const response = await exports.default.fetch("https://hiking.test/api/routes/south-downs-way/places?radius=2000");
-  const { places } = await response.json<{ places: PlaceAlongRoute[] }>();
-  const inputs: TripInputs = {
-    ...defaultTripInputs(
-      southDownsWayProfile,
-      southDownsWay.distance_m / 1000,
-      estimateWalkingSeconds(southDownsWayProfile),
-    ),
-    restAfterNights: [3],
-  };
-  const nights = planTrip(southDownsWayProfile, places, inputs).days.filter(
-    (day): day is WalkingDay => day.kind === "walk" && day.overnight !== null,
+function inHtml(text: string): string {
+  return text.replaceAll("&", "&amp;").replaceAll("'", "&#x27;");
+}
+
+/** The page from the first `marker` on, up to the next list's end. */
+function textAfter(html: string, marker: string): string {
+  const start = html.indexOf(marker);
+  return start === -1 ? "" : html.slice(start, html.indexOf("</ul>", start));
+}
+
+function nearest(places: PlaceAlongRoute[], km: number): PlaceAlongRoute {
+  return places.reduce((best, place) =>
+    Math.abs(place.kmAlongRoute - km) < Math.abs(best.kmAlongRoute - km) ? place : best,
   );
-  nightNames = nights.map((day) => day.overnight!.place.name ?? "");
+}
+
+/** A named place well away from every night's stop (more than 3 km from each). */
+function farFromEveryNight(places: PlaceAlongRoute[], nightKms: number[]): PlaceAlongRoute {
+  return places.find((place) => place.name && nightKms.every((km) => Math.abs(km - place.kmAlongRoute) > 5))!;
+}
+
+beforeAll(async () => {
+  const response = await exports.default.fetch(
+    "https://hiking.test/api/routes/south-downs-way/places?radius=2000&categories=pub",
+  );
+  const { places } = await response.json<{ places: PlaceAlongRoute[] }>();
+  const stretch = { direction: "forward" as const, fromKm: 0, toKm: southDownsWay.distance_m / 1000 };
+  const inputs: TripInputs = { ...stretch, days: evenDays(stretch, 7, [3]) };
+  const nightKms = nightKmsOf(inputs.days);
+  starredForNight2 = starredPlaceFrom(
+    nearest(
+      places.filter((place) => place.name),
+      nightKms[1],
+    ),
+  );
+  starredNearNoNight = starredPlaceFrom(farFromEveryNight(places, nightKms));
   requestToSave = {
     turnstileToken: TOKEN_THAT_PASSES,
     routeId: southDownsWay.id,
     inputs,
-    overnights: Object.fromEntries(nights.map((day) => [day.walkingDayNumber, day.overnight!])),
+    starred: [starredForNight2, starredNearNoNight],
   };
 });
 
@@ -92,23 +112,26 @@ describe("saving a plan", () => {
     ],
     ["an unknown direction", (request) => ({ ...request, inputs: { ...request.inputs, direction: "sideways" } })],
     [
-      "thousands of days",
-      (request) => ({ ...request, inputs: { ...request.inputs, pace: { kind: "days", days: 5000 } } }),
+      "a day ending off the stretch",
+      (request) => ({ ...request, inputs: { ...request.inputs, days: [{ endKm: 500 }] } }),
     ],
     [
-      "a made-up place ID",
+      "a rest day before any walking",
       (request) => ({
         ...request,
-        inputs: { ...request.inputs, dayEnds: { 1: { kind: "place", placeId: "<script>" } } },
+        inputs: { ...request.inputs, days: [{ endKm: 0, rest: true }, ...request.inputs.days] },
       }),
     ],
     [
-      "a night somewhere off the map",
+      "hundreds of days",
       (request) => ({
         ...request,
-        overnights: { 1: { ...request.overnights[1], place: { ...request.overnights[1].place, lat: 200 } } },
+        inputs: { ...request.inputs, days: Array.from({ length: 300 }, (_, index) => ({ endKm: index * 0.5 })) },
       }),
     ],
+    ["a made-up place ID", (request) => ({ ...request, starred: [{ ...request.starred[0], id: "<script>" }] })],
+    ["a place somewhere off the map", (request) => ({ ...request, starred: [{ ...request.starred[0], lat: 200 }] })],
+    ["a place starred twice", (request) => ({ ...request, starred: [request.starred[0], request.starred[0]] })],
   ])("refuses a malformed plan (%s)", async (_case, malform) => {
     const response = await postPlan(malform(requestToSave));
 
@@ -139,7 +162,7 @@ describe("saving a plan", () => {
 });
 
 describe("a saved plan's page", () => {
-  it("shows the trip day by day, with a title, description and Open Graph tags for sharing", async () => {
+  it("shows the trip night by night, with each night's starred options, and tags for sharing", async () => {
     const { body } = await savePlan();
 
     const { response, html } = await fetchPage(`/plans/${body.id}`);
@@ -148,23 +171,22 @@ describe("a saved plan's page", () => {
     expect(html).toContain("<title>8-day trip on the South Downs Way · Hiking</title>");
     expect(html).toContain('<meta property="og:title" content="8-day trip on the South Downs Way"/>');
     expect(html).toContain(`<meta property="og:url" content="https://hiking.test/plans/${body.id}"/>`);
-    expect(html).toMatch(/<meta name="description" content="163\.6 km in 8 days, about 36 h of walking\. Nights at /);
+    expect(html).toMatch(
+      /<meta name="description" content="163\.6 km in 8 days, about 36 h of walking\. Places to consider: /,
+    );
     expect(html).toContain("Day 4: rest day");
-    for (const name of nightNames) expect(html).toContain(name.replaceAll("&", "&amp;").replaceAll("'", "&#x27;"));
+    expect(textAfter(html, 'aria-label="Options for night 2"')).toContain(inHtml(starredForNight2.name!));
+    expect(textAfter(html, 'aria-label="Other starred places"')).toContain(inHtml(starredNearNoNight.name!));
+    expect(html).toContain(`href="/routes/south-downs-way/plan?from=${body.id}"`);
   });
 
-  it("still shows each night's place after it has gone from the places data", async () => {
+  it("is shown from the plan alone, even after its places have gone from the places data", async () => {
     const { body } = await savePlan();
-    const firstNight = requestToSave.overnights[1];
-    await env.PLACES_GB_DB.prepare("DELETE FROM places WHERE id = ?").bind(firstNight.place.id).run();
-    await env.PLACES_GB_DB.prepare(
-      `INSERT INTO import_runs (dataset, source, source_timestamp, started_at, finished_at, row_count, status)
-       VALUES ('places', 'geofabrik:europe/united-kingdom', NULL, '2027-01-04T05:00:00Z', '2027-01-04T05:10:00Z', 1, 'succeeded')`,
-    ).run();
+    await env.PLACES_GB_DB.prepare("DELETE FROM places WHERE id = ?").bind(starredForNight2.id).run();
 
     const { html } = await fetchPage(`/plans/${body.id}`);
 
-    expect(html).toContain(firstNight.place.name!.replaceAll("'", "&#x27;"));
+    expect(html).toContain(inHtml(starredForNight2.name!));
   });
 
   it("is not found for an unknown or malformed ID", async () => {
