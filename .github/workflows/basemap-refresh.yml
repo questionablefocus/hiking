@@ -1,9 +1,8 @@
 name: Basemap refresh
 
 on:
-  schedule:
-    # Monthly, on the 3rd at 03:17 UTC: a fresh UK and Ireland extract of the latest Protomaps daily build.
-    - cron: "17 3 3 * *"
+  # The self-hosted basemap is parked (production uses OpenFreeMap), so there's no monthly schedule:
+  # each refresh uploads a new ~3.2 GB archive, against R2's 10 GB free storage. Run it by hand if needed.
   workflow_dispatch:
     inputs:
       target:
