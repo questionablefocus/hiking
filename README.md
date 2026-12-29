@@ -37,7 +37,7 @@ Items marked *(built)* are live. The rest are planned.
 - *(built)* A day-by-day itinerary: distance, climb, estimated time and a small elevation profile for each day. The days and nights show on the map and as bands on the route's elevation profile.
 - *(built)* Places near each night: switch on the kinds you want (campsites, hostels, water, pubs and so on) and the planner lists them near each night's stop, looked up only in a 3 km window around it. Star the ones you like; a starred place is kept with the plan as it was, and if the days change so no night is near it any more, it moves to "Other starred places" rather than being lost.
 - *(built)* Export a plan as GPX (one track with the nights and starred places as waypoints, or a track for each day) and print the itinerary.
-- Save a plan and share it by link, as a summary page of each night's starred options (no account needed; editing a shared plan saves a copy). Being rebuilt for the new planner.
+- *(built)* Save a plan and share it by link (no account needed). The shared page is a printable summary, night by night: each day's walk, then the places starred for that night with their type, distance off the route, website, phone and OpenStreetMap link. It's drawn from the plan alone, so it reads the same even if the places data changes. GPX download, and "Edit a copy" opens the planner with the same days and stars (a saved plan is never changed).
 - Save a planned trip for offline use on the trail: map, itinerary and your position on the route.
 
 ### Works on any device
@@ -119,7 +119,7 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 
 Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`, walking time and the climb rule in `app/lib/walking-time.ts`), `workers/app.ts` is the Worker entry (it answers basemap requests itself, in `workers/basemap-tiles.ts`, and hands everything else to React Router), `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests.
 
-Pages: `/` (browse and search), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner) and `/plans/:id` (a saved plan). The routes API, all cacheable for a few minutes or revalidated by ETag:
+Pages: `/` (browse and search), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner; `?from=<plan id>` starts from a saved plan) and `/plans/:id` (a saved plan's summary). The routes API, all cacheable for a few minutes or revalidated by ETag:
 
 | Endpoint | Returns |
 |---|---|

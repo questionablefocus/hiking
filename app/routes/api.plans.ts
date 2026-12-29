@@ -1,14 +1,14 @@
 import { env } from "cloudflare:workers";
 
 import { findRouteById } from "~/lib/routes.server";
-import { InvalidPlan, parseSavePlanRequest } from "~/lib/saved-plan";
+import { InvalidPlan, MOST_PLAN_REQUEST_BYTES, parseSavePlanRequest } from "~/lib/saved-plan";
 import { savePlan } from "~/lib/saved-plans.server";
 import { isHumanVerified } from "~/lib/turnstile.server";
 
 import type { Route } from "./+types/api.plans";
 
-/** A saved plan is a few kilobytes; anything much bigger isn't from the planner. */
-const MOST_REQUEST_BYTES = 64 * 1024;
+/** The route's length and its profile's can differ a little. */
+const ROUTE_LENGTH_SLACK_KM = 1;
 
 function error(status: number, message: string): Response {
   return Response.json({ error: message }, { status });
@@ -21,7 +21,7 @@ function error(status: number, message: string): Response {
 export async function action({ request }: Route.ActionArgs) {
   if (request.method !== "POST") return error(405, "Use POST to save a plan");
   const body = await request.text();
-  if (body.length > MOST_REQUEST_BYTES) return error(413, "That plan is too big to save");
+  if (body.length > MOST_PLAN_REQUEST_BYTES) return error(413, "That plan is too big to save");
 
   const remoteIp = request.headers.get("CF-Connecting-IP");
   const { success: isWithinRateLimit } = await env.PLAN_CREATIONS.limit({ key: remoteIp ?? "unknown" });
@@ -40,6 +40,9 @@ export async function action({ request }: Route.ActionArgs) {
   }
   const route = await findRouteById(savePlanRequest.routeId);
   if (!route) return error(404, "That route doesn't exist");
+  if (savePlanRequest.inputs.toKm > route.distanceM / 1000 + ROUTE_LENGTH_SLACK_KM) {
+    return error(400, "That plan goes beyond the end of the route");
+  }
 
   const id = await savePlan(savePlanRequest, route);
   return Response.json({ id, url: new URL(`/plans/${id}`, request.url).href }, { status: 201 });

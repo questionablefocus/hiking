@@ -1,11 +1,9 @@
 import { env } from "cloudflare:workers";
 
-import { PLACE_CATEGORIES, type PlaceAlongRoute } from "./place-data";
-import { findPlacesAlongRoute } from "./places-along-route.server";
 import type { RouteDetail } from "./route-data";
 import { findRouteById, findRouteFiles, readRouteProfile } from "./routes.server";
-import type { SavedPlanV1, SavePlanRequest } from "./saved-plan";
-import { type PlaceOnTrip, planTrip, type TripInputs, type TripPlan } from "./trip-planner";
+import { PLAN_VERSION, type SavedPlan, type SavePlanRequest } from "./saved-plan";
+import { type DayStats, dayStatsOf } from "./trip-plan";
 
 const PLAN_ID_BYTES = 16;
 
@@ -22,11 +20,11 @@ function newPlanId(): string {
 export async function savePlan(request: SavePlanRequest, route: RouteDetail): Promise<string> {
   const id = newPlanId();
   const now = new Date().toISOString();
-  const plan: SavedPlanV1 = {
-    version: 1,
+  const plan: SavedPlan = {
+    version: PLAN_VERSION,
     route: { id: route.id, slug: route.slug, name: route.name },
     inputs: request.inputs,
-    overnights: request.overnights,
+    starred: request.starred,
     createdAt: now,
     updatedAt: now,
   };
@@ -38,47 +36,33 @@ export async function savePlan(request: SavePlanRequest, route: RouteDetail): Pr
   return id;
 }
 
-export async function findSavedPlan(id: string): Promise<SavedPlanV1 | null> {
-  const row = await env.CORE_DB.prepare("SELECT plan FROM plans WHERE id = ?").bind(id).first<{ plan: string }>();
-  return row ? (JSON.parse(row.plan) as SavedPlanV1) : null;
-}
+const PLAN_ID = /^[A-Za-z0-9_-]{22}$/;
 
-/** A saved night's place as the planner sees places, for when it's no longer in the places data. */
-function placeFromSnapshot({ place, website, osmUrl, km, distanceOffRouteM }: PlaceOnTrip): PlaceAlongRoute {
-  return { ...place, website, osmUrl, kmAlongRoute: km, distanceOffRouteM, attributes: {} };
-}
-
-/** Ends every night at the place it was saved with, so the plan reads as it did when it was shared. */
-function inputsWithSavedNights(saved: SavedPlanV1): TripInputs {
-  const savedNights = Object.fromEntries(
-    Object.entries(saved.overnights).map(([night, stop]) => [
-      night,
-      { kind: "place" as const, placeId: stop.place.id },
-    ]),
-  );
-  return { ...saved.inputs, dayEnds: { ...saved.inputs.dayEnds, ...savedNights } };
+/**
+ * A saved plan, if there is one with this ID in the current format. Plans from the first planner aren't shown, and
+ * anything that can't be a plan ID isn't looked up.
+ */
+export async function findSavedPlan(id: string): Promise<SavedPlan | null> {
+  if (!PLAN_ID.test(id)) return null;
+  const row = await env.CORE_DB.prepare("SELECT plan FROM plans WHERE id = ? AND version = ?")
+    .bind(id, PLAN_VERSION)
+    .first<{ plan: string }>();
+  return row ? (JSON.parse(row.plan) as SavedPlan) : null;
 }
 
 export interface RenderedPlan {
   route: RouteDetail;
-  plan: TripPlan;
+  days: DayStats[];
 }
 
 /**
- * Works a saved plan out again from its inputs, today's profile and places, with each night at its saved place
- * (or that place's snapshot, if it has gone from the data). Null if the route has gone.
+ * Works out a saved plan's days from its day ends and the route's profile. Places come only from the plan's
+ * starred snapshots, never the places data. Null if the route has gone.
  */
-export async function renderSavedPlan(saved: SavedPlanV1): Promise<RenderedPlan | null> {
+export async function renderSavedPlan(saved: SavedPlan): Promise<RenderedPlan | null> {
   const route = await findRouteById(saved.route.id);
   const files = route ? await findRouteFiles(route.slug) : null;
-  if (!route || !files) return null;
-  const [profile, places] = await Promise.all([
-    readRouteProfile(files.profileKey),
-    findPlacesAlongRoute(files, { radiusM: saved.inputs.rules.maxOffRouteM, categories: [...PLACE_CATEGORIES] }),
-  ]);
-  if (!profile) return null;
-  const knownIds = new Set((places ?? []).map((place) => place.id));
-  const missingNights = Object.values(saved.overnights).filter((stop) => !knownIds.has(stop.place.id));
-  const allPlaces = [...(places ?? []), ...missingNights.map(placeFromSnapshot)];
-  return { route, plan: planTrip(profile, allPlaces, inputsWithSavedNights(saved)) };
+  const profile = files ? await readRouteProfile(files.profileKey) : null;
+  if (!route || !profile) return null;
+  return { route, days: dayStatsOf(profile, saved.inputs) };
 }

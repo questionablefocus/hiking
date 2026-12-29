@@ -1,9 +1,9 @@
-import { NEAR_POINT_WINDOW_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
+import { NEAR_POINT_WINDOW_M, PLACE_CATEGORY_LABELS, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 import { climbBetween, secondsAt, type TripStretch, tripTrack } from "./trip-track";
 import type { ElevationProfile } from "./walking-time";
 
 /**
- * Planning a trip, v2 (PLAN A4.2): the person decides and the app shows the options. A plan is the stretch walked
+ * Planning a trip (PLAN A4.2): the person decides and the app shows the options. A plan is the stretch walked
  * and where each day ends. The planner never picks a place; places near each night's stop are shown, and the ones
  * starred are kept with the plan as snapshots, independent of the places data.
  */
@@ -49,6 +49,9 @@ export type DayStats =
     }
   | { kind: "rest"; dayNumber: number; afterNight: number; atKm: number };
 
+export type WalkingDayStats = Extract<DayStats, { kind: "walk" }>;
+export type RestDayStats = Extract<DayStats, { kind: "rest" }>;
+
 /** No day is shorter than this when someone moves a day's end. */
 export const SHORTEST_DAY_KM = 0.5;
 
@@ -93,7 +96,7 @@ export function restNightsOf(days: TripDay[]): number[] {
 }
 
 /** Walking days ending at these km marks (in walking order), with rest days after the given nights. */
-function daysFrom(endKms: number[], restNights: number[]): TripDay[] {
+export function daysFrom(endKms: number[], restNights: number[]): TripDay[] {
   return endKms.flatMap((endKm, index) => {
     const night = index + 1;
     const isLast = night === endKms.length;
@@ -234,4 +237,14 @@ export function starredPlaceFrom(place: PlaceAlongRoute): StarredPlace {
     phone: place.attributes.phone ?? place.attributes["contact:phone"] ?? null,
     osmUrl: place.osmUrl,
   };
+}
+
+/** A starred place's snapshot as the map and places lists see places. */
+export function placeFromStarred(place: StarredPlace): PlaceAlongRoute {
+  return { ...place, attributes: place.phone ? { phone: place.phone } : {} };
+}
+
+/** A place's name, or what kind of place it is if it has none. */
+export function placeName(place: { name: string | null; category: PlaceCategory }): string {
+  return place.name ?? PLACE_CATEGORY_LABELS[place.category];
 }

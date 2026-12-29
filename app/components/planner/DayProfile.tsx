@@ -1,8 +1,8 @@
 import { useState } from "react";
 
 import type { DistanceUnits } from "~/lib/distance-units";
-import { formatDistance } from "~/lib/format";
-import { SHORTEST_DAY_KM } from "~/lib/trip-plan";
+import { formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
+import { SHORTEST_DAY_KM, type WalkingDayStats } from "~/lib/trip-plan";
 import type { ElevationProfile } from "~/lib/walking-time";
 
 /** The shortest a day can be dragged to, and the least it leaves the next day. */
@@ -89,5 +89,34 @@ export function DayEndSlider({
         className="h-11 w-full accent-accent-700"
       />
     </label>
+  );
+}
+
+/** A walking day's number, where it goes, and how hard it is: distance, climb and walking time. */
+export function DayHeading({ day, units }: { day: WalkingDayStats; units: DistanceUnits }) {
+  const facts = [
+    formatDistance(day.distanceM, units),
+    `↑ ${formatHeight(day.ascentM, units)}`,
+    `↓ ${formatHeight(day.descentM, units)}`,
+    `about ${formatWalkingTime(day.walkingSeconds)}`,
+  ];
+  return (
+    <>
+      <h4 className="font-bold text-stone-900">{`Day ${day.dayNumber}`}</h4>
+      <p className="text-sm text-stone-700">
+        {`${formatDistance(day.fromKm * 1000, units)} to ${formatDistance(day.toKm * 1000, units)} along the route`}
+      </p>
+      <p className="font-semibold text-stone-900">{facts.join(" · ")}</p>
+    </>
+  );
+}
+
+/** A rest day's heading and where it's spent. */
+export function RestDayHeading({ dayNumber, afterNight }: { dayNumber: number; afterNight: number }) {
+  return (
+    <>
+      <h4 className="font-bold text-stone-900">{`Day ${dayNumber}: rest day`}</h4>
+      <p className="text-sm text-stone-700">{`Another night where night ${afterNight} was spent.`}</p>
+    </>
   );
 }

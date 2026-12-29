@@ -185,4 +185,36 @@ test("prints just the itinerary", async ({ page }) => {
   await expect(page.getByTestId("map")).toBeHidden();
   await expect(settings(page)).toBeHidden();
   await expect(page.getByRole("region", { name: "Take it with you" })).toBeHidden();
+  await expect(page.getByRole("region", { name: "Save and share" })).toBeHidden();
+});
+
+test("saving a plan shares a summary of each night's starred options, and editing it starts a copy", async ({
+  page,
+}) => {
+  await openPlanner(page);
+  await day(page, 3).getByLabel("Rest day after this night").check();
+  await settings(page).getByRole("button", { name: "Campsites" }).click();
+  const starButtons = itinerary(page).getByRole("button", { name: /^Star / });
+  await expect(starButtons.first()).toBeVisible({ timeout: 20_000 });
+  const starLabel = (await starButtons.first().getAttribute("aria-label"))!;
+  const starredName = starLabel.replace(/^Star /, "");
+  await starButtons.first().click();
+
+  await page.getByRole("button", { name: "Save and share this plan" }).click();
+
+  await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });
+  await expect(page.getByRole("heading", { level: 2, name: "8-day trip on the South Downs Way" })).toBeVisible();
+  await expect(day(page, 4)).toContainText("Day 4: rest day");
+  await expect(itinerary(page).getByRole("list", { name: /^Options for night \d$/ })).toContainText(starredName);
+  await expect(page.getByTestId("map")).toHaveAttribute("data-trip-nights", "6", { timeout: 20_000 });
+  await expect(page.getByRole("region", { name: "Take it with you" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Edit a copy" }).click();
+
+  await expect(page).toHaveURL(/\/routes\/south-downs-way\/plan\?from=/);
+  await expect(itinerary(page)).toContainText("8 days · including 1 rest day", { timeout: 20_000 });
+  await expect(itinerary(page).getByRole("button", { name: starLabel, exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });

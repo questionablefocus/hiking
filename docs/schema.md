@@ -116,35 +116,33 @@ Saved trip plans from the multi-day planner (`/routes/<slug>/plan`), shared by l
 | `id` | TEXT, primary key | Unguessable: 16 random bytes (128 bits) in URL-safe base64, 22 characters. The only thing that gives access to a plan. |
 | `route_id` | TEXT | The `routes.id` the plan is for, when it was saved. Indexed. |
 | `route_slug` | TEXT | The route's slug when it was saved. The page looks the route up by `route_id` first, so later renames don't matter. |
-| `version` | INTEGER | The version of the `plan` JSON format. Currently `1`. |
+| `version` | INTEGER | The version of the `plan` JSON format. Currently `2`. Version 1 plans, from the first planner, aren't shown any more (the page answers 404 for them). |
 | `plan` | TEXT (JSON) | The plan, below. |
 | `created_at`, `updated_at` | TEXT | ISO 8601 UTC. The same for now, since plans aren't edited in place. |
 
-`plan`, version 1:
+`plan`, version 2:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "route": { "id": "osm:relation:77976", "slug": "south-downs-way", "name": "South Downs Way" },
   "inputs": {
     "direction": "forward", "fromKm": 0, "toKm": 163.575,
-    "pace": { "kind": "days", "days": 7 },
-    "dayTargets": { "2": { "kind": "distance", "km": 20 } },
-    "restAfterNights": [3],
-    "rules": { "preference": "any", "indoorEveryNthNight": null, "maxOffRouteM": 2000 },
-    "dayEnds": { "4": { "kind": "place", "placeId": "osm:way:365077500" } }
+    "days": [{ "endKm": 23.4 }, { "endKm": 46.7 }, { "endKm": 46.7, "rest": true }, …, { "endKm": 163.575 }]
   },
-  "overnights": {
-    "1": { "place": { "id": "osm:node:…", "name": "The Bucks Head", "category": "guesthouse", "lat": 51.0, "lon": -1.2 },
-           "website": "https://…", "osmUrl": "https://www.openstreetmap.org/node/…", "km": 19.7, "distanceOffRouteM": 890 }
-  },
-  "createdAt": "2026-12-28T18:00:00Z",
-  "updatedAt": "2026-12-28T18:00:00Z"
+  "starred": [
+    { "id": "osm:node:…", "name": "The Bucks Head", "category": "pub", "lat": 51.0, "lon": -1.2,
+      "kmAlongRoute": 47.2, "distanceOffRouteM": 890, "website": "https://…", "phone": "+44 …",
+      "osmUrl": "https://www.openstreetmap.org/node/…" }
+  ],
+  "createdAt": "2026-12-29T18:00:00Z",
+  "updatedAt": "2026-12-29T18:00:00Z"
 }
 ```
 
-- `inputs` are the planner's inputs as the person left them (`TripInputs` in `app/lib/trip-planner.ts`): direction, stretch, pace, per-day targets, rest days, rules and any day ends they chose. Keys of `dayTargets` and `dayEnds` are walking-day numbers.
-- `overnights` is a snapshot of where each night was spent when the plan was saved, keyed by night number (PLAN 1.7): the place's ID, name, category and position, plus its website, OSM link and where it is along the route. The plan page ends each night at these places, so a saved plan reads the same even if the places data changes. If a place is no longer in the data, its snapshot stands in for it.
+- `inputs` are the planner's inputs as the person left them (`TripInputs` in `app/lib/trip-plan.ts`). `direction`, `fromKm` and `toKm` are the stretch walked, in route km from the official start (`fromKm` < `toKm` either way round), within the route's length.
+- `inputs.days` is the trip in order (`TripDay`): a walking day ends at `endKm`, and a rest day (`"rest": true`) is spent where the day before it ended. The person set these; the planner never picks a place. Saving checks the planner's rules: each day ends further along than the one before, the last at the end of the stretch; 1 to 40 walking days; a rest day only between two walking days.
+- `starred` is a flat list of snapshots of the places the person starred, as they were when starred (PLAN 1.7), at most 300. The summary page groups them under the night whose stop is within 3 km of them, and lists the rest as "Other starred places". The page is drawn from the plan, the route and its profile alone: it never reads the places data.
 
 ## places
 
