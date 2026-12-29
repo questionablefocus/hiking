@@ -101,8 +101,13 @@ interface NearestPlace {
   alongRouteM: number;
 }
 
+/** D1 rows read by a batch, from each statement's `meta` (what the free plan's daily read limit counts). */
+function rowsReadBy(results: D1Result[]): number {
+  return results.reduce((total, result) => total + (result.meta.rows_read ?? 0), 0);
+}
+
 /** Names, websites and attributes for the places near the route, a few batched statements per database. */
-async function detailsOf(nearest: NearestPlace[]): Promise<Map<string, PlaceDetails>> {
+async function detailsOf(nearest: NearestPlace[]): Promise<{ details: Map<string, PlaceDetails>; rowsRead: number }> {
   const candidatesByDatabase = new Map<D1Database, NearestPlace[]>();
   for (const candidate of nearest) {
     const candidates = candidatesByDatabase.get(candidate.database) ?? [];
@@ -122,7 +127,10 @@ async function detailsOf(nearest: NearestPlace[]): Promise<Map<string, PlaceDeta
     return statements.length > 0 ? database.batch<PlaceDetails>(statements) : Promise.resolve([]);
   });
   const results = (await Promise.all(batches)).flat();
-  return new Map(results.flatMap(({ results: rows }) => rows.map((row) => [row.id, row])));
+  return {
+    details: new Map(results.flatMap(({ results: rows }) => rows.map((row) => [row.id, row]))),
+    rowsRead: rowsReadBy(results),
+  };
 }
 
 function placeAlongRouteFrom(
@@ -152,7 +160,7 @@ async function queryPlacesAlongRoute(
   route: RouteFiles,
   chunks: RouteChunk[],
   query: PlacesQuery,
-): Promise<PlaceAlongRoute[]> {
+): Promise<{ places: PlaceAlongRoute[]; rowsRead: number }> {
   const databases = route.countries.flatMap((country) => PLACES_DATABASES[country]?.() ?? []);
   const resultsByDatabase = await Promise.all(
     databases.map((database) =>
@@ -173,8 +181,11 @@ async function queryPlacesAlongRoute(
     });
   });
   const nearest = [...nearestById.values()].toSorted((a, b) => a.alongRouteM - b.alongRouteM);
-  const details = await detailsOf(nearest);
-  return nearest.map((candidate) => placeAlongRouteFrom(candidate, details.get(candidate.place.id)));
+  const { details, rowsRead: detailsRowsRead } = await detailsOf(nearest);
+  return {
+    places: nearest.map((candidate) => placeAlongRouteFrom(candidate, details.get(candidate.place.id))),
+    rowsRead: resultsByDatabase.reduce((total, results) => total + rowsReadBy(results), detailsRowsRead),
+  };
 }
 
 /** Changes whenever either dataset is re-imported, so cached answers never outlive their data. */
@@ -198,13 +209,38 @@ async function cacheKeyFor(route: RouteFiles, { radiusM, categories }: PlacesQue
 export async function placesAlongRouteJson(route: RouteFiles, query: PlacesQuery): Promise<string | null> {
   const cacheKey = await cacheKeyFor(route, query);
   const cached = await readCachedText(cacheKey);
-  if (cached !== null) return cached;
+  if (cached !== null) {
+    logPlacesLookup(route, query, { cache: "hit", rowsRead: 0 });
+    return cached;
+  }
 
   const chunks = await loadRouteChunks(route);
   if (!chunks) return null;
-  const json = JSON.stringify(await queryPlacesAlongRoute(route, chunks, query));
+  const { places, rowsRead } = await queryPlacesAlongRoute(route, chunks, query);
+  logPlacesLookup(route, query, { cache: "miss", rowsRead, places: places.length });
+  const json = JSON.stringify(places);
   await writeCachedText(cacheKey, json, CACHE_TTL_SECONDS);
   return json;
+}
+
+/**
+ * One log line per places lookup, with the D1 rows it read (the free plan allows 5M a day; PLAN 1.14), so reads can
+ * be watched in production logs. The two small `import_runs` lookups for the cache key aren't counted.
+ */
+function logPlacesLookup(
+  route: RouteFiles,
+  { radiusM, categories }: PlacesQuery,
+  outcome: { cache: "hit" | "miss"; rowsRead: number; places?: number },
+) {
+  console.log(
+    JSON.stringify({
+      event: "places-along-route",
+      route: route.slug,
+      radiusM,
+      categories: categories.join(","),
+      ...outcome,
+    }),
+  );
 }
 
 /** The same places, parsed, for working with on the server (rendering a saved plan, say). */

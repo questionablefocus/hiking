@@ -28,7 +28,8 @@ Items marked *(built)* are live. The rest are planned.
 - *(built)* Share-friendly route pages: server-rendered, with a description and Open Graph tags for link previews. A link-preview image is planned.
 
 ### Places along a route
-- *(built)* Places to stay (campsites, bothies, huts, hostels, B&Bs, hotels) within 1, 2 or 5 km of a route, listed in the order you reach them with the distance off the route, and marked on the map. Choosing one in the list marks it on the map, and the other way round. Water, shops, pubs, cafés and stations can be added. Each place links to its website, or to OpenStreetMap when it has none.
+- *(built)* A route opens with just the route. Switch on the kinds of place you want (campsites, bothies, huts, hostels, B&Bs, hotels, and useful stops: water, shops, pubs, cafés, stations) to see them within 1, 2 or 5 km, listed in the order you reach them with the distance off the route, and marked on the map. Choosing one in the list marks it on the map, and the other way round. Each place links to its website, or to OpenStreetMap when it has none.
+- Each kind of place is looked up on its own, only when switched on, and cached, to keep database reads low (PLAN 1.14). Choices aren't remembered between visits until there are accounts.
 
 ### Multi-day planning
 - *(built)* Split a route (or part of it, either way round) into days: by number of days, or a target distance or walking time a day, adjustable for each day, with rest days. Each night ends at the best place to stay near the day's target, following rules such as "prefer campsites" or "indoors every third night".

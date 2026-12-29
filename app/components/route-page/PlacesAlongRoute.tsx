@@ -2,25 +2,38 @@ import { useEffect, useRef, useState } from "react";
 
 import { type DistanceUnits, DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
 import { distanceInUnits, formatRoundDistance, formatShortDistance } from "~/lib/format";
-import { PLACE_CATEGORY_COLOURS, PLACE_CATEGORY_LABELS, type PlaceAlongRoute, PLACES_TO_STAY } from "~/lib/place-data";
 import {
-  PLACES_RADIUS_CHOICES_M,
-  type PlacesAlongRoute as PlacesState,
-  type PlaceToStay,
-} from "~/lib/use-places-along-route";
+  PLACE_CATEGORY_COLOURS,
+  PLACE_CATEGORY_LABELS,
+  type PlaceAlongRoute,
+  type PlaceCategory,
+  PLACES_TO_STAY,
+  USEFUL_STOPS,
+} from "~/lib/place-data";
+import { PLACES_RADIUS_CHOICES_M, type PlacesAlongRoute as PlacesState } from "~/lib/use-places-along-route";
 import { isWebLink } from "~/lib/web-links";
 
 const PLACES_SHOWN_AT_FIRST = 100;
 const MORE_PLACES_PER_PRESS = 100;
 
-const PLACE_TO_STAY_CHIP_LABELS: Record<PlaceToStay, string> = {
+const CHIP_LABELS: Record<PlaceCategory, string> = {
   campsite: "Campsites",
   bothy: "Bothies",
   hut: "Huts",
   hostel: "Hostels",
   guesthouse: "B&Bs",
   hotel: "Hotels",
+  water: "Water",
+  shop: "Shops",
+  pub: "Pubs",
+  cafe: "Cafés",
+  station: "Stations",
 };
+
+const CATEGORY_GROUPS: { legend: string; categories: readonly PlaceCategory[] }[] = [
+  { legend: "Places to stay", categories: PLACES_TO_STAY },
+  { legend: "Useful stops", categories: USEFUL_STOPS },
+];
 
 const chipClassName =
   "inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent-600 aria-pressed:border-accent-700 aria-pressed:bg-accent-700 aria-pressed:text-white border-stone-300 bg-white text-stone-700 hover:bg-stone-100 aria-pressed:hover:bg-accent-800";
@@ -38,31 +51,25 @@ function CategoryDot({ colour }: { colour: string }) {
 function PlaceFilters({ state, units }: { state: PlacesState; units: DistanceUnits }) {
   return (
     <div className="space-y-3">
-      <fieldset>
-        <legend className="text-sm font-medium text-stone-800">Places to stay</legend>
-        <div className="mt-1 flex flex-wrap gap-2">
-          {PLACES_TO_STAY.map((category) => (
-            <button
-              key={category}
-              type="button"
-              aria-pressed={state.shownPlacesToStay.has(category)}
-              onClick={() => state.togglePlaceToStay(category)}
-              className={chipClassName}
-            >
-              <CategoryDot colour={PLACE_CATEGORY_COLOURS[category]} />
-              {PLACE_TO_STAY_CHIP_LABELS[category]}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      <button
-        type="button"
-        aria-pressed={state.showsUsefulStops}
-        onClick={() => state.setShowsUsefulStops(!state.showsUsefulStops)}
-        className={chipClassName}
-      >
-        Useful stops: water, shops, pubs, cafés, stations
-      </button>
+      {CATEGORY_GROUPS.map(({ legend, categories }) => (
+        <fieldset key={legend}>
+          <legend className="text-sm font-medium text-stone-800">{legend}</legend>
+          <div className="mt-1 flex flex-wrap gap-2">
+            {categories.map((category) => (
+              <button
+                key={category}
+                type="button"
+                aria-pressed={state.shownCategories.has(category)}
+                onClick={() => state.toggleCategory(category)}
+                className={chipClassName}
+              >
+                <CategoryDot colour={PLACE_CATEGORY_COLOURS[category]} />
+                {CHIP_LABELS[category]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      ))}
       <fieldset>
         <legend className="text-sm font-medium text-stone-800">Within</legend>
         <div className="mt-1 flex rounded-lg border border-stone-300 p-0.5">
@@ -187,15 +194,16 @@ function PlacesList({
 
 function placesSummary(state: PlacesState, units: DistanceUnits): string {
   const within = `within ${formatRoundDistance(state.radiusM, units)} of the route`;
-  if (state.places === null) return "Finding places along the route…";
+  if (state.places === null) return "Choose the kinds of place you'd like to see along the route.";
+  if (state.isLoading && state.places.length === 0) return "Finding places along the route…";
   const count = state.places.length;
   if (count === 0) return `Nothing ${within}. Try a wider distance or other kinds of place.`;
   return `${count} ${count === 1 ? "place" : "places"} ${within}, in the order you reach them`;
 }
 
 /**
- * Places to stay (and, if wanted, useful stops) near the route, listed by how far along the route they are.
- * Picking one in the list marks it on the map, and picking a marker highlights it here.
+ * Places near the route, of the kinds someone switches on (none to start with, so opening a route looks nothing up),
+ * listed by how far along the route they are. Picking one in the list marks it on the map, and the other way round.
  */
 export function PlacesAlongRouteSection({
   state,
