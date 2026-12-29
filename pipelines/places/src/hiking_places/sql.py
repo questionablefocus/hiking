@@ -40,6 +40,15 @@ class ImportRun:
     started_at: str
 
 
+@dataclass(frozen=True)
+class RunOutcome:
+    """What import_runs records about how a run left the places table."""
+
+    status: str  # succeeded, or partial when the write budget left changes for the next run
+    row_count: int  # places after the run, worked out from the diff (COUNT(*) would read every row)
+    pending_changes: int
+
+
 def stored_values(place: Place) -> dict[str, SqlValue]:
     """The place's PLACE_DATA_COLUMNS, exactly as they will be stored."""
     values: dict[str, SqlValue] = {
@@ -64,9 +73,7 @@ def select_places_page_sql(after_id: str | None, page_size: int) -> str:
     return f"SELECT {columns} FROM places {after}ORDER BY id LIMIT {page_size}"
 
 
-def change_scripts(
-    deletes: list[str], upserts: list[Place], run: ImportRun, status: str, pending_changes: int
-) -> list[str]:
+def change_scripts(deletes: list[str], upserts: list[Place], run: ImportRun, outcome: RunOutcome) -> list[str]:
     """SQL scripts that delete `deletes`, insert or update `upserts`, then record the run, each under MAX_FILE_BYTES.
 
     The run is recorded by the last statement of the last script, so a load that fails part-way leaves no run behind.
@@ -74,7 +81,7 @@ def change_scripts(
     statements = [
         *_delete_statements(deletes),
         *_upsert_statements(upserts, imported_at=run.started_at),
-        _record_run_statement(run, status, pending_changes),
+        _record_run_statement(run, outcome),
     ]
     return ["\n".join(batch) + "\n" for batch in _batches_by_size(statements, MAX_FILE_BYTES, separator_bytes=1)]
 
@@ -96,13 +103,13 @@ def _upsert_statements(places: list[Place], imported_at: str) -> Iterator[str]:
         yield prefix + ",\n".join(batch) + suffix
 
 
-def _record_run_statement(run: ImportRun, status: str, pending_changes: int) -> str:
+def _record_run_statement(run: ImportRun, outcome: RunOutcome) -> str:
     return (
         "INSERT INTO import_runs "
         "(dataset, source, source_timestamp, started_at, finished_at, row_count, status, pending_changes) "
         f"VALUES ({_literal(DATASET)}, {_literal(run.source)}, {_literal(run.source_timestamp)}, "
         f"{_literal(run.started_at)}, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), "
-        f"(SELECT COUNT(*) FROM places), {_literal(status)}, {pending_changes});"
+        f"{outcome.row_count}, {_literal(outcome.status)}, {outcome.pending_changes});"
     )
 
 

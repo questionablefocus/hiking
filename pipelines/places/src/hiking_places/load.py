@@ -7,7 +7,7 @@ from pathlib import Path
 from .d1 import PlacesDatabase
 from .diff import PlacesDiff, diff_places, within_budget
 from .place import Place
-from .sql import ImportRun, change_scripts, select_places_page_sql
+from .sql import ImportRun, RunOutcome, change_scripts, select_places_page_sql
 
 DEFAULT_MAX_ROWS_WRITTEN = 40_000
 # A run that would delete more than this share of the live places is refused, since that is far more likely to be a
@@ -41,6 +41,11 @@ class LoadReport:
         return "partial" if self.pending_changes else "succeeded"
 
     @property
+    def outcome(self) -> RunOutcome:
+        rows_after = self.live_rows - len(self.applied.deletes) + len(self.applied.inserts)
+        return RunOutcome(status=self.status, row_count=rows_after, pending_changes=self.pending_changes)
+
+    @property
     def deletes_too_many_live_places(self) -> bool:
         return len(self.diff.deletes) > MAX_SHARE_OF_LIVE_ROWS_DELETED * self.live_rows
 
@@ -72,9 +77,7 @@ def load_places(
         )
     applied = report.applied
     upserts = [*applied.updates, *applied.inserts]
-    write_scripts(
-        database, change_scripts(applied.deletes, upserts, run, report.status, report.pending_changes), work_dir
-    )
+    write_scripts(database, change_scripts(applied.deletes, upserts, run, report.outcome), work_dir)
     return report
 
 

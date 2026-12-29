@@ -55,7 +55,9 @@ The free plan allows 100,000 D1 rows written a day across the account, and index
 - **3 rows per change** (insert, update or delete): the row, its primary key index entry and its `places_category_lat_lon` entry. That overstates updates that leave `category`, `lat` and `lon` alone.
 - **2 rows** for the `import_runs` row and its index entry.
 
-A day's OSM edits come to a few hundred changes, about a thousand rows written. When a diff costs more than `--max-rows-written`, the job writes the changes that fit, in a fixed order (all deletes, then updates, then inserts, each by `id`), and records the run as `partial`, with the number of changes left in `import_runs.pending_changes`. There's no queue: the next run diffs again and carries on where this one stopped. A full UK load from empty (about 158,000 inserts, 474,000 rows written) would take 12 runs at the default budget.
+Measured on local D1 (Miniflare's `meta.rows_written`), with the statements the job generates: an insert costs 3 rows, an update 2 (even when `category` changes) and a delete 1, so the estimate errs high. The run record's `row_count` is worked out from the diff rather than with `COUNT(*)`, which would read every row again.
+
+One day of UK OSM edits came to about 300 changes (14 deletes, 249 updates and 40 inserts between the 27 and 28 December 2026 extracts, an estimated 911 rows written), so a weekly run should stay well under 10,000. When a diff costs more than `--max-rows-written`, the job writes the changes that fit, in a fixed order (all deletes, then updates, then inserts, each by `id`), and records the run as `partial`, with the number of changes left in `import_runs.pending_changes`. There's no queue: the next run diffs again and carries on where this one stopped. A full UK load from empty (about 158,000 inserts, 474,000 rows written) would take 12 runs at the default budget.
 
 ## Scheduled runs
 
