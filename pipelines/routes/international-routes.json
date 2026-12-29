@@ -1,0 +1,199 @@
+{
+  "$comment": "DRAFT (D5 spike, data-spike/d5/FINDINGS.md): the Caminos to Santiago and the Tour du Mont Blanc, for `routes-import --config international-routes.json --configured-only`. Same format as pilot-routes.json. Don't run it against preview or production until the diff only removes rows in the run's own countries (FINDINGS §6): a run over these extracts would otherwise delete every UK route.",
+  "extracts": [
+    {
+      "country": "pt",
+      "source": "geofabrik:europe/portugal",
+      "url": "https://download.geofabrik.de/europe/portugal/portugal-latest.osm.pbf"
+    },
+    {
+      "country": "es",
+      "source": "geofabrik:europe/spain/galicia",
+      "url": "https://download.geofabrik.de/europe/spain/galicia/galicia-latest.osm.pbf"
+    },
+    {
+      "country": "es",
+      "source": "geofabrik:europe/spain/asturias",
+      "url": "https://download.geofabrik.de/europe/spain/asturias/asturias-latest.osm.pbf"
+    },
+    {
+      "country": "es",
+      "source": "geofabrik:europe/spain/cantabria",
+      "url": "https://download.geofabrik.de/europe/spain/cantabria/cantabria-latest.osm.pbf"
+    },
+    {
+      "country": "es",
+      "source": "geofabrik:europe/spain/pais-vasco",
+      "url": "https://download.geofabrik.de/europe/spain/pais-vasco/pais-vasco-latest.osm.pbf"
+    },
+    {
+      "country": "es",
+      "source": "geofabrik:europe/spain/navarra",
+      "url": "https://download.geofabrik.de/europe/spain/navarra/navarra-latest.osm.pbf"
+    },
+    {
+      "country": "es",
+      "source": "geofabrik:europe/spain/la-rioja",
+      "url": "https://download.geofabrik.de/europe/spain/la-rioja/la-rioja-latest.osm.pbf"
+    },
+    {
+      "country": "es",
+      "source": "geofabrik:europe/spain/castilla-y-leon",
+      "url": "https://download.geofabrik.de/europe/spain/castilla-y-leon/castilla-y-leon-latest.osm.pbf"
+    },
+    {
+      "country": "fr",
+      "source": "geofabrik:europe/france/aquitaine",
+      "url": "https://download.geofabrik.de/europe/france/aquitaine/aquitaine-latest.osm.pbf"
+    },
+    {
+      "country": "fr",
+      "source": "geofabrik:europe/france/rhone-alpes",
+      "url": "https://download.geofabrik.de/europe/france/rhone-alpes/rhone-alpes-latest.osm.pbf"
+    },
+    {
+      "country": "it",
+      "source": "geofabrik:europe/italy/nord-ovest",
+      "url": "https://download.geofabrik.de/europe/italy/nord-ovest/nord-ovest-latest.osm.pbf"
+    },
+    {
+      "country": "ch",
+      "source": "geofabrik:europe/switzerland",
+      "url": "https://download.geofabrik.de/europe/switzerland/switzerland-latest.osm.pbf"
+    }
+  ],
+  "discover": {
+    "networks": []
+  },
+  "exclude": [],
+  "routes": [
+    {
+      "slug": "camino-frances",
+      "name": "Camino Francés",
+      "relation_id": 2163573,
+      "variant_relation_ids": [],
+      "start": {
+        "name": "Saint-Jean-Pied-de-Port",
+        "lon": -1.2376,
+        "lat": 43.1635
+      },
+      "end": {
+        "name": "Santiago de Compostela Cathedral",
+        "lon": -8.5446,
+        "lat": 42.8806
+      }
+    },
+    {
+      "slug": "camino-del-norte",
+      "name": "Camino del Norte",
+      "relation_id": 19001007,
+      "variant_relation_ids": [],
+      "start": {
+        "name": "Irún",
+        "lon": -1.7892,
+        "lat": 43.3378
+      },
+      "end": {
+        "name": "Santiago de Compostela Cathedral",
+        "lon": -8.5446,
+        "lat": 42.8806
+      }
+    },
+    {
+      "slug": "camino-primitivo",
+      "name": "Camino Primitivo",
+      "relation_id": 19298101,
+      "variant_relation_ids": [4147228],
+      "start": {
+        "name": "Oviedo Cathedral",
+        "lon": -5.8434,
+        "lat": 43.3625
+      },
+      "end": {
+        "name": "Santiago de Compostela Cathedral",
+        "lon": -8.5446,
+        "lat": 42.8806
+      }
+    },
+    {
+      "slug": "camino-ingles",
+      "name": "Camino Inglés",
+      "relation_id": 1102966,
+      "variant_relation_ids": [],
+      "start": {
+        "name": "Ferrol",
+        "lon": -8.2396,
+        "lat": 43.4823
+      },
+      "end": {
+        "name": "Santiago de Compostela Cathedral",
+        "lon": -8.5446,
+        "lat": 42.8806
+      }
+    },
+    {
+      "slug": "camino-finisterre-muxia",
+      "name": "Camino de Finisterre y Muxía",
+      "relation_id": 385098,
+      "variant_relation_ids": [],
+      "start": {
+        "name": "Santiago de Compostela Cathedral",
+        "lon": -8.5446,
+        "lat": 42.8806
+      },
+      "end": {
+        "name": "Cabo Fisterra",
+        "lon": -9.2717,
+        "lat": 42.8822
+      }
+    },
+    {
+      "slug": "camino-portugues",
+      "name": "Camino Portugués",
+      "relation_id": 12786090,
+      "variant_relation_ids": [],
+      "start": {
+        "name": "Porto Cathedral",
+        "lon": -8.6112,
+        "lat": 41.1428
+      },
+      "end": {
+        "name": "Santiago de Compostela Cathedral",
+        "lon": -8.5446,
+        "lat": 42.8806
+      }
+    },
+    {
+      "slug": "camino-portugues-coastal",
+      "name": "Camino Portugués de la Costa",
+      "relation_id": 21994264,
+      "variant_relation_ids": [],
+      "start": {
+        "name": "Porto Cathedral",
+        "lon": -8.6112,
+        "lat": 41.1428
+      },
+      "end": {
+        "name": "Redondela (joins the central route)",
+        "lon": -8.6094,
+        "lat": 42.2836
+      }
+    },
+    {
+      "slug": "tour-du-mont-blanc",
+      "name": "Tour du Mont Blanc",
+      "relation_id": 124456,
+      "variant_relation_ids": [],
+      "start": {
+        "name": "Les Houches",
+        "lon": 6.798,
+        "lat": 45.8906
+      },
+      "end": {
+        "name": "Les Houches",
+        "lon": 6.798,
+        "lat": 45.8906
+      }
+    }
+  ]
+}
