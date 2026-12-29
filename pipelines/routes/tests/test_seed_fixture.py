@@ -7,6 +7,7 @@ from hiking_routes.route_rows import RouteRow
 from hiking_routes.seed import DEFAULT_SEED_DIR
 
 from .core_database import migrated_core_database
+from .seed_data import SEED_ROWS, seed_object, seed_objects
 
 ROWS = json.loads((DEFAULT_SEED_DIR / "routes.json").read_text())
 
@@ -35,15 +36,9 @@ def test_every_row_has_its_geometry_and_profile():
 
 
 def test_the_overview_is_the_one_the_import_makes_of_these_routes():
-    rows = [RouteRow(**row) for row in ROWS]
-    objects = {
-        key: (DEFAULT_SEED_DIR / "r2" / key).read_bytes()
-        for row in ROWS
-        for key in (row["geometry_key"], row["profile_key"])
-    }
-    overview = build_overview(rows, objects)
+    overview = build_overview(SEED_ROWS, seed_objects())
 
     current = json.loads((DEFAULT_SEED_DIR / "r2" / CURRENT_OVERVIEW_KEY).read_text())
     assert current == {"routes": overview.routes.key, "lines": overview.lines.key}
-    assert (DEFAULT_SEED_DIR / "r2" / overview.routes.key).read_bytes() == overview.routes.body
-    assert (DEFAULT_SEED_DIR / "r2" / overview.lines.key).read_bytes() == overview.lines.body
+    assert seed_object(overview.routes.key) == overview.routes.body
+    assert seed_object(overview.lines.key) == overview.lines.body

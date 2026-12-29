@@ -2,19 +2,9 @@
 
 import json
 
-from hiking_routes.overview import build_overview, walking_seconds
-from hiking_routes.route_rows import RouteRow
-from hiking_routes.seed import DEFAULT_SEED_DIR
+from hiking_routes.overview import OverviewKeys, OverviewPointer, build_overview, next_pointer, walking_seconds
 
-SEED_ROWS = [RouteRow(**row) for row in json.loads((DEFAULT_SEED_DIR / "routes.json").read_text())]
-
-
-def seed_object(key: str) -> bytes:
-    return (DEFAULT_SEED_DIR / "r2" / key).read_bytes()
-
-
-def seed_objects() -> dict[str, bytes]:
-    return {key: seed_object(key) for row in SEED_ROWS for key in (row.geometry_key, row.profile_key)}
+from .seed_data import SEED_ROWS, seed_object, seed_objects
 
 
 def test_walking_time_is_worked_out_as_the_app_does_it():
@@ -26,7 +16,7 @@ def test_walking_time_is_worked_out_as_the_app_does_it():
 
 
 def test_the_overview_lists_each_main_route_with_what_the_home_page_filters_by():
-    summaries = build_overview(SEED_ROWS, seed_objects()).routes_summaries()
+    summaries = json.loads(build_overview(SEED_ROWS, seed_objects()).routes.body)
 
     assert len(summaries) == 9
     south_downs_way = next(summary for summary in summaries if summary["slug"] == "south-downs-way")
@@ -55,3 +45,34 @@ def test_the_same_routes_make_the_same_overview_keys():
     second = build_overview(list(reversed(SEED_ROWS)), seed_objects())
 
     assert (first.routes.key, first.lines.key) == (second.routes.key, second.lines.key)
+
+
+def test_an_overview_that_is_current_already_writes_no_pointer_and_deletes_nothing():
+    current = OverviewPointer(OverviewKeys("r1", "l1"), OverviewKeys("r0", "l0"))
+
+    assert next_pointer(current, OverviewKeys("r1", "l1")) == (None, set())
+
+
+def test_a_new_overview_keeps_the_one_it_replaces_and_deletes_only_files_neither_uses():
+    first, _ = next_pointer(None, OverviewKeys("r0", "l0"))
+    renamed, deleted_after_rename = next_pointer(first, OverviewKeys("r1", "l0"))  # only the summaries changed
+    redrawn, deleted_after_redraw = next_pointer(renamed, OverviewKeys("r2", "l1"))  # then the lines changed
+
+    assert deleted_after_rename == set()
+    assert redrawn == OverviewPointer(OverviewKeys("r2", "l1"), previous=OverviewKeys("r1", "l0"))
+    assert deleted_after_redraw == {"r0"}  # l0 is still the previous pair's lines
+
+
+def test_a_change_to_the_lines_alone_still_keeps_the_pair_it_replaces():
+    current = OverviewPointer(OverviewKeys("r1", "l1"), OverviewKeys("r0", "l0"))
+
+    pointer, deleted = next_pointer(current, OverviewKeys("r1", "l2"))
+
+    assert pointer == OverviewPointer(OverviewKeys("r1", "l2"), previous=OverviewKeys("r1", "l1"))
+    assert deleted == {"r0", "l0"}
+
+
+def test_the_pointer_reads_back_as_it_was_written():
+    pointer = OverviewPointer(OverviewKeys("r1", "l1"), OverviewKeys("r0", "l0"))
+
+    assert OverviewPointer.from_json(json.loads(pointer.to_object().body)) == pointer

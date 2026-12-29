@@ -2,12 +2,13 @@
 
 Browsing the map needs every main route at once. Reading them from D1 on each map move, and each line from R2 on
 its own, costs hundreds of rows read and dozens of Worker requests a visit; two files written once per import cost
-neither. Formats are documented in docs/schema.md (R2 objects).
+neither. Formats are documented in docs/schema.md ("The browsing overview").
 
 - overview/routes-<hash>.json: a summary of each main route (kind "route"), in id order.
 - overview/route-lines-<hash>.geojson: each main route's line, simplified to 50 m, with its slug and network.
-- overview/current.json: the keys of the current pair (and the pair before it), written last, so the app never
-  reads half an overview. Keys are named by content, so an unchanged overview writes nothing.
+- overview/current.json: the pointer to the current pair (and the pair before it, kept for a rollback), written
+  last, so the app never reads half an overview. Files are named by their content, so an unchanged overview
+  writes nothing.
 """
 
 import hashlib
@@ -15,10 +16,7 @@ import json
 import math
 from dataclasses import dataclass
 
-import shapely
-
-from .geo import MetricProjection
-from .r2_objects import R2Object
+from .r2_objects import R2Object, compact_json, simplified_line
 from .route_rows import RouteRow
 
 CURRENT_OVERVIEW_KEY = "overview/current.json"
@@ -29,19 +27,57 @@ SECONDS_PER_HOUR = 3600
 
 
 @dataclass(frozen=True)
+class OverviewKeys:
+    """The R2 keys of one overview: its route summaries and its lines."""
+
+    routes: str
+    lines: str
+
+    def as_set(self) -> set[str]:
+        return {self.routes, self.lines}
+
+
+@dataclass(frozen=True)
+class OverviewPointer:
+    """overview/current.json: the overview the app reads, and the one it replaced."""
+
+    current: OverviewKeys
+    previous: OverviewKeys | None = None
+
+    @classmethod
+    def from_json(cls, body: dict) -> "OverviewPointer":
+        previous = body.get("previous")
+        return cls(OverviewKeys(body["routes"], body["lines"]), OverviewKeys(**previous) if previous else None)
+
+    def to_object(self) -> R2Object:
+        body: dict = {"routes": self.current.routes, "lines": self.current.lines}
+        if self.previous:
+            body["previous"] = {"routes": self.previous.routes, "lines": self.previous.lines}
+        return R2Object(CURRENT_OVERVIEW_KEY, "application/json", compact_json(body))
+
+    def keys(self) -> set[str]:
+        return self.current.as_set() | (self.previous.as_set() if self.previous else set())
+
+
+def next_pointer(existing: OverviewPointer | None, overview: OverviewKeys) -> tuple[OverviewPointer | None, set[str]]:
+    """The pointer to write for a new overview (None if it's the current one already), and the keys no longer
+    named by either the new current pair or the pair it replaces, to delete once the pointer is written."""
+    if existing and existing.current == overview:
+        return None, set()
+    pointer = OverviewPointer(overview, existing.current if existing else None)
+    retired = existing.keys() - pointer.keys() if existing else set()
+    return pointer, retired
+
+
+@dataclass(frozen=True)
 class Overview:
     routes: R2Object
     lines: R2Object
+    route_count: int
 
-    def routes_summaries(self) -> list[dict]:
-        return json.loads(self.routes.body)
-
-    def current(self, previous: dict | None) -> R2Object:
-        """overview/current.json naming this overview, and the one it replaces (kept for a rollback)."""
-        body = {"routes": self.routes.key, "lines": self.lines.key}
-        if previous and previous.get("routes") != self.routes.key:
-            body["previous"] = {"routes": previous["routes"], "lines": previous["lines"]}
-        return R2Object(CURRENT_OVERVIEW_KEY, "application/json", _compact_json(body))
+    @property
+    def keys(self) -> OverviewKeys:
+        return OverviewKeys(self.routes.key, self.lines.key)
 
 
 def build_overview(rows: list[RouteRow], objects_by_key: dict[str, bytes]) -> Overview:
@@ -53,8 +89,9 @@ def build_overview(rows: list[RouteRow], objects_by_key: dict[str, bytes]) -> Ov
         "features": [overview_line(row, json.loads(objects_by_key[row.geometry_key])) for row in main_routes],
     }
     return Overview(
-        routes=_named_by_content("overview/routes-{}.json", "application/json", _compact_json(summaries)),
-        lines=_named_by_content("overview/route-lines-{}.geojson", "application/geo+json", _compact_json(lines)),
+        routes=_named_by_content("overview/routes-{}.json", "application/json", compact_json(summaries)),
+        lines=_named_by_content("overview/route-lines-{}.geojson", "application/geo+json", compact_json(lines)),
+        route_count=len(main_routes),
     )
 
 
@@ -99,22 +136,12 @@ def overview_line(row: RouteRow, geometry_feature: dict) -> dict:
     return {
         "type": "Feature",
         "properties": {"slug": row.slug, "network": row.network},
-        "geometry": {"type": "MultiLineString", "coordinates": [_simplified(piece) for piece in pieces]},
+        "geometry": {
+            "type": "MultiLineString",
+            "coordinates": [simplified_line(piece, LINE_TOLERANCE_M, LINE_COORDINATE_DECIMALS) for piece in pieces],
+        },
     }
-
-
-def _simplified(coords: list[list[float]]) -> list[list[float]]:
-    projection = MetricProjection.around(coords)
-    line = shapely.simplify(shapely.LineString(projection.to_metres(coords)), LINE_TOLERANCE_M, preserve_topology=False)
-    return [
-        [round(lon, LINE_COORDINATE_DECIMALS), round(lat, LINE_COORDINATE_DECIMALS)]
-        for lon, lat in projection.to_lonlat(line.coords)
-    ]
 
 
 def _named_by_content(key_pattern: str, content_type: str, body: bytes) -> R2Object:
     return R2Object(key_pattern.format(hashlib.sha256(body).hexdigest()[:HASH_LENGTH]), content_type, body)
-
-
-def _compact_json(payload) -> bytes:
-    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()

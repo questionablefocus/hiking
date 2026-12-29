@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from hiking_routes import publish as publishing
+from hiking_routes.d1_diff import LiveState
 from hiking_routes.overview import CURRENT_OVERVIEW_KEY
 from hiking_routes.publish import MANIFEST_KEY, RunToPublish
 
@@ -201,3 +202,32 @@ def test_a_changed_overview_replaces_the_current_one_and_keeps_the_one_before_it
     assert third["previous"] == {"routes": second["routes"], "lines": second["lines"]}
     assert first["routes"] not in cloudflare.bucket  # two overviews back: deleted
     assert third["lines"] == first["lines"] in cloudflare.bucket  # the lines didn't change, so they're kept
+    assert f"put {third['lines']}" not in cloudflare.events  # and weren't uploaded again
+
+
+def test_a_failure_to_read_the_current_overview_stops_the_run_rather_than_starting_afresh(
+    cloudflare, tmp_path, sampler, monkeypatch
+):
+    publish(cloudflare, tmp_path, sampler, osm_for_test_way())
+    healthy = cloudflare.wrangler
+
+    def flaky(*arguments, capture=False):
+        if arguments[2:4] == ("get", f"hiking-preview-assets/{CURRENT_OVERVIEW_KEY}"):
+            raise RuntimeError("wrangler r2 object get failed: fetch failed")
+        return healthy(*arguments, capture=capture)
+
+    monkeypatch.setattr(publishing, "_wrangler", flaky)
+
+    with pytest.raises(RuntimeError, match="fetch failed"):
+        publish(cloudflare, tmp_path, sampler, rename_relation(osm_for_test_way(), 1, "Test Way Renamed"))
+
+
+def test_a_changed_route_still_waiting_for_its_load_keeps_its_live_slug_in_the_overview(cloudflare, tmp_path, sampler):
+    output, files = build_test_run(osm_for_test_way(), tmp_path, sampler)
+    run = RunToPublish(output.rows, output.objects, files.objects_root, output.provenance)
+    main_route = next(row for row in output.rows if row.kind == "route")
+    live = LiveState(rows={main_route.id: {"slug": "test-way-before"}}, aliases={}, slug_aliases={})
+
+    rows = publishing.live_rows_after_load(run, live, pending_ids={row.id for row in output.rows})
+
+    assert [row.slug for row in rows] == ["test-way-before"]  # new stages and variant that wait are left out
