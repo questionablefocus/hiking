@@ -317,8 +317,40 @@ Results are in [data-spike/FINDINGS.md](data-spike/FINDINGS.md), and the approac
 **D4. UK local routes**
 - [ ] Add `lwn` routes, checking data quality, since local routes vary a lot.
 
-**D5. More countries**
-- [ ] Ireland next (an obvious neighbour), then others. Each new country is a new `places-<cc>` database plus routes added to `core`.
+**D5. First routes outside the UK: the Caminos to Santiago and the Tour du Mont Blanc** *(next on the data track)*
+The first test of the global design:
+- routes that cross borders (`countries` lists them all)
+- one places database per country
+- Alpine huts (`tourism=alpine_hut`) and Camino albergues (pilgrim hostels)
+
+Routes, defaults that can be amended (Q34):
+- Camino Francés (Saint-Jean-Pied-de-Port → Santiago, ~780 km)
+- Camino Portugués, central from Porto and the coastal variant
+- Camino del Norte (~820 km)
+- Camino Primitivo (~320 km)
+- Camino Inglés (~120 km)
+- Finisterre–Muxía as an extension
+- Tour du Mont Blanc (~170 km, France, Italy and Switzerland), with its main official variants
+
+Countries touched: ES, PT and FR for the Caminos; FR, IT and CH for the TMB.
+
+Steps:
+- [ ] **Spike** (local only, no production writes):
+  - OSM relation IDs and structure
+  - joining quality, and distance against official figures
+  - which Geofabrik extracts are needed (regional extracts where possible, to keep runner disk and time down)
+  - how albergues and refuges are tagged in OSM, and how many there are along each route
+  - places volume per country
+  - what in the pipelines and app is still UK-specific
+- [ ] Routes added to `core` through the routes import, within the daily write budget.
+- [ ] Places databases `places-es`, `places-pt`, `places-fr`, `places-it` and `places-ch`, with bindings for each.
+  - **Free plan:** new countries start with **places to stay plus water only** (Q35). The shops, cafés and pubs categories are most of the rows and can follow later.
+  - First loads are spread over days by the write budget.
+  - The total D1 storage limit (5 GB) is watched.
+- [ ] App checks: names with accents and their slugs, places lookups across several country databases, the alpine-hut category in the place-type toggles, and the planner on a 780 km route.
+
+**D6. More countries later**
+- [ ] Ireland, and others as needed. Each new country gets a `places-<cc>` database, and its routes go into `core`.
 
 ### App track
 **A1. Browse and search** ✅ *(PRs #29, #32, #35)*
@@ -398,7 +430,11 @@ The user decides; the app shows the options.
 
 Answered questions have moved to the decisions log. Numbers are kept stable.
 
-None right now. New questions get added here as they come up.
+**Q34. Which Caminos?** The default set is in D5 (Francés, Portugués central and coastal, Norte, Primitivo, Inglés, plus Finisterre–Muxía). Add or drop any, e.g. the Vía de la Plata (~1,000 km) or the Le Puy route in France (GR 65)?
+> Answer:
+
+**Q35. Places outside the UK:** on the free plan, new countries start with places to stay plus water only, because shops, cafés and pubs are most of the rows. OK?
+> Answer:
 
 ---
 
@@ -460,3 +496,4 @@ None right now. New questions get added here as they come up.
 | — | **Basemap parked.** Prefer someone else's hosted tiles over hosting our own. The places lookup is separate from map tiles and still needed. | 2026-12-29 |
 | Q29/Q31 | **Repo made public** (2026-12-29) after the org's free GitHub Actions minutes for December ran out. Hiking used ~1,490 of 2,000 in two days, almost all on CI. Public repos get unlimited minutes. The ODbL 4.6 "method" is now public in the repo; data dumps on request via hiking@questionablefocus.com still stand. The user plans to make the repo private again in future, so CI is being made cheaper anyway: docs-only changes skip CI, superseded runs are cancelled, e2e runs only on app changes, `main` only deploys, and previews need a `preview` label. | 2026-12-29 |
 | — | Planner v2 replaces v1 entirely. v1 plans return 404, and v1's automatic rules ("prefer campsites", "indoors every Nth night") are dropped. Starred places are a flat list of snapshots, grouped under the night within 3 km of them; any others show under "Other starred places". Up to 40 walking days and 300 starred places per plan. | 2026-12-29 |
+| — | Next data-track routes: the **Caminos to Santiago** and the **Tour du Mont Blanc** (D5). | 2026-12-29 |
