@@ -164,14 +164,22 @@ Table definitions are in [docs/schema.md](docs/schema.md).
 
 ### Deploys
 
-**Pull requests.** CI runs lint, format check and typecheck, then the Worker tests and the Playwright tests. When all three pass, it:
+**Pull requests.** CI first works out which files the PR changes, then runs only the checks those files can affect:
+
+| Check | Runs when the PR changes |
+|---|---|
+| **Lint, format and typecheck** | Anything but Markdown, `docs/` and the Python files (`*.py`, `uv.lock`, `.python-version`) |
+| **Worker tests** | The app (`app/`, `workers/`, `public/`, `migrations/`, `fixtures/`, `scripts/`, `package.json`, `pnpm-lock.yaml`, `.nvmrc`, `.dev.vars.example`, the Vite, React Router, TypeScript and Wrangler config), `test/`, `vitest.config.ts`, or CI itself (`ci.yml`, `.github/actions/`) |
+| **End-to-end tests** | The app, `e2e/`, `playwright.config.ts`, or CI itself |
+
+A docs-only PR runs none of them. The Playwright browser and the pnpm store are cached between runs. When the browser tests ran and every check passed, CI also:
 1. applies D1 migrations to the preview databases
 2. deploys a [Workers Preview](https://developers.cloudflare.com/workers/previews/) named `pr-<number>` at `https://pr-<number>-hiking.questionable-focus.workers.dev`
 3. comments the URL on the PR
 
 The preview is deleted when the PR closes.
 
-**Merging to `main`.** The same checks run, then CI applies D1 migrations to the production databases, deploys to https://hiking.questionablefocus.com and checks that `/api/health` reports the new commit.
+**Merging to `main`.** The same checks run on the merge, then CI applies D1 migrations to the production databases, deploys to https://hiking.questionablefocus.com and checks that `/api/health` reports the new commit.
 
 PR runs are cancelled when a newer commit arrives. A production deploy that has started always finishes. If several merges land while one is deploying, only the newest waits to deploy next.
 
@@ -183,14 +191,9 @@ PR runs are cancelled when a newer commit arrives. A production deploy that has 
 
 ### Merging
 
-Merge a PR only when these three checks are green:
-- **Lint, format and typecheck**
-- **Worker tests**
-- **End-to-end tests**
+Merge a PR only when **CI result** is green. It's the last job in CI and passes when every check above passed or was skipped as not needed, and fails when any failed or was cancelled. It always reports, even on a docs-only PR. **Deploy PR preview** isn't part of the rule (it's skipped for Dependabot and forked PRs), but a failing one still needs a look before merging. Nor are the path-filtered workflows (**Data spike (ruff and pytest)** and the pipelines' tests), which only run when their own files change; if one ran, it should be green too.
 
-They run on every PR, docs-only ones included. **Data spike (ruff and pytest)** only runs when `data-spike/` changes, and **Deploy PR preview** is skipped for Dependabot and forked PRs, so neither is part of the rule. A failing preview deploy still needs a look before merging.
-
-GitHub doesn't enforce this: branch protection and rulesets aren't available for private repositories on the GitHub Free plan (the API returns 403). Once the organisation moves to GitHub Team, require those three checks (from GitHub Actions) on `main`, block force pushes and deletion, and don't require reviews.
+GitHub doesn't enforce this yet: require **CI result** (from GitHub Actions) on `main`, block force pushes and deletion, and don't require reviews.
 
 ### Cloudflare resources
 
