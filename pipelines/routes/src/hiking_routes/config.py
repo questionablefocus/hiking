@@ -1,4 +1,4 @@
-"""The run config: which extract to read, which networks to import, and per-route overrides (pilot-routes.json)."""
+"""The run config: which extracts to read, which networks to import, and per-route overrides (pilot-routes.json)."""
 
 import json
 from dataclasses import dataclass, field
@@ -36,23 +36,37 @@ class Exclusion:
 
 
 @dataclass(frozen=True)
-class RunConfig:
-    """The extract, the networks to import every route of, and overrides: configured routes and exclusions."""
+class Extract:
+    """A Geofabrik extract and the country it lies in. A route's countries are those of the extracts its ways are in."""
 
-    country: str
-    source: str  # the extract, for provenance, e.g. "geofabrik:europe/united-kingdom"
-    extract_url: str
+    country: str  # ISO 3166-1 alpha-2, lower case
+    source: str  # for provenance, e.g. "geofabrik:europe/spain/galicia"
+    url: str
+
+    @property
+    def file_name(self) -> str:
+        return self.url.rsplit("/", 1)[-1]
+
+
+@dataclass(frozen=True)
+class RunConfig:
+    """The extracts, the networks to import every route of, and overrides: configured routes and exclusions."""
+
+    extracts: list[Extract]
     routes: list[ConfiguredRoute]
     discover_networks: list[str] = field(default_factory=list)
     exclusions: list[Exclusion] = field(default_factory=list)
+
+    @property
+    def source(self) -> str:
+        """The run's provenance: its extracts' sources."""
+        return " + ".join(extract.source for extract in self.extracts)
 
 
 def load_run_config(path: Path) -> RunConfig:
     config = json.loads(path.read_text())
     return RunConfig(
-        country=config["extract"]["country"],
-        source=config["extract"]["source"],
-        extract_url=config["extract"]["url"],
+        extracts=[Extract(**extract) for extract in config["extracts"]],
         routes=[
             ConfiguredRoute(
                 slug=route["slug"],
