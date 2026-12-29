@@ -1,0 +1,4 @@
+# Local development and end-to-end tests: Cloudflare's documented Turnstile test secret, which always passes.
+# Copy to .dev.vars (gitignored); Playwright does this for you. On localhost the pages use the matching test site
+# key (app/lib/turnstile.server.ts). Production and PR previews use real keys: see README "Turnstile".
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA

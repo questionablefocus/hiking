@@ -6,6 +6,7 @@ import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { ElevationCredit } from "~/components/ElevationCredit";
 import { HikingMap } from "~/components/HikingMap";
 import { PlanControls } from "~/components/planner/PlanControls";
+import { SavePlan } from "~/components/planner/SavePlan";
 import { TripExports } from "~/components/planner/TripExports";
 import { TripItinerary } from "~/components/planner/TripItinerary";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
@@ -13,18 +14,33 @@ import { RoutePanel } from "~/components/RoutePanel";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { findRouteBySlug } from "~/lib/routes.server";
+import { findSavedPlan } from "~/lib/saved-plans.server";
 import { tripOverlayOf } from "~/lib/trip-overlay";
+import { turnstileSiteKeyFor } from "~/lib/turnstile.server";
 import { useRouteLines } from "~/lib/use-route-lines";
 import { useTripPlanner } from "~/lib/use-trip-planner";
 
 import type { Route } from "./+types/plan";
 
+/** A saved plan's inputs to start from (`?from=<plan id>`, from "Edit a copy"), if it's a plan for this route. */
+async function savedInputsFrom(request: Request, routeId: string) {
+  const fromPlanId = new URL(request.url).searchParams.get("from");
+  const saved = fromPlanId ? await findSavedPlan(fromPlanId) : null;
+  return saved?.route.id === routeId ? saved.inputs : null;
+}
+
 export async function loader({ params, request }: Route.LoaderArgs) {
   const route = await findRouteBySlug(params.slug);
   if (!route) throw (await redirectFromOldSlug(request, params.slug)) ?? data(null, { status: 404 });
+  const savedInputs = await savedInputsFrom(request, route.id);
   return data(
-    { route, pageUrl: new URL(`/routes/${route.slug}/plan`, request.url).href },
-    { headers: { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
+    {
+      route,
+      savedInputs,
+      turnstileSiteKey: turnstileSiteKeyFor(request),
+      pageUrl: new URL(`/routes/${route.slug}/plan`, request.url).href,
+    },
+    { headers: savedInputs ? {} : { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
   );
 }
 
@@ -45,8 +61,8 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 }
 
 export default function PlanTrip() {
-  const { route, pageUrl } = useLoaderData<typeof loader>();
-  const planner = useTripPlanner(route);
+  const { route, savedInputs, turnstileSiteKey, pageUrl } = useLoaderData<typeof loader>();
+  const planner = useTripPlanner(route, savedInputs);
   const routesOnMap = useMemo(() => [route], [route]);
   const routeLines = useRouteLines(routesOnMap);
   const [pointed, setPointed] = useState<{ slug: string; distanceM: number } | null>(null);
@@ -120,6 +136,14 @@ export default function PlanTrip() {
                 plan={planner.plan}
                 profile={planner.routeProfile.profile}
                 locator={planner.routeProfile.locator}
+              />
+            )}
+            {planner.plan && planner.inputs && (
+              <SavePlan
+                routeId={route.id}
+                inputs={planner.inputs}
+                plan={planner.plan}
+                turnstileSiteKey={turnstileSiteKey}
               />
             )}
           </article>
