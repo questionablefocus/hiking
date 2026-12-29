@@ -24,15 +24,21 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+    # Pull requests decide which checks to run. Main only deploys: the PR ran the checks already.
     outputs:
-      lint: ${{ steps.filter.outputs.lint }}
-      worker-tests: ${{ steps.filter.outputs.worker-tests }}
-      e2e: ${{ steps.filter.outputs.e2e }}
+      lint: ${{ steps.checks.outputs.lint }}
+      worker-tests: ${{ steps.checks.outputs.worker-tests }}
+      e2e: ${{ steps.checks.outputs.e2e }}
+      production: ${{ steps.deploy.outputs.production }}
+      playwright-version: ${{ steps.deploy.outputs.playwright-version }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - id: filter
+          # Main compares with the commit production runs, which can be any earlier commit. The repo is small.
+          fetch-depth: 0
+      - id: checks
+        if: github.event_name == 'pull_request'
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           # A file matches a filter when it matches one of its patterns and none of its "!" patterns.
@@ -73,6 +79,45 @@ jobs:
               - *app
               - e2e/**
               - playwright.config.ts
+      - id: production-commit
+        name: Find the commit production runs
+        if: github.event_name == 'push'
+        run: |
+          commit=$(curl -fsS --max-time 10 "$PRODUCTION_URL/api/health" | jq -r '.commit // empty') || true
+          if [ -n "$commit" ] && git cat-file -e "$commit^{commit}" 2> /dev/null; then
+            echo "Production runs $commit."
+            echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Couldn't tell which commit production runs, so comparing with the previous commit on main."
+          fi
+      - id: deploy
+        if: github.event_name == 'push'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # Comparing with production's commit, not the previous push, also catches merges whose own run was
+          # superseded while another deploy ran, and deploys that failed.
+          base: ${{ steps.production-commit.outputs.commit || github.event.before }}
+          predicate-quantifier: some-with-excludes
+          filters: |
+            production:
+              - "**"
+              - "!**/*.md"
+              - "!docs/**"
+              - "!pipelines/**"
+              - "!data-spike/**"
+              - "!test/**"
+              - "!e2e/**"
+              - "!vitest.config.ts"
+              - "!playwright.config.ts"
+              - "!.github/dependabot.yml"
+              - "!.github/workflows/basemap-refresh.yml"
+              - "!.github/workflows/places-pipeline.yml"
+              - "!.github/workflows/preview.yml"
+              - "!.github/workflows/python.yml"
+              - "!.github/workflows/routes-pipeline.yml"
+            playwright-version:
+              - pnpm-lock.yaml
+              - .github/actions/playwright-browsers/**
 
   lint:
     name: Lint, format and typecheck
@@ -128,7 +173,7 @@ jobs:
     name: CI result
     needs: [changes, lint, test, e2e]
     # Runs even when a check failed or the run was cancelled, so this one required check always reports.
-    if: always()
+    if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -141,8 +186,8 @@ jobs:
 
   deploy-production:
     name: Deploy to production
-    needs: ci-result
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: changes
+    if: github.ref == 'refs/heads/main' && needs.changes.outputs.production == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -163,7 +208,7 @@ jobs:
       - run: pnpm exec wrangler deploy --tag "${GITHUB_SHA::7}" --message "Deploy ${GITHUB_SHA::7} from GitHub Actions"
       - name: Check production reports the new commit
         run: |
-          for attempt in 1 2 3 4 5 6; do
+          for _ in 1 2 3 4 5 6; do
             if curl -fsS "$PRODUCTION_URL/api/health" | jq -e --arg commit "$GITHUB_SHA" '.status == "ok" and .commit == $commit'; then
               exit 0
             fi
@@ -171,3 +216,19 @@ jobs:
           done
           echo "::error::$PRODUCTION_URL/api/health did not report commit $GITHUB_SHA"
           exit 1
+
+  cache-playwright-browsers:
+    name: Cache the Playwright browser for PRs
+    needs: changes
+    # PR runs can only restore caches saved on main or on their own branch, and main runs no browser tests.
+    if: github.event_name == 'push' && needs.changes.outputs.playwright-version == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/playwright-browsers
+        with:
+          install-system-packages: "false"
