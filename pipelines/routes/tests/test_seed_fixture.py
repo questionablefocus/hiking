@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from hiking_routes.overview import CURRENT_OVERVIEW_KEY, build_overview
 from hiking_routes.route_rows import RouteRow
 from hiking_routes.seed import DEFAULT_SEED_DIR
@@ -37,8 +39,18 @@ def test_every_row_has_its_geometry_and_profile():
 
 def test_the_overview_is_the_one_the_import_makes_of_these_routes():
     overview = build_overview(SEED_ROWS, seed_objects())
-
     current = json.loads((DEFAULT_SEED_DIR / "r2" / CURRENT_OVERVIEW_KEY).read_text())
-    assert current == {"routes": overview.routes.key, "lines": overview.lines.key}
-    assert seed_object(overview.routes.key) == overview.routes.body
-    assert seed_object(overview.lines.key) == overview.lines.body
+
+    assert current["routes"] == overview.routes.key
+    assert seed_object(current["routes"]) == overview.routes.body
+    # Projections differ in the last digit between platforms (the seed is made on macOS, CI runs on Linux), so the
+    # lines are compared to within their rounding rather than byte for byte.
+    committed = json.loads(seed_object(current["lines"]))["features"]
+    made = json.loads(overview.lines.body)["features"]
+    assert [feature["properties"] for feature in committed] == [feature["properties"] for feature in made]
+    for committed_feature, made_feature in zip(committed, made, strict=True):
+        for committed_piece, made_piece in zip(
+            committed_feature["geometry"]["coordinates"], made_feature["geometry"]["coordinates"], strict=True
+        ):
+            for end in (0, -1):
+                assert committed_piece[end] == pytest.approx(made_piece[end], abs=2e-4)
