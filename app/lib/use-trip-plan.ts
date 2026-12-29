@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 
 import { DEFAULT_PLACES_RADIUS_M, NEAR_POINT_WINDOW_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 import type { RouteDetail } from "./route-data";
+import type { SavedPlan } from "./saved-plan";
 import {
   type DayStats,
   dayStatsOf,
@@ -27,10 +28,7 @@ import type { RouteProfile } from "./use-route-profile";
 import { estimateWalkingSeconds, recommendedDays } from "./walking-time";
 
 /** A plan to start from: a saved plan being edited as a copy. */
-export interface StartingPlan {
-  inputs: TripInputs;
-  starred: StarredPlace[];
-}
+export type StartingPlan = Pick<SavedPlan, "inputs" | "starred">;
 
 export interface TripPlanState {
   inputs: TripInputs;

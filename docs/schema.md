@@ -126,8 +126,10 @@ Saved trip plans from the multi-day planner (`/routes/<slug>/plan`), shared by l
 {
   "version": 2,
   "route": { "id": "osm:relation:77976", "slug": "south-downs-way", "name": "South Downs Way" },
-  "direction": "forward", "fromKm": 0, "toKm": 163.575,
-  "days": [{ "endKm": 23.4 }, { "endKm": 46.7 }, { "endKm": 46.7, "rest": true }, { "endKm": 70.1 }],
+  "inputs": {
+    "direction": "forward", "fromKm": 0, "toKm": 163.575,
+    "days": [{ "endKm": 23.4 }, { "endKm": 46.7 }, { "endKm": 46.7, "rest": true }, …, { "endKm": 163.575 }]
+  },
   "starred": [
     { "id": "osm:node:…", "name": "The Bucks Head", "category": "pub", "lat": 51.0, "lon": -1.2,
       "kmAlongRoute": 47.2, "distanceOffRouteM": 890, "website": "https://…", "phone": "+44 …",
@@ -138,9 +140,9 @@ Saved trip plans from the multi-day planner (`/routes/<slug>/plan`), shared by l
 }
 ```
 
-- `direction`, `fromKm` and `toKm` are the stretch walked, in route km from the official start (`fromKm` < `toKm` either way round).
-- `days` is the trip in order (`TripDay` in `app/lib/trip-plan.ts`): a walking day ends at `endKm`, and a rest day (`"rest": true`) is spent where the day before it ended. The person set these; the planner never picks a place. At most 40 walking days, and a rest day only between two walking days.
-- `starred` is a flat list of snapshots of the places the person starred, as they were when starred (PLAN 1.7). The summary page groups them under the night whose stop is within 3 km of them, and lists the rest as "Other starred places". The page is drawn from the plan, the route and its profile alone: it never reads the places data.
+- `inputs` are the planner's inputs as the person left them (`TripInputs` in `app/lib/trip-plan.ts`). `direction`, `fromKm` and `toKm` are the stretch walked, in route km from the official start (`fromKm` < `toKm` either way round), within the route's length.
+- `inputs.days` is the trip in order (`TripDay`): a walking day ends at `endKm`, and a rest day (`"rest": true`) is spent where the day before it ended. The person set these; the planner never picks a place. Saving checks the planner's rules: each day ends further along than the one before, the last at the end of the stretch; 1 to 40 walking days; a rest day only between two walking days.
+- `starred` is a flat list of snapshots of the places the person starred, as they were when starred (PLAN 1.7), at most 300. The summary page groups them under the night whose stop is within 3 km of them, and lists the rest as "Other starred places". The page is drawn from the plan, the route and its profile alone: it never reads the places data.
 
 ## places
 

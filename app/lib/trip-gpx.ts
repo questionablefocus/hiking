@@ -2,14 +2,12 @@ import { PLACE_CATEGORY_LABELS } from "./place-data";
 import type { Position } from "./route-data";
 import { escapeXml, gpxDocument, track, trackSegment } from "./route-gpx";
 import { heightAt, type RouteLocator } from "./route-measure";
-import type { DayStats, StarredByNight, StarredPlace } from "./trip-plan";
+import type { DayStats, StarredByNight, StarredPlace, WalkingDayStats } from "./trip-plan";
 import type { ElevationProfile } from "./walking-time";
 import { isWebLink } from "./web-links";
 
 /** One track for the whole trip, or one track per walking day. Both mark each night and starred place with a waypoint. */
 export type TripGpxForm = "one-track" | "track-per-day";
-
-type WalkingDayStats = Extract<DayStats, { kind: "walk" }>;
 
 export interface PlannedTripGpxInput {
   title: string;

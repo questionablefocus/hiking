@@ -2,11 +2,10 @@ import { env } from "cloudflare:workers";
 
 import type { RouteDetail } from "./route-data";
 import { findRouteById, findRouteFiles, readRouteProfile } from "./routes.server";
-import type { SavedPlan, SavePlanRequest } from "./saved-plan";
+import { PLAN_VERSION, type SavedPlan, type SavePlanRequest } from "./saved-plan";
 import { type DayStats, dayStatsOf } from "./trip-plan";
 
 const PLAN_ID_BYTES = 16;
-const PLAN_VERSION = 2;
 
 /** 128 random bits in URL-safe base64: 22 characters, unguessable. */
 function newPlanId(): string {
@@ -24,7 +23,7 @@ export async function savePlan(request: SavePlanRequest, route: RouteDetail): Pr
   const plan: SavedPlan = {
     version: PLAN_VERSION,
     route: { id: route.id, slug: route.slug, name: route.name },
-    ...request.inputs,
+    inputs: request.inputs,
     starred: request.starred,
     createdAt: now,
     updatedAt: now,
@@ -65,5 +64,5 @@ export async function renderSavedPlan(saved: SavedPlan): Promise<RenderedPlan | 
   const files = route ? await findRouteFiles(route.slug) : null;
   const profile = files ? await readRouteProfile(files.profileKey) : null;
   if (!route || !profile) return null;
-  return { route, days: dayStatsOf(profile, saved) };
+  return { route, days: dayStatsOf(profile, saved.inputs) };
 }

@@ -1,26 +1,17 @@
 import { type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
-import { formatDistance, formatHeight, formatShortDistance, formatWalkingTime } from "~/lib/format";
-import { PLACE_CATEGORY_COLOURS, PLACE_CATEGORY_LABELS } from "~/lib/place-data";
-import { type DayStats, restNightsOf, type StarredPlace } from "~/lib/trip-plan";
+import { formatDistance } from "~/lib/format";
+import { placeName, type RestDayStats, restNightsOf, type StarredPlace, type WalkingDayStats } from "~/lib/trip-plan";
 import { formatTripSummary } from "~/lib/trip-summary";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 import type { ElevationProfile } from "~/lib/walking-time";
 
-import { CategoryDot } from "../PlaceKindChips";
-import { PlaceLink } from "../PlaceLink";
-import { DayEndSlider, MiniProfile, SHORTEST_DAY_M } from "./DayProfile";
-
-type WalkingDayStats = Extract<DayStats, { kind: "walk" }>;
-type RestDayStats = Extract<DayStats, { kind: "rest" }>;
+import { PlaceLink, PlaceSummary } from "../PlaceDetails";
+import { DayEndSlider, DayHeading, MiniProfile, RestDayHeading, SHORTEST_DAY_M } from "./DayProfile";
 
 /** Starring places, shared by every place row. */
 interface Stars {
   isStarred: (placeId: string) => boolean;
   toggleStar: (place: StarredPlace) => void;
-}
-
-function placeName(place: StarredPlace): string {
-  return place.name ?? PLACE_CATEGORY_LABELS[place.category];
 }
 
 /** A star to keep a place with the plan, or let it go. At least 44 px square for thumbs. */
@@ -43,13 +34,7 @@ function PlaceRow({ place, stars, units }: { place: StarredPlace; stars: Stars; 
   return (
     <li className="flex items-start justify-between gap-2 py-1 text-sm">
       <span className="min-w-0">
-        <span className="flex items-center gap-2 font-semibold text-stone-900">
-          <CategoryDot colour={PLACE_CATEGORY_COLOURS[place.category]} />
-          {placeName(place)}
-        </span>
-        <span className="block text-stone-700">
-          {`${PLACE_CATEGORY_LABELS[place.category]} · ${formatDistance(place.kmAlongRoute * 1000, units)} along · ${formatShortDistance(place.distanceOffRouteM, units)} off the route`}
-        </span>
+        <PlaceSummary place={place} units={units} />
         <PlaceLink website={place.website} osmUrl={place.osmUrl} />
       </span>
       <StarButton place={place} stars={stars} />
@@ -129,19 +114,9 @@ function WalkingDayCard({
   plan: TripPlanState;
   units: DistanceUnits;
 }) {
-  const facts = [
-    formatDistance(day.distanceM, units),
-    `↑ ${formatHeight(day.ascentM, units)}`,
-    `↓ ${formatHeight(day.descentM, units)}`,
-    `about ${formatWalkingTime(day.walkingSeconds)}`,
-  ];
   return (
     <li className="break-inside-avoid space-y-2 border-t border-stone-200 py-3" aria-label={`Day ${day.dayNumber}`}>
-      <h4 className="font-bold text-stone-900">{`Day ${day.dayNumber}`}</h4>
-      <p className="text-sm text-stone-700">
-        {`${formatDistance(day.fromKm * 1000, units)} to ${formatDistance(day.toKm * 1000, units)} along the route`}
-      </p>
-      <p className="font-semibold text-stone-900">{facts.join(" · ")}</p>
+      <DayHeading day={day} units={units} />
       <MiniProfile profile={profile} day={day} />
       {nextDay && (
         <div className="print:hidden">
@@ -166,8 +141,7 @@ function WalkingDayCard({
 function RestDayCard({ day, onRemove }: { day: RestDayStats; onRemove: () => void }) {
   return (
     <li className="space-y-1 border-t border-stone-200 py-3" aria-label={`Day ${day.dayNumber}`}>
-      <h4 className="font-bold text-stone-900">{`Day ${day.dayNumber}: rest day`}</h4>
-      <p className="text-sm text-stone-700">{`Another night where night ${day.afterNight} was spent.`}</p>
+      <RestDayHeading dayNumber={day.dayNumber} afterNight={day.afterNight} />
       <button
         type="button"
         onClick={onRemove}

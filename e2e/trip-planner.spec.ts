@@ -185,6 +185,7 @@ test("prints just the itinerary", async ({ page }) => {
   await expect(page.getByTestId("map")).toBeHidden();
   await expect(settings(page)).toBeHidden();
   await expect(page.getByRole("region", { name: "Take it with you" })).toBeHidden();
+  await expect(page.getByRole("region", { name: "Save and share" })).toBeHidden();
 });
 
 test("saving a plan shares a summary of each night's starred options, and editing it starts a copy", async ({

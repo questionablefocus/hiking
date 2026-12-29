@@ -54,7 +54,7 @@ function nearest(places: PlaceAlongRoute[], km: number): PlaceAlongRoute {
   );
 }
 
-/** A named place well away from every night's stop (more than 3 km from each). */
+/** A named place well away from every night's stop (more than 5 km from each, so never grouped under one). */
 function farFromEveryNight(places: PlaceAlongRoute[], nightKms: number[]): PlaceAlongRoute {
   return places.find((place) => place.name && nightKms.every((km) => Math.abs(km - place.kmAlongRoute) > 5))!;
 }
@@ -116,6 +116,28 @@ describe("saving a plan", () => {
       (request) => ({ ...request, inputs: { ...request.inputs, days: [{ endKm: 500 }] } }),
     ],
     [
+      "days out of order",
+      (request) => ({ ...request, inputs: { ...request.inputs, days: request.inputs.days.toReversed() } }),
+    ],
+    [
+      "a last day that stops short of the end of the stretch",
+      (request) => ({ ...request, inputs: { ...request.inputs, days: request.inputs.days.slice(0, -1) } }),
+    ],
+    [
+      "a rest day somewhere other than where the day before ended",
+      (request) => ({
+        ...request,
+        inputs: { ...request.inputs, days: request.inputs.days.map((day) => (day.rest ? { ...day, endKm: 1 } : day)) },
+      }),
+    ],
+    [
+      "two rest days in a row",
+      (request) => ({
+        ...request,
+        inputs: { ...request.inputs, days: request.inputs.days.flatMap((day) => (day.rest ? [day, day] : [day])) },
+      }),
+    ],
+    [
       "a rest day before any walking",
       (request) => ({
         ...request,
@@ -142,8 +164,16 @@ describe("saving a plan", () => {
     expect((await savePlan({ routeId: "osm:relation:1" })).response.status).toBe(404);
   });
 
+  it("refuses a plan that goes beyond the end of its route", async () => {
+    const stretch = { direction: "forward" as const, fromKm: 15_000, toKm: 15_001 };
+
+    const { response } = await savePlan({ inputs: { ...stretch, days: evenDays(stretch, 1) } });
+
+    expect(response.status).toBe(400);
+  });
+
   it("refuses anything far bigger than a plan", async () => {
-    const response = await postPlan({ ...requestToSave, padding: "x".repeat(70 * 1024) });
+    const response = await postPlan({ ...requestToSave, padding: "x".repeat(200 * 1024) });
 
     expect(response.status).toBe(413);
   });
@@ -187,6 +217,19 @@ describe("a saved plan's page", () => {
     const { html } = await fetchPage(`/plans/${body.id}`);
 
     expect(html).toContain(inHtml(starredForNight2.name!));
+  });
+
+  it("is not found for a plan saved by the first planner, which isn't shown any more", async () => {
+    const id = "v1PlanFromBeforeA42xxx";
+    await env.CORE_DB.prepare(
+      `INSERT INTO plans (id, route_id, route_slug, version, plan, created_at, updated_at)
+       VALUES (?, ?, 'south-downs-way', 1, '{"version":1}', '2026-12-28T18:00:00Z', '2026-12-28T18:00:00Z')`,
+    )
+      .bind(id, southDownsWay.id)
+      .run();
+
+    expect((await fetchPage(`/plans/${id}`)).response.status).toBe(404);
+    expect((await fetchPage(`/routes/south-downs-way/plan?from=${id}`)).response.status).toBe(200);
   });
 
   it("is not found for an unknown or malformed ID", async () => {

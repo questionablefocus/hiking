@@ -1,10 +1,14 @@
 import { PLACE_CATEGORIES, type PlaceCategory } from "./place-data";
-import { MOST_WALKING_DAYS, type StarredPlace, type TripDay, type TripInputs, walkingDaysOf } from "./trip-plan";
+import { daysFrom, MOST_WALKING_DAYS, type StarredPlace, type TripDay, type TripInputs } from "./trip-plan";
+
+/** The version of the saved plan format: the first planner's plans were version 1, and aren't shown any more. */
+export const PLAN_VERSION = 2;
 
 /** A saved trip plan, as stored in `plans.plan` (docs/schema.md). Safe to import in the browser. */
-export interface SavedPlan extends TripInputs {
-  version: 2;
+export interface SavedPlan {
+  version: typeof PLAN_VERSION;
   route: { id: string; slug: string; name: string };
+  inputs: TripInputs;
   starred: StarredPlace[];
   createdAt: string;
   updatedAt: string;
@@ -22,10 +26,15 @@ export class InvalidPlan extends Error {}
 
 /** Walking days and a rest day after each night but the last. */
 const MOST_DAYS = MOST_WALKING_DAYS * 2 - 1;
+/** About 300 bytes each, so this many fit well within a save request (MOST_PLAN_REQUEST_BYTES). */
 const MOST_STARRED = 300;
+/** A save request with the most days and starred places, with room to spare. */
+export const MOST_PLAN_REQUEST_BYTES = 192 * 1024;
 const LONGEST_ROUTE_KM = 20_000;
-/** A day's end may sit a little outside the stretch, from rounding. */
-const STRETCH_SLACK_KM = 0.01;
+/** OpenStreetMap's longest tag value, for names and phone numbers. */
+const LONGEST_TAG_VALUE = 255;
+/** Day ends may differ this much from where they should be, from rounding. */
+const KM_SLACK = 0.01;
 const PLACE_ID = /^osm:(node|way|relation):\d{1,20}$/;
 const OSM_URL = /^https:\/\/www\.openstreetmap\.org\/(node|way|relation)\/\d{1,20}$/;
 
@@ -67,19 +76,41 @@ function oneOf<T extends string>(value: unknown, name: string, options: readonly
   return value as T;
 }
 
-function parseDay(value: unknown, name: string, fromKm: number, toKm: number): TripDay {
+function parseDay(value: unknown, name: string): TripDay {
   const day = record(value, name);
-  const endKm = number(day.endKm, `${name} end`, fromKm - STRETCH_SLACK_KM, toKm + STRETCH_SLACK_KM);
+  const endKm = number(day.endKm, `${name} end`, 0, LONGEST_ROUTE_KM);
   if (day.rest === undefined) return { endKm };
   if (day.rest !== true) fail(`${name} rest must be true or left out`);
   return { endKm, rest: true };
 }
 
-/** Rest days come after a night: never before the first walking day, nor after the last. */
-function checkRestDays(days: TripDay[]) {
-  if (days[0]?.rest || days.at(-1)?.rest) fail("A rest day must come between two walking days");
-  const walkingDays = walkingDaysOf(days).length;
-  if (walkingDays < 1 || walkingDays > MOST_WALKING_DAYS) fail(`A plan has 1 to ${MOST_WALKING_DAYS} walking days`);
+/**
+ * Checks a plan's days and rebuilds them from where each walking day ends and which nights are followed by a rest
+ * day, the planner's own form: in walking order, the last ending at the end of the stretch, a rest day only between
+ * two walking days and spent where the day before it ended.
+ */
+function checkedDays(days: TripDay[], { direction, fromKm, toKm }: Omit<TripInputs, "days">): TripDay[] {
+  const walkingEnds: number[] = [];
+  const restNights: number[] = [];
+  for (const [index, day] of days.entries()) {
+    if (!day.rest) {
+      walkingEnds.push(day.endKm);
+      continue;
+    }
+    const previous = days[index - 1];
+    if (!previous || previous.rest || index === days.length - 1) fail("A rest day must come between two walking days");
+    if (Math.abs(day.endKm - previous.endKm) > KM_SLACK) fail("A rest day is spent where the day before it ended");
+    restNights.push(walkingEnds.length);
+  }
+  if (walkingEnds.length < 1 || walkingEnds.length > MOST_WALKING_DAYS) {
+    fail(`A plan has 1 to ${MOST_WALKING_DAYS} walking days`);
+  }
+  const walked = walkingEnds.map((endKm) => (direction === "forward" ? endKm - fromKm : toKm - endKm));
+  if (walked.some((walkedKm, index) => walkedKm <= (walked[index - 1] ?? 0))) {
+    fail("Each day must end further along than the day before");
+  }
+  if (Math.abs(walked.at(-1)! - (toKm - fromKm)) > KM_SLACK) fail("The last day must end at the end of the stretch");
+  return daysFrom(walkingEnds, restNights);
 }
 
 /** Checks the planner's inputs from an untrusted request, keeping only the fields the planner knows. */
@@ -88,11 +119,9 @@ export function parseTripInputs(value: unknown): TripInputs {
   const fromKm = number(inputs.fromKm, "fromKm", 0, LONGEST_ROUTE_KM);
   const toKm = number(inputs.toKm, "toKm", 0, LONGEST_ROUTE_KM);
   if (fromKm >= toKm) fail("fromKm must be before toKm");
-  const days = list(inputs.days, "days", MOST_DAYS).map((day, index) =>
-    parseDay(day, `day ${index + 1}`, fromKm, toKm),
-  );
-  checkRestDays(days);
-  return { direction: oneOf(inputs.direction, "direction", ["forward", "reverse"] as const), fromKm, toKm, days };
+  const direction = oneOf(inputs.direction, "direction", ["forward", "reverse"] as const);
+  const days = list(inputs.days, "days", MOST_DAYS).map((day, index) => parseDay(day, `day ${index + 1}`));
+  return { direction, fromKm, toKm, days: checkedDays(days, { direction, fromKm, toKm }) };
 }
 
 /** Checks a starred place's snapshot, keeping only the fields a snapshot has. */
@@ -100,14 +129,14 @@ export function parseStarredPlace(value: unknown, name: string): StarredPlace {
   const place = record(value, name);
   return {
     id: text(place.id, `${name} id`, 64, PLACE_ID),
-    name: textOrNull(place.name, `${name} name`, 200),
+    name: textOrNull(place.name, `${name} name`, LONGEST_TAG_VALUE),
     category: oneOf(place.category, `${name} category`, PLACE_CATEGORIES as readonly PlaceCategory[]),
     lat: number(place.lat, `${name} lat`, -90, 90),
     lon: number(place.lon, `${name} lon`, -180, 180),
     kmAlongRoute: number(place.kmAlongRoute, `${name} km`, 0, LONGEST_ROUTE_KM),
     distanceOffRouteM: number(place.distanceOffRouteM, `${name} distance off the route`, 0, 10_000),
-    website: textOrNull(place.website, `${name} website`, 500),
-    phone: textOrNull(place.phone, `${name} phone`, 100),
+    website: textOrNull(place.website, `${name} website`, 2000),
+    phone: textOrNull(place.phone, `${name} phone`, LONGEST_TAG_VALUE),
     osmUrl: text(place.osmUrl, `${name} OSM link`, 100, OSM_URL),
   };
 }

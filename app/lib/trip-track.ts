@@ -94,8 +94,10 @@ export function climbBetween(track: TripTrack, fromM: number, toM: number) {
     descentM += climb.descentM;
     pieceHeights = [];
   };
-  for (let index = 0; index < track.alongM.length; index++) {
-    if (track.alongM[index] < fromM || track.alongM[index] > toM) continue;
+  // Start where the stretch starts, so measuring every day of a long trip doesn't rescan the track from the start.
+  const firstIndex = track.alongM[0] >= fromM ? 0 : lastIndexAtMost(track.alongM, fromM);
+  for (let index = firstIndex; index < track.alongM.length && track.alongM[index] <= toM; index++) {
+    if (track.alongM[index] < fromM) continue;
     if (pieceHeights.length > 0 && track.alongM[index] === track.alongM[index - 1]) addPiece();
     pieceHeights.push(track.elevations[index]);
   }

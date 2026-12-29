@@ -113,7 +113,7 @@ export function SavePlan({
   }
 
   return (
-    <section aria-label="Save and share" className="space-y-2">
+    <section aria-label="Save and share" className="space-y-2 print:hidden">
       {state.step === "idle" || state.step === "failed" ? (
         <button
           type="button"
