@@ -1,7 +1,9 @@
 import { useState } from "react";
 
-const inputClassName =
-  "min-h-11 w-full rounded-lg border border-stone-400 bg-white px-3 text-base text-stone-900 focus:border-accent-700 focus:outline-2 focus:outline-accent-600";
+import { type DistanceUnits, DISTANCE_UNITS } from "~/lib/distance-units";
+import { distanceInUnits } from "~/lib/format";
+
+import { INPUT_CLASS_NAME } from "./form-styles";
 
 /**
  * A number someone types, showing the plan's value while they aren't typing. The plan changes on Enter or leaving
@@ -15,7 +17,7 @@ export function NumberField({
   max,
   step,
   onCommit,
-  className = "block",
+  className,
 }: {
   label: string;
   value: number;
@@ -23,6 +25,7 @@ export function NumberField({
   max?: number;
   step: number;
   onCommit: (value: number) => void;
+  /** Layout for the field as a whole, such as its width. */
   className?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -38,7 +41,7 @@ export function NumberField({
     setDraft(null);
   };
   return (
-    <label className={className}>
+    <label className={`block ${className ?? ""}`}>
       <span className="text-sm font-medium text-stone-800">{label}</span>
       <input
         type="number"
@@ -52,8 +55,43 @@ export function NumberField({
           if (event.key === "Enter") commitDraft();
         }}
         onBlur={commitDraft}
-        className={inputClassName}
+        className={INPUT_CLASS_NAME}
       />
     </label>
+  );
+}
+
+/**
+ * A distance typed in the units chosen (km or mi), to one decimal place, given and committed in metres. Its limits
+ * are rounded inwards to that step, so a number the field accepts is always within `minM` to `maxM`.
+ */
+export function DistanceField({
+  label,
+  valueM,
+  minM,
+  maxM,
+  units,
+  onCommit,
+  className,
+}: {
+  label: string;
+  valueM: number;
+  minM: number;
+  maxM?: number;
+  units: DistanceUnits;
+  onCommit: (metres: number) => void;
+  className?: string;
+}) {
+  const tenths = (metres: number, round: (value: number) => number) => round(distanceInUnits(metres, units) * 10) / 10;
+  return (
+    <NumberField
+      label={label}
+      value={tenths(valueM, Math.round)}
+      min={tenths(minM, Math.ceil)}
+      max={maxM === undefined ? undefined : tenths(maxM, Math.floor)}
+      step={0.1}
+      onCommit={(amount) => onCommit(amount * DISTANCE_UNITS[units].metresPerUnit)}
+      className={className}
+    />
   );
 }

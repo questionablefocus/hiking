@@ -5,15 +5,14 @@ import { DISTANCE_UNITS, type DistanceUnits, useDistanceUnits } from "~/lib/dist
 import { useDebouncedCallback } from "~/lib/use-debounced-callback";
 import { useSearchParamUpdater } from "~/lib/use-search-param-updater";
 
+import { INPUT_CLASS_NAME } from "./form-styles";
+
 const TYPING_PAUSE_MS = 300;
 const LOOP_OPTIONS = [
   { value: "", label: "Any" },
   { value: "true", label: "Loop" },
   { value: "false", label: "Linear" },
 ];
-
-const inputClassName =
-  "min-h-11 w-full rounded-lg border border-stone-400 bg-white px-3 text-base text-stone-900 placeholder:text-stone-500 focus:border-accent-700 focus:outline-2 focus:outline-accent-600";
 
 /** A value from the query string (kilometres or metres), shown in the visitor's units, or "" if it isn't set. */
 function displayedValue(param: string | null, metresPerParamUnit: number, metresPerDisplayUnit: number): string {
@@ -44,7 +43,7 @@ function DistanceAndAscentFilters({ units }: { units: DistanceUnits }) {
         name={param}
         defaultValue={displayedValue(searchParams.get(param), 1000, metresPerUnit)}
         onChange={(event) => updateAfterTyping({ [param]: paramValue(event.target.value, metresPerUnit, 1000) })}
-        className={inputClassName}
+        className={INPUT_CLASS_NAME}
       />
     </label>
   );
@@ -64,7 +63,7 @@ function DistanceAndAscentFilters({ units }: { units: DistanceUnits }) {
           name="maxAscent"
           defaultValue={displayedValue(searchParams.get("maxAscent"), 1, metresPerHeightUnit)}
           onChange={(event) => updateAfterTyping({ maxAscent: paramValue(event.target.value, metresPerHeightUnit, 1) })}
-          className={inputClassName}
+          className={INPUT_CLASS_NAME}
         />
       </label>
     </>
@@ -139,7 +138,7 @@ export function RouteSearchForm() {
             autoComplete="off"
             defaultValue={searchParams.get("q") ?? ""}
             onChange={(event) => searchAfterTyping({ q: event.target.value.trim() })}
-            className={inputClassName}
+            className={INPUT_CLASS_NAME}
           />
         </label>
         <details className="group">
