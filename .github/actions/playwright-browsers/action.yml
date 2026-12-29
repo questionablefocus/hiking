@@ -2,6 +2,10 @@ name: Install Playwright browsers
 description: >-
   Installs Playwright's headless Chromium and the system packages it needs, restoring the browser from the Actions cache
   when this Playwright version is cached already. Run it after ./.github/actions/setup.
+inputs:
+  install-system-packages:
+    description: Also install the system packages the browser needs. Only needed to run it, not to fill the cache.
+    default: "true"
 runs:
   using: composite
   steps:
@@ -16,5 +20,6 @@ runs:
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: pnpm exec playwright install --only-shell chromium
-    - shell: bash
+    - if: inputs.install-system-packages == 'true'
+      shell: bash
       run: pnpm exec playwright install-deps chromium-headless-shell

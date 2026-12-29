@@ -181,9 +181,9 @@ A docs-only PR runs none of them. The Playwright browser and the pnpm store are 
 
 Every later push to the PR redeploys it while the label is on. Removing the label, or closing or merging the PR, deletes the preview and says so in the same comment. The preview deploys without waiting for CI's checks. Forked and Dependabot PRs never get a preview, because they don't get the deploy token.
 
-**Merging to `main`.** The same checks run on the merge, then CI applies D1 migrations to the production databases, deploys to https://hiking.questionablefocus.com and checks that `/api/health` reports the new commit.
+**Merging to `main`.** CI doesn't repeat the checks, because the PR ran them. It compares the merge with the commit production runs (from `/api/health`). If anything that can change production differs, CI applies D1 migrations to the production databases, deploys to https://hiking.questionablefocus.com and checks that `/api/health` reports the new commit. Docs, `pipelines/`, `data-spike/`, the tests (`test/`, `e2e/` and their config) and the other workflows don't count, so a merge that only touches those deploys nothing. Comparing with production rather than the previous commit means a merge whose own run was skipped or failed still gets deployed by the next one. When `pnpm-lock.yaml` changes, CI also caches the Playwright browser on `main`, because PR runs can only restore caches from `main` or their own branch.
 
-PR runs are cancelled when a newer commit arrives. A production deploy that has started always finishes. If several merges land while one is deploying, only the newest waits to deploy next.
+PR runs are cancelled when a newer commit arrives. A production deploy that has started always finishes. If several merges land while one is deploying, only the newest waits to deploy next, and it includes the others' changes.
 
 `/api/health` returns the status, the environment, the commit the build came from (`APP_COMMIT_SHA` in CI, otherwise `git rev-parse HEAD`) and the deployed Worker version.
 
