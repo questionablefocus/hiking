@@ -15,10 +15,10 @@ on:
       - "fixtures/seed/routes/**"
       - ".github/workflows/routes-pipeline.yml"
   schedule:
-    # Daily import into production at 05:17 UTC (an hour after the places import, so it can reuse the UK
-    # extract that run cached). Each run writes at most --max-rows-written D1 rows, so a big change lands over
-    # several days; a run with nothing to change only reads. Preview is never imported on a schedule.
-    - cron: "17 5 * * *"
+    # Weekly import into production, Mondays 05:17 UTC (an hour after the places import, so it can reuse the UK
+    # extract that run cached). Each run writes at most max_rows_written D1 rows; changes beyond that wait for the
+    # next run. A run with nothing to change only reads. Preview is never imported on a schedule.
+    - cron: "17 5 * * 1"
   workflow_dispatch:
     inputs:
       target:

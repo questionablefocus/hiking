@@ -38,7 +38,7 @@ It's idempotent: a run with nothing to change writes only its `import_runs` row 
 The account is on Cloudflare's free plan: D1 allows **100,000 rows written a day** across every database (production and preview together), resetting at 00:00 UTC, and imports get about 60,000 of that. So the import writes only what changed, and each run has a budget, `--max-rows-written` (default **20,000**; the workflow input `max_rows_written`).
 
 - Changes are applied one route family at a time, in a fixed order: removed routes first (stages and variants before their route), then changed families with `nwn` routes first, then `iwn`, then `rwn`, by relation ID; within a family the route comes before its stages and variants. A run stops before the first family that would go over the budget, so it never leaves a stage without its route or a family half-written.
-- A run that stops early is recorded in `import_runs` as `partial`, with `pending_changes`; the next run carries on from the live data. The workflow runs daily, so a big change (like the first UK-wide load, about 1,050 new rows) lands over a day or two.
+- A run that stops early is recorded in `import_runs` as `partial`, with `pending_changes`; the next run carries on from the live data. The workflow runs weekly (Mondays 05:17 UTC); a change bigger than one budget can be finished sooner with extra `workflow_dispatch` runs, at most one per UTC day.
 - The R2 objects of rows still pending aren't uploaded yet, so a row never points at objects newer than itself.
 
 D1 counts the row plus each index entry a write touches, and the FTS triggers write to `routes_fts`'s shadow tables. The estimates used for the budget (`ESTIMATED_ROWS_WRITTEN` in `d1_diff.py`):
