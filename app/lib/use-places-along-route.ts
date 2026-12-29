@@ -1,61 +1,75 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import {
-  DEFAULT_PLACES_RADIUS_M,
-  type PlaceAlongRoute,
-  type PlaceCategory,
-  PLACES_TO_STAY,
-  USEFUL_STOPS,
-} from "./place-data";
-import { useApiJson } from "./use-api-json";
+import { DEFAULT_PLACES_RADIUS_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 
 /** The radius choices offered on the route page, in metres. */
 export const PLACES_RADIUS_CHOICES_M = [1000, DEFAULT_PLACES_RADIUS_M, 5000] as const;
 
-export type PlaceToStay = (typeof PLACES_TO_STAY)[number];
-
 export interface PlacesAlongRoute {
   radiusM: number;
   setRadiusM: (radiusM: number) => void;
-  /** Which kinds of places to stay are shown. All of them to start with. */
-  shownPlacesToStay: ReadonlySet<PlaceToStay>;
-  togglePlaceToStay: (category: PlaceToStay) => void;
-  /** Whether water, shops, pubs, cafés and stations are shown too. Off to start with. */
-  showsUsefulStops: boolean;
-  setShowsUsefulStops: (shows: boolean) => void;
-  /** The places to show, in the order you reach them. Null until the first answer arrives. */
+  /** The kinds of place switched on. None to start with: a route opens with just the route (PLAN A3.1). */
+  shownCategories: ReadonlySet<PlaceCategory>;
+  toggleCategory: (category: PlaceCategory) => void;
+  /** Places of the kinds switched on, in the order you reach them. Null while nothing is switched on. */
   places: PlaceAlongRoute[] | null;
   isLoading: boolean;
 }
 
 /**
- * The places along a route and the choices that filter them. Every kind of place to stay is always fetched
- * (and useful stops when they're on), so turning one kind on or off doesn't wait for the network.
+ * Answers already fetched this visit, by request path: switching a kind of place off and on again, or coming back
+ * to a route, doesn't ask again. Nothing is kept between visits (preferences wait for accounts).
+ */
+const placesByPath = new Map<string, PlaceAlongRoute[]>();
+
+function placesPath(slug: string, radiusM: number, category: PlaceCategory): string {
+  return `/api/routes/${encodeURIComponent(slug)}/places?radius=${radiusM}&categories=${category}`;
+}
+
+async function fetchPlaces(path: string, signal: AbortSignal): Promise<PlaceAlongRoute[]> {
+  const response = await fetch(path, { signal });
+  if (!response.ok) throw new Error(`Couldn't load ${path} (${response.status})`);
+  return ((await response.json()) as { places: PlaceAlongRoute[] }).places;
+}
+
+/**
+ * The places along a route, fetched on demand: one request per kind of place switched on, each cached (in this
+ * visit, by the browser and by the Worker), so the D1 reads behind each lookup are paid for once (PLAN 1.14).
  */
 export function usePlacesAlongRoute(slug: string): PlacesAlongRoute {
   const [radiusM, setRadiusM] = useState<number>(DEFAULT_PLACES_RADIUS_M);
-  const [shownPlacesToStay, setShownPlacesToStay] = useState<ReadonlySet<PlaceToStay>>(new Set(PLACES_TO_STAY));
-  const [showsUsefulStops, setShowsUsefulStops] = useState(false);
+  const [shownCategories, setShownCategories] = useState<ReadonlySet<PlaceCategory>>(new Set());
+  const [arrived, setArrived] = useState<Record<string, PlaceAlongRoute[]>>({});
+  const placesFor = (path: string) => arrived[path] ?? placesByPath.get(path);
 
-  const fetchedCategories: PlaceCategory[] = showsUsefulStops
-    ? [...PLACES_TO_STAY, ...USEFUL_STOPS]
-    : [...PLACES_TO_STAY];
-  const routePlacesPath = `/api/routes/${encodeURIComponent(slug)}/places`;
-  const path = `${routePlacesPath}?radius=${radiusM}&categories=${fetchedCategories.join(",")}`;
-  const fetched = useApiJson<{ places: PlaceAlongRoute[] }>(path);
-  // While another route's places load (moving to a stage, say), show none rather than the last route's.
-  const data = fetched.dataPath?.startsWith(`${routePlacesPath}?`) ? fetched.data : null;
-  const { isLoading } = fetched;
+  const paths = useMemo(
+    () => [...shownCategories].map((category) => placesPath(slug, radiusM, category)),
+    [slug, radiusM, shownCategories],
+  );
+
+  useEffect(() => {
+    const request = new AbortController();
+    for (const path of paths.filter((wanted) => !placesByPath.has(wanted))) {
+      fetchPlaces(path, request.signal)
+        .then((places) => {
+          placesByPath.set(path, places);
+          setArrived((earlier) => ({ ...earlier, [path]: places }));
+        })
+        .catch((error: unknown) => {
+          if (!request.signal.aborted) console.warn(error);
+        });
+    }
+    return () => request.abort();
+  }, [paths]);
 
   const places = useMemo(() => {
-    const isShown = (category: PlaceCategory) =>
-      shownPlacesToStay.has(category as PlaceToStay) ||
-      (showsUsefulStops && (USEFUL_STOPS as readonly PlaceCategory[]).includes(category));
-    return data?.places.filter((place) => isShown(place.category)) ?? null;
-  }, [data, shownPlacesToStay, showsUsefulStops]);
+    if (paths.length === 0) return null;
+    const loaded = paths.flatMap((path) => arrived[path] ?? placesByPath.get(path) ?? []);
+    return loaded.toSorted((a, b) => a.kmAlongRoute - b.kmAlongRoute);
+  }, [paths, arrived]);
 
-  function togglePlaceToStay(category: PlaceToStay) {
-    setShownPlacesToStay((shown) => {
+  function toggleCategory(category: PlaceCategory) {
+    setShownCategories((shown) => {
       const next = new Set(shown);
       if (next.has(category)) next.delete(category);
       else next.add(category);
@@ -66,11 +80,9 @@ export function usePlacesAlongRoute(slug: string): PlacesAlongRoute {
   return {
     radiusM,
     setRadiusM,
-    shownPlacesToStay,
-    togglePlaceToStay,
-    showsUsefulStops,
-    setShowsUsefulStops,
+    shownCategories,
+    toggleCategory,
     places,
-    isLoading,
+    isLoading: paths.some((path) => placesFor(path) === undefined),
   };
 }
