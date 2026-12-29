@@ -2,9 +2,15 @@ import { env } from "cloudflare:workers";
 
 import { readCachedText, writeCachedText } from "./edge-cache.server";
 import { latestImportRun } from "./import-runs.server";
-import type { PlaceAlongRoute, PlaceCategory } from "./place-data";
+import { NEAR_POINT_WINDOW_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 import { profileDistancesOfPoints } from "./route-measure";
-import { chunkRouteLine, expandBoundingBox, nearestPointOnChunk, type RouteChunk } from "./route-proximity";
+import {
+  chunkRouteLine,
+  chunksBetween,
+  expandBoundingBox,
+  nearestPointOnChunk,
+  type RouteChunk,
+} from "./route-proximity";
 import { readRouteGeometry, readRouteProfile, type RouteFiles } from "./routes.server";
 
 /** Short enough that a chunk's box (grown by the radius) holds little that isn't near the route. */
@@ -38,6 +44,15 @@ const PLACES_DATABASES: Record<string, () => D1Database> = {
 export interface PlacesQuery {
   radiusM: number;
   categories: PlaceCategory[];
+  /** Only places within NEAR_POINT_WINDOW_M of this km mark along the route (a night's stop), if given. */
+  nearKm?: number;
+}
+
+/** The stretch of the route a query covers, in metres along it: all of it, or a window around a point. */
+function alongRangeOf({ nearKm }: PlacesQuery): [number, number] {
+  return nearKm === undefined
+    ? [0, Infinity]
+    : [nearKm * 1000 - NEAR_POINT_WINDOW_M, nearKm * 1000 + NEAR_POINT_WINDOW_M];
 }
 
 /** What the bounding-box queries return: just enough to measure each place against the route. */
@@ -168,13 +183,15 @@ async function queryPlacesAlongRoute(
     ),
   );
 
+  const [fromAlongM, toAlongM] = alongRangeOf(query);
   const nearestById = new Map<string, NearestPlace>();
   resultsByDatabase.forEach((results, databaseIndex) => {
     results.forEach(({ results: places }, chunkIndex) => {
       for (const place of places) {
         const { offRouteM, alongRouteM } = nearestPointOnChunk(chunks[chunkIndex], [place.lon, place.lat]);
         const known = nearestById.get(place.id);
-        if (offRouteM <= query.radiusM && (!known || offRouteM < known.offRouteM)) {
+        const isInRange = offRouteM <= query.radiusM && alongRouteM >= fromAlongM && alongRouteM <= toAlongM;
+        if (isInRange && (!known || offRouteM < known.offRouteM)) {
           nearestById.set(place.id, { place, database: databases[databaseIndex], offRouteM, alongRouteM });
         }
       }
@@ -189,7 +206,7 @@ async function queryPlacesAlongRoute(
 }
 
 /** Changes whenever either dataset is re-imported, so cached answers never outlive their data. */
-async function cacheKeyFor(route: RouteFiles, { radiusM, categories }: PlacesQuery): Promise<string> {
+async function cacheKeyFor(route: RouteFiles, { radiusM, categories, nearKm }: PlacesQuery): Promise<string> {
   const [routesImport, placesImport] = await Promise.all([latestImportRun("routes"), latestImportRun("places")]);
   return [
     "places-along-route/v2",
@@ -198,6 +215,7 @@ async function cacheKeyFor(route: RouteFiles, { radiusM, categories }: PlacesQue
     placesImport?.finishedAt ?? "no-places-import",
     radiusM,
     categories.toSorted().join(","),
+    nearKm === undefined ? "whole-route" : `near-${nearKm}`,
   ].join("/");
 }
 
@@ -216,7 +234,7 @@ export async function placesAlongRouteJson(route: RouteFiles, query: PlacesQuery
 
   const chunks = await loadRouteChunks(route);
   if (!chunks) return null;
-  const { places, rowsRead } = await queryPlacesAlongRoute(route, chunks, query);
+  const { places, rowsRead } = await queryPlacesAlongRoute(route, chunksBetween(chunks, ...alongRangeOf(query)), query);
   logPlacesLookup(route, query, { cache: "miss", rowsRead, places: places.length });
   const json = JSON.stringify(places);
   await writeCachedText(cacheKey, json, CACHE_TTL_SECONDS);
@@ -229,7 +247,7 @@ export async function placesAlongRouteJson(route: RouteFiles, query: PlacesQuery
  */
 function logPlacesLookup(
   route: RouteFiles,
-  { radiusM, categories }: PlacesQuery,
+  { radiusM, categories, nearKm }: PlacesQuery,
   outcome: { cache: "hit" | "miss"; rowsRead: number; places?: number },
 ) {
   console.log(
@@ -238,6 +256,7 @@ function logPlacesLookup(
       route: route.slug,
       radiusM,
       categories: categories.join(","),
+      nearKm: nearKm ?? null,
       ...outcome,
     }),
   );

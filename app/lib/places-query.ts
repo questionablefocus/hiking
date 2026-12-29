@@ -28,10 +28,26 @@ function parseCategories(value: string | null): PlaceCategory[] {
   return categories as PlaceCategory[];
 }
 
+/** Points along the route are rounded to this many km, so nearby points (a night's stop being dragged) share answers. */
+const NEAR_KM_STEP = 0.5;
+
+function parseNearKm(value: string | null): number | undefined {
+  if (value === null || value === "") return undefined;
+  const km = Number(value);
+  if (!Number.isFinite(km) || km < 0 || km > 20_000)
+    throw new InvalidPlacesQuery("near must be a km mark along the route");
+  return Math.round(km / NEAR_KM_STEP) * NEAR_KM_STEP;
+}
+
 /**
- * Reads `GET /api/routes/:slug/places` query parameters: radius (metres, default 2000, at most 5000) and
- * categories (comma-separated, default all). Throws InvalidPlacesQuery with a message if one is malformed.
+ * Reads `GET /api/routes/:slug/places` query parameters: radius (metres, default 2000, at most 5000), categories
+ * (comma-separated, default all) and near (a km mark: only places within NEAR_POINT_WINDOW_M of it along the route,
+ * rounded to the nearest 0.5 km). Throws InvalidPlacesQuery with a message if one is malformed.
  */
 export function placesQueryFromSearchParams(params: URLSearchParams): PlacesQuery {
-  return { radiusM: parseRadius(params.get("radius")), categories: parseCategories(params.get("categories")) };
+  return {
+    radiusM: parseRadius(params.get("radius")),
+    categories: parseCategories(params.get("categories")),
+    nearKm: parseNearKm(params.get("near")),
+  };
 }

@@ -96,15 +96,32 @@ describe("GET /api/routes/:slug/places", () => {
     expect(afterImport.map((place) => place.id)).toContain("osm:node:900002");
   });
 
-  it.each(["radius=0", "radius=5001", "radius=1.5", "categories=castle", "categories=pub,castle"])(
-    "rejects a malformed query (%s)",
-    async (query) => {
-      const { response, body } = await placesAlong("south-downs-way", query);
+  it("can look only around one point on the route, such as a night's stop", async () => {
+    const { body, places } = await placesAlong("south-downs-way", "categories=hostel,campsite&near=101.8");
 
-      expect(response.status).toBe(400);
-      expect(body.error).toBeTruthy();
-    },
-  );
+    expect((body as unknown as { nearKm: number }).nearKm).toBe(102);
+    expect(places.map((place) => place.id)).toContain(YHA_TRULEIGH_HILL);
+    expect(places.length).toBeGreaterThan(0);
+    for (const place of places) {
+      expect(place.kmAlongRoute).toBeGreaterThanOrEqual(99);
+      expect(place.kmAlongRoute).toBeLessThanOrEqual(105);
+    }
+  });
+
+  it.each([
+    "near=-1",
+    "near=far",
+    "radius=0",
+    "radius=5001",
+    "radius=1.5",
+    "categories=castle",
+    "categories=pub,castle",
+  ])("rejects a malformed query (%s)", async (query) => {
+    const { response, body } = await placesAlong("south-downs-way", query);
+
+    expect(response.status).toBe(400);
+    expect(body.error).toBeTruthy();
+  });
 
   it("responds 404 for a route that doesn't exist", async () => {
     expect((await placesAlong("no-such-route")).response.status).toBe(404);

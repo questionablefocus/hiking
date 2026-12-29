@@ -21,7 +21,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const placesJson = await placesAlongRouteJson(route, query);
   if (placesJson === null) return Response.json({ error: `The line of ${params.slug} is missing` }, { status: 404 });
   // The places arrive as JSON text and go out as they are, rather than being parsed and serialised again.
-  const body = `{"radiusM":${query.radiusM},"categories":${JSON.stringify(query.categories)},"places":${placesJson}}`;
+  const body = `{"radiusM":${query.radiusM},"categories":${JSON.stringify(query.categories)},"nearKm":${query.nearKm ?? null},"places":${placesJson}}`;
   return new Response(body, {
     headers: { "Content-Type": "application/json", "Cache-Control": ROUTE_DATA_CACHE_CONTROL },
   });

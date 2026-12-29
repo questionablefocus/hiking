@@ -127,7 +127,7 @@ Pages: `/` (browse and search), `/routes/:slug` (a route), `/routes/:slug/plan` 
 | `GET /api/routes/:slug/geometry` | The route line (GeoJSON) |
 | `GET /api/routes/:slug/profile` | The elevation profile (heights every 25 m) |
 | `GET /api/routes/:slug/gpx` | A GPX download with the licence notices |
-| `GET /api/routes/:slug/places?radius=…&categories=…` | Places within `radius` metres of the route (default 2000, at most 5000), in the order you reach them, with each one's distance off the route and km along it. `categories` is a comma list (default all) |
+| `GET /api/routes/:slug/places?radius=…&categories=…&near=…` | Places within `radius` metres of the route (default 2000, at most 5000), in the order you reach them, with each one's distance off the route and km along it. `categories` is a comma list (default all; the app asks for one at a time). `near` is a km mark: only places within 3 km of it along the route (a night's stop), rounded to 0.5 km |
 | `POST /api/plans` | Saves a trip plan and returns its link. Needs a Turnstile token, and allows 10 saves a minute from one IP address. The format is in [docs/schema.md](docs/schema.md#plans) |
 
 The self-hosted Protomaps basemap (PLAN A5), read from the PMTiles archive that `basemap/current.json` in R2 names (see [the basemap refresh](#data-pipelines)):
