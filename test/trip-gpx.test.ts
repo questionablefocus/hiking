@@ -4,7 +4,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { PlaceAlongRoute } from "~/lib/place-data";
 import type { RouteGeometry } from "~/lib/route-data";
 import { createRouteLocator, type RouteLocator } from "~/lib/route-measure";
-import { tripGpx, type TripGpxForm } from "~/lib/trip-gpx";
+import { plannedTripGpx, tripGpx, type TripGpxForm } from "~/lib/trip-gpx";
+import { dayStatsOf, evenDays, nightKmsOf, type StarredPlace, starredByNight, starredPlaceFrom } from "~/lib/trip-plan";
 import { defaultTripInputs, planTrip, type TripInputs } from "~/lib/trip-planner";
 import { estimateWalkingSeconds } from "~/lib/walking-time";
 
@@ -90,5 +91,56 @@ describe("a planned trip as GPX", () => {
     const gpx = gpxFor("one-track");
 
     expect(gpx).not.toMatch(/<name>[^<]*&(?!amp;|lt;|gt;|quot;|apos;)[^<]*<\/name>/);
+  });
+});
+
+function starredNear(km: number, name: string): StarredPlace {
+  const place = places.reduce((best, candidate) =>
+    Math.abs(candidate.kmAlongRoute - km) < Math.abs(best.kmAlongRoute - km) ? candidate : best,
+  );
+  return { ...starredPlaceFrom(place), name };
+}
+
+describe("a v2 plan as GPX", () => {
+  const stretch = { direction: "forward" as const, fromKm: 0, toKm: southDownsWay.distance_m / 1000 };
+
+  function v2Gpx(form: TripGpxForm, starredPlaces: StarredPlace[] = [], direction: "forward" | "reverse" = "forward") {
+    const tripStretch = { ...stretch, direction };
+    const days = evenDays(tripStretch, 7);
+    return plannedTripGpx({
+      title: "7-day trip on the South Downs Way",
+      pageUrl: "https://hiking.test/routes/south-downs-way/plan",
+      days: dayStatsOf(southDownsWayProfile, { ...tripStretch, days }),
+      starred: starredByNight(days, starredPlaces),
+      profile: southDownsWayProfile,
+      locator,
+      form,
+      generatedAt: new Date("2026-12-29T12:00:00Z"),
+    });
+  }
+
+  it("marks each night's stop and each starred place, with the licence notices", () => {
+    const nightKms = nightKmsOf(evenDays(stretch, 7));
+    const gpx = v2Gpx("one-track", [starredNear(nightKms[0], "Somewhere & Co"), starredNear(nightKms[3], "Another")]);
+
+    expect(gpx.match(/<trk>/g)).toHaveLength(1);
+    expect([...gpx.matchAll(/<wpt [^>]+>\n<name>([^<]+)<\/name>/g)].map((match) => match[1])).toEqual([
+      "Night 1",
+      "Night 2",
+      "Night 3",
+      "Night 4",
+      "Night 5",
+      "Night 6",
+      "Night 1 option: Somewhere &amp; Co",
+      "Night 4 option: Another",
+    ]);
+    expect(gpx).toContain("Elevation produced using Copernicus WorldDEM-30");
+  });
+
+  it("can have a track for each day, and runs the other way for a trip in reverse", () => {
+    expect(v2Gpx("track-per-day").match(/<trk>/g)).toHaveLength(7);
+    const longitudes = trackPointLongitudes(v2Gpx("one-track", [], "reverse"));
+    expect(longitudes[0]).toBeCloseTo(EASTBOURNE_LON, 1);
+    expect(longitudes.at(-1)).toBeCloseTo(WINCHESTER_LON, 1);
   });
 });
