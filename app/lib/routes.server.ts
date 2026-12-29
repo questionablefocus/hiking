@@ -138,27 +138,37 @@ export function readRouteProfile(profileKey: string): Promise<ElevationProfile |
   return readJsonObject<ElevationProfile>(profileKey);
 }
 
-/** A route's walking time, and the import it was worked out for. */
-type WalkingTimes = Record<string, { importedAt: string; seconds: number }>;
+/** A route's walking time (null if it has no profile), and the import it was worked out for. */
+type WalkingTimes = Record<string, { importedAt: string; seconds: number | null }>;
 
-const WALKING_TIMES_CACHE_KEY = "walking-seconds/v2";
+const WALKING_TIMES_CACHE_KEY = "walking-seconds/v3";
+
+/**
+ * At most this many profiles are read from R2 to work out walking times in one request: few enough that parsing
+ * the longest routes' profiles stays near the Free plan's 10 ms of CPU, and the reads (with the cache read and
+ * write) leave room under its 50 subrequests for the rest of a page. A longer list shows the rest without a time
+ * until later requests have filled them in. A stopgap until the routes import works the times out itself.
+ */
+const MOST_PROFILE_READS_PER_REQUEST = 15;
 
 /**
  * Walking time at Tobler's standard pace for each route, worked out from its profile once per import. All routes'
  * times are cached together under one key, so a list of any length costs one cache read (and one write when
- * something was missing): the Free plan allows 50 cache operations a request. Null for a route with no profile.
+ * something was missing). Null for a route with no profile, or one whose time isn't worked out yet.
  */
 async function standardWalkingSeconds(rows: RouteSummaryRow[]): Promise<Map<string, number | null>> {
   const cachedText = await readCachedText(WALKING_TIMES_CACHE_KEY);
   const times: WalkingTimes = cachedText ? (JSON.parse(cachedText) as WalkingTimes) : {};
   const isCurrent = (row: RouteSummaryRow) => times[row.id]?.importedAt === row.imported_at;
-  const missing = rows.filter((row) => !isCurrent(row));
+  const missing = rows.filter((row) => !isCurrent(row)).slice(0, MOST_PROFILE_READS_PER_REQUEST);
 
   const profiles = await Promise.all(missing.map((row) => readRouteProfile(row.profile_key)));
   missing.forEach((row, index) => {
     const profile = profiles[index];
-    if (profile) times[row.id] = { importedAt: row.imported_at, seconds: Math.round(estimateWalkingSeconds(profile)) };
-    else console.warn(`Route ${row.id} has no elevation profile at ${row.profile_key}`);
+    // A missing profile is remembered too, so it isn't read again (taking a place in the cap) until the next import.
+    if (!profile) console.warn(`Route ${row.id} has no elevation profile at ${row.profile_key}`);
+    const seconds = profile ? Math.round(estimateWalkingSeconds(profile)) : null;
+    times[row.id] = { importedAt: row.imported_at, seconds };
   });
   if (missing.length > 0)
     await writeCachedText(WALKING_TIMES_CACHE_KEY, JSON.stringify(times), WALKING_TIME_CACHE_TTL_SECONDS);
