@@ -1,4 +1,4 @@
-import { NEAR_POINT_WINDOW_M, PLACE_CATEGORY_LABELS, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
+import { NEAR_POINT_WINDOW_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 import { climbBetween, secondsAt, type TripStretch, tripTrack } from "./trip-track";
 import type { ElevationProfile } from "./walking-time";
 
@@ -242,9 +242,4 @@ export function starredPlaceFrom(place: PlaceAlongRoute): StarredPlace {
 /** A starred place's snapshot as the map and places lists see places. */
 export function placeFromStarred(place: StarredPlace): PlaceAlongRoute {
   return { ...place, attributes: place.phone ? { phone: place.phone } : {} };
-}
-
-/** A place's name, or what kind of place it is if it has none. */
-export function placeName(place: { name: string | null; category: PlaceCategory }): string {
-  return place.name ?? PLACE_CATEGORY_LABELS[place.category];
 }

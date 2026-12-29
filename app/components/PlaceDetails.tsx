@@ -1,7 +1,7 @@
 import type { DistanceUnits } from "~/lib/distance-units";
 import { formatDistance, formatShortDistance } from "~/lib/format";
-import { PLACE_CATEGORY_COLOURS, PLACE_CATEGORY_LABELS } from "~/lib/place-data";
-import { placeName, type StarredPlace } from "~/lib/trip-plan";
+import { PLACE_CATEGORY_COLOURS, PLACE_CATEGORY_LABELS, placeName } from "~/lib/place-data";
+import type { StarredPlace } from "~/lib/trip-plan";
 import { isWebLink } from "~/lib/web-links";
 
 import { CategoryDot } from "./PlaceKindChips";

@@ -156,6 +156,21 @@ test("dragging a day's end along its profile ends the day sooner and re-plans th
   await expect(day(page, 2)).toContainText(`${firstDayEnd} km to`);
 });
 
+test("typing a day's distance ends the day there, in the units chosen, and re-splits the days after it", async ({
+  page,
+}) => {
+  await openPlanner(page);
+  await page.getByRole("group", { name: "Distance units" }).getByText("mi", { exact: true }).click();
+  const distanceToday = day(page, 1).getByRole("spinbutton", { name: "mi today" });
+
+  await distanceToday.fill("10");
+  await distanceToday.press("Enter");
+
+  await expect(day(page, 1)).toContainText("10.0 mi ·");
+  await expect(day(page, 2)).toContainText("10.0 mi to");
+  await expect(itinerary(page)).toContainText("7 days · 101.6 mi");
+});
+
 test("downloads the plan as GPX, one track with the nights or a track for each day", async ({ page }) => {
   await openPlanner(page);
   const exportsSection = page.getByRole("region", { name: "Take it with you" });

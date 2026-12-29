@@ -1,10 +1,12 @@
-import { type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
-import { formatDistance } from "~/lib/format";
-import { placeName, type RestDayStats, restNightsOf, type StarredPlace, type WalkingDayStats } from "~/lib/trip-plan";
+import { DISTANCE_UNITS, type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
+import { distanceInUnits, formatDistance } from "~/lib/format";
+import { placeName } from "~/lib/place-data";
+import { type RestDayStats, restNightsOf, type StarredPlace, type WalkingDayStats } from "~/lib/trip-plan";
 import { formatTripSummary } from "~/lib/trip-summary";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 import type { ElevationProfile } from "~/lib/walking-time";
 
+import { NumberField } from "../NumberField";
 import { PlaceLink, PlaceSummary } from "../PlaceDetails";
 import { DayEndSlider, DayHeading, MiniProfile, RestDayHeading, SHORTEST_DAY_M } from "./DayProfile";
 
@@ -98,6 +100,47 @@ function NightStop({
   );
 }
 
+/**
+ * Two ways to move a day's end, both re-splitting the days after it: drag along the day, or type how far to walk.
+ * The typed distance is in the chosen units and changes the plan on Enter or leaving the field.
+ */
+function DayEndControls({
+  day,
+  longestDistanceM,
+  plan,
+  units,
+}: {
+  day: WalkingDayStats;
+  longestDistanceM: number;
+  plan: TripPlanState;
+  units: DistanceUnits;
+}) {
+  const unit = DISTANCE_UNITS[units];
+  const inUnits = (metres: number) => Math.round(distanceInUnits(metres, units) * 10) / 10;
+  return (
+    <div className="flex items-end gap-3 print:hidden">
+      <div className="min-w-0 flex-1">
+        <DayEndSlider
+          key={day.toKm}
+          day={day}
+          longestDistanceM={longestDistanceM}
+          units={units}
+          onMove={(km) => plan.setDayEnd(day.walkingDayNumber, km)}
+        />
+      </div>
+      <NumberField
+        key={`${day.toKm}-${units}`}
+        label={`${unit.abbreviation} today`}
+        value={inUnits(day.distanceM)}
+        min={inUnits(SHORTEST_DAY_M)}
+        step={0.1}
+        onCommit={(amount) => plan.setDayDistance(day.walkingDayNumber, (amount * unit.metresPerUnit) / 1000)}
+        className="block w-24 shrink-0"
+      />
+    </div>
+  );
+}
+
 function WalkingDayCard({
   day,
   nextDay,
@@ -119,15 +162,12 @@ function WalkingDayCard({
       <DayHeading day={day} units={units} />
       <MiniProfile profile={profile} day={day} />
       {nextDay && (
-        <div className="print:hidden">
-          <DayEndSlider
-            key={day.toKm}
-            day={day}
-            longestDistanceM={day.distanceM + nextDay.distanceM - SHORTEST_DAY_M}
-            units={units}
-            onMove={(km) => plan.setDayEnd(day.walkingDayNumber, km)}
-          />
-        </div>
+        <DayEndControls
+          day={day}
+          longestDistanceM={day.distanceM + nextDay.distanceM - SHORTEST_DAY_M}
+          plan={plan}
+          units={units}
+        />
       )}
       {day.isLastDay ? (
         <p className="text-sm font-semibold text-stone-900">You've arrived.</p>

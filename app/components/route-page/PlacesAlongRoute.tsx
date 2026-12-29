@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { type DistanceUnits, DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
 import { distanceInUnits, formatRoundDistance, formatShortDistance } from "~/lib/format";
-import { PLACE_CATEGORY_COLOURS, PLACE_CATEGORY_LABELS, type PlaceAlongRoute } from "~/lib/place-data";
+import { PLACE_CATEGORY_COLOURS, PLACE_CATEGORY_LABELS, type PlaceAlongRoute, placeName } from "~/lib/place-data";
 import type { PlacesAlongRoute as PlacesState } from "~/lib/use-places-along-route";
 import { isWebLink } from "~/lib/web-links";
 
@@ -59,7 +59,7 @@ function PlaceListItem({
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2 font-semibold text-stone-900">
             <CategoryDot colour={PLACE_CATEGORY_COLOURS[place.category]} />
-            {place.name ?? categoryLabel}
+            {placeName(place)}
           </span>
           <span className="block text-sm text-stone-700">
             {`${categoryLabel} · ${formatShortDistance(place.distanceOffRouteM, units)} off the route`}

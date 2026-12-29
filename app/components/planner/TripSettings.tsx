@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { type DistanceUnits, DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
 import { distanceInUnits, formatDistance } from "~/lib/format";
 import type { RouteDetail } from "~/lib/route-data";
@@ -7,6 +5,7 @@ import { MOST_WALKING_DAYS, walkingDaysOf } from "~/lib/trip-plan";
 import type { TripStretch } from "~/lib/trip-track";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 
+import { NumberField } from "../NumberField";
 import { PlaceKindChips } from "../PlaceKindChips";
 
 const segmentClassName =
@@ -49,58 +48,6 @@ function Segmented<T extends string>({
         ))}
       </div>
     </fieldset>
-  );
-}
-
-/**
- * A number someone types, showing the plan's value while they aren't typing. The plan changes on Enter or leaving
- * the field, not on each keystroke: typing "10" would otherwise re-split the trip into 1 day on the way.
- */
-function NumberField({
-  label,
-  value,
-  min,
-  max,
-  step,
-  onCommit,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max?: number;
-  step: number;
-  onCommit: (value: number) => void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const parsed = (text: string) => {
-    const number = Number(text);
-    return text.trim() !== "" && Number.isFinite(number) && number >= min && (max === undefined || number <= max)
-      ? number
-      : null;
-  };
-  const commitDraft = () => {
-    const number = draft === null ? null : parsed(draft);
-    if (number !== null) onCommit(number);
-    setDraft(null);
-  };
-  return (
-    <label className="block">
-      <span className="text-sm font-medium text-stone-800">{label}</span>
-      <input
-        type="number"
-        inputMode="decimal"
-        min={min}
-        max={max}
-        step={step}
-        value={draft ?? String(value)}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") commitDraft();
-        }}
-        onBlur={commitDraft}
-        className={inputClassName}
-      />
-    </label>
   );
 }
 
