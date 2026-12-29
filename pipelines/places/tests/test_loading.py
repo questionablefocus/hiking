@@ -25,6 +25,7 @@ def a_place(osm_id: int, category: str = "pub", name: str | None = "The Bell", *
         "website": None,
         "attributes": {},
         "source_updated_at": "2026-01-01T00:00:00Z",
+        "country": "gb",
     }
     return Place(**(fields | changes))
 
@@ -36,9 +37,12 @@ def database(tmp_path):
 
 @pytest.fixture
 def load(database, tmp_path):
-    def run(places, started_at=FIRST_RUN, **options):
+    def run(places, started_at=FIRST_RUN, countries=("gb",), **options):
         import_run = ImportRun(
-            source="geofabrik:europe/united-kingdom", source_timestamp="2026-12-27T21:21:36Z", started_at=started_at
+            source="geofabrik:europe/united-kingdom",
+            source_timestamp="2026-12-27T21:21:36Z",
+            started_at=started_at,
+            countries=countries,
         )
         return load_places(database, places, import_run, tmp_path / "sql", **options)
 
@@ -70,6 +74,7 @@ def test_a_place_is_stored_with_every_column(database, load):
         "attributes": row["attributes"],
         "imported_at": FIRST_RUN,
         "source_updated_at": "2026-01-01T00:00:00Z",
+        "country": "gb",
     }
     assert json.loads(row["attributes"]) == {"real_ale": "yes", "food": 'Chef\'s "special"'}
 
@@ -202,3 +207,43 @@ def test_a_large_diff_is_split_into_statements_and_files_within_d1_limits(databa
     assert (len(report.diff.updates), report.status) == (20_000, "succeeded")
     assert len(database.executed_files) - files_before > 1
     assert {row["name"][-1] for row in live_places(database).values()} == {"!"}
+
+
+def test_a_run_reads_changes_and_deletes_only_the_places_of_its_own_countries(database, load):
+    load([a_place(1), a_place(2)])
+    spanish = [a_place(osm_id, "hostel", "Albergue de Peregrinos", country="es") for osm_id in range(10, 16)]
+    load(spanish, countries=("es",))
+    uk_rows_before = {id: row for id, row in live_places(database).items() if row["country"] == "gb"}
+
+    report = load(spanish[:-1], started_at=NEXT_RUN, countries=("es",))
+
+    assert report.live_rows == 6  # only the Spanish places were read
+    assert report.diff.deletes == ["osm:node:15"]
+    live = live_places(database)
+    assert len(live) == 2 + 5 and "osm:node:15" not in live
+    assert {id: row for id, row in live.items() if row["country"] == "gb"} == uk_rows_before
+
+
+def test_one_run_can_load_several_countries(database, load):
+    report = load([a_place(1), a_place(10, "hostel", country="es")], countries=("gb", "es"))
+
+    assert report.status == "succeeded"
+    assert {row["country"] for row in live_places(database).values()} == {"gb", "es"}
+
+
+def test_places_stored_before_countries_existed_belong_to_the_uk(database, load):
+    database.connection.execute(
+        "INSERT INTO places (id, source, source_ref, category, name, lat, lon, imported_at, source_updated_at) "
+        "VALUES ('osm:node:1', 'osm', 'node:1', 'pub', 'The Bell', 51.0, -0.5, ?, '2026-01-01T00:00:00Z')",
+        (FIRST_RUN,),
+    )
+
+    report = load([a_place(1)], started_at=NEXT_RUN)
+
+    assert live_places(database)["osm:node:1"]["country"] == "gb"
+    assert report.diff.changes == 0
+
+
+def test_a_run_refuses_places_outside_its_countries(load):
+    with pytest.raises(ValueError, match="outside its countries"):
+        load([a_place(10, country="es")])

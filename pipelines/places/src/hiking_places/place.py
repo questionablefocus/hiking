@@ -52,6 +52,7 @@ class Place:
     lat: float
     lon: float
     website: str | None
+    country: str  # ISO 3166-1 alpha-2, lower case: the country whose import owns the place
     attributes: dict[str, str] = field(default_factory=dict)
     source_updated_at: str | None = None
 
@@ -61,7 +62,14 @@ class Place:
 
 
 def place_from_osm(
-    osm_type: str, osm_id: int, category: str, tags: Mapping[str, str], lon: float, lat: float, updated_at: str | None
+    osm_type: str,
+    osm_id: int,
+    category: str,
+    tags: Mapping[str, str],
+    lon: float,
+    lat: float,
+    updated_at: str | None,
+    country: str,
 ) -> Place:
     source_ref = f"{osm_type}:{osm_id}"
     return Place(
@@ -75,4 +83,5 @@ def place_from_osm(
         website=next((tags[key] for key in WEBSITE_TAGS if tags.get(key)), None),
         attributes={key: tags[key] for key in ATTRIBUTE_TAGS if key in tags},
         source_updated_at=updated_at,
+        country=country,
     )

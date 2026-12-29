@@ -21,6 +21,7 @@ PLACE_COLUMNS = (
     "attributes",
     "imported_at",
     "source_updated_at",
+    "country",
 )
 # Every column but imported_at, which records when a row last changed rather than anything about the place.
 PLACE_DATA_COLUMNS = tuple(column for column in PLACE_COLUMNS if column != "imported_at")
@@ -38,6 +39,7 @@ class ImportRun:
     source: str
     source_timestamp: str | None
     started_at: str
+    countries: tuple[str, ...]  # the run owns these countries' rows: it reads, diffs and deletes only them
 
 
 @dataclass(frozen=True)
@@ -62,15 +64,18 @@ def stored_values(place: Place) -> dict[str, SqlValue]:
         "website": place.website,
         "attributes": json.dumps(place.attributes, ensure_ascii=False, separators=(",", ":")),
         "source_updated_at": place.source_updated_at,
+        "country": place.country,
     }
     return {column: _storable(value) for column, value in values.items()}
 
 
-def select_places_page_sql(after_id: str | None, page_size: int) -> str:
-    """One page of the live places, in id order, without imported_at (which the diff ignores)."""
+def select_places_page_sql(countries: Iterable[str], after_id: str | None, page_size: int) -> str:
+    """One page of the live places of these countries, in id order, without imported_at (which the diff ignores)."""
     columns = ", ".join(PLACE_DATA_COLUMNS)
-    after = f"WHERE id > {_literal(after_id)} " if after_id is not None else ""
-    return f"SELECT {columns} FROM places {after}ORDER BY id LIMIT {page_size}"
+    conditions = [f"country IN ({', '.join(_literal(country) for country in sorted(countries))})"]
+    if after_id is not None:
+        conditions.append(f"id > {_literal(after_id)}")
+    return f"SELECT {columns} FROM places WHERE {' AND '.join(conditions)} ORDER BY id LIMIT {page_size}"
 
 
 def change_scripts(deletes: list[str], upserts: list[Place], run: ImportRun, outcome: RunOutcome) -> list[str]:

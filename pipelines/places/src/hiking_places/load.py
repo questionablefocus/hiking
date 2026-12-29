@@ -1,6 +1,7 @@
 """Load a run into a places database by writing only what changed since the live data, within a write budget."""
 
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,8 +60,12 @@ def load_places(
     allow_shrink: bool = False,
     dry_run: bool = False,
 ) -> LoadReport:
-    """Diff the run against the live places, write as much of it as the budget allows, and record the run."""
-    live_rows = read_live_places(database)
+    """Diff the run against the live places of its countries, write as much of it as the budget allows, and record
+    the run. Other countries' places are never read, changed or deleted."""
+    stray = {place.country for place in places} - set(run.countries)
+    if stray:
+        raise ValueError(f"The run has places in {sorted(stray)}, outside its countries {list(run.countries)}")
+    live_rows = read_live_places(database, run.countries)
     diff = diff_places(places, live_rows)
     report = LoadReport(
         live_by_category=Counter(row["category"] for row in live_rows.values()),
@@ -81,11 +86,11 @@ def load_places(
     return report
 
 
-def read_live_places(database: PlacesDatabase) -> dict[str, dict]:
-    """Every live place by id, read a page at a time in id order."""
+def read_live_places(database: PlacesDatabase, countries: Iterable[str]) -> dict[str, dict]:
+    """Every live place of these countries by id, read a page at a time in id order."""
     rows: dict[str, dict] = {}
     after_id = None
-    while page := database.query(select_places_page_sql(after_id, LIVE_ROWS_PAGE_SIZE)):
+    while page := database.query(select_places_page_sql(countries, after_id, LIVE_ROWS_PAGE_SIZE)):
         rows.update((row["id"], row) for row in page)
         after_id = page[-1]["id"]
         if len(page) < LIVE_ROWS_PAGE_SIZE:
