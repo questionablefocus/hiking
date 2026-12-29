@@ -2,96 +2,24 @@ import { useEffect, useRef, useState } from "react";
 
 import { type DistanceUnits, DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
 import { distanceInUnits, formatRoundDistance, formatShortDistance } from "~/lib/format";
-import {
-  PLACE_CATEGORY_COLOURS,
-  PLACE_CATEGORY_LABELS,
-  type PlaceAlongRoute,
-  type PlaceCategory,
-  PLACES_TO_STAY,
-  USEFUL_STOPS,
-} from "~/lib/place-data";
-import { PLACES_RADIUS_CHOICES_M, type PlacesAlongRoute as PlacesState } from "~/lib/use-places-along-route";
+import { PLACE_CATEGORY_COLOURS, PLACE_CATEGORY_LABELS, type PlaceAlongRoute } from "~/lib/place-data";
+import type { PlacesAlongRoute as PlacesState } from "~/lib/use-places-along-route";
 import { isWebLink } from "~/lib/web-links";
+
+import { CategoryDot, PlaceKindChips } from "../PlaceKindChips";
 
 const PLACES_SHOWN_AT_FIRST = 100;
 const MORE_PLACES_PER_PRESS = 100;
 
-const CHIP_LABELS: Record<PlaceCategory, string> = {
-  campsite: "Campsites",
-  bothy: "Bothies",
-  hut: "Huts",
-  hostel: "Hostels",
-  guesthouse: "B&Bs",
-  hotel: "Hotels",
-  water: "Water",
-  shop: "Shops",
-  pub: "Pubs",
-  cafe: "Cafés",
-  station: "Stations",
-};
-
-const CATEGORY_GROUPS: { legend: string; categories: readonly PlaceCategory[] }[] = [
-  { legend: "Places to stay", categories: PLACES_TO_STAY },
-  { legend: "Useful stops", categories: USEFUL_STOPS },
-];
-
-const chipClassName =
-  "inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent-600 aria-pressed:border-accent-700 aria-pressed:bg-accent-700 aria-pressed:text-white border-stone-300 bg-white text-stone-700 hover:bg-stone-100 aria-pressed:hover:bg-accent-800";
-
-function CategoryDot({ colour }: { colour: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="h-3 w-3 shrink-0 rounded-full border border-white"
-      style={{ background: colour }}
-    />
-  );
-}
-
 function PlaceFilters({ state, units }: { state: PlacesState; units: DistanceUnits }) {
   return (
-    <div className="space-y-3">
-      {CATEGORY_GROUPS.map(({ legend, categories }) => (
-        <fieldset key={legend}>
-          <legend className="text-sm font-medium text-stone-800">{legend}</legend>
-          <div className="mt-1 flex flex-wrap gap-2">
-            {categories.map((category) => (
-              <button
-                key={category}
-                type="button"
-                aria-pressed={state.shownCategories.has(category)}
-                onClick={() => state.toggleCategory(category)}
-                className={chipClassName}
-              >
-                <CategoryDot colour={PLACE_CATEGORY_COLOURS[category]} />
-                {CHIP_LABELS[category]}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      ))}
-      <fieldset>
-        <legend className="text-sm font-medium text-stone-800">Within</legend>
-        <div className="mt-1 flex rounded-lg border border-stone-300 p-0.5">
-          {PLACES_RADIUS_CHOICES_M.map((radiusM) => (
-            <label
-              key={radiusM}
-              className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md text-sm font-semibold text-stone-700 hover:bg-stone-100 has-checked:bg-accent-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-accent-600"
-            >
-              <input
-                type="radio"
-                name="places-radius"
-                value={radiusM}
-                checked={state.radiusM === radiusM}
-                onChange={() => state.setRadiusM(radiusM)}
-                className="sr-only"
-              />
-              {formatRoundDistance(radiusM, units)}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-    </div>
+    <PlaceKindChips
+      shownCategories={state.shownCategories}
+      onToggle={state.toggleCategory}
+      radiusM={state.radiusM}
+      onRadiusChange={state.setRadiusM}
+      units={units}
+    />
   );
 }
 

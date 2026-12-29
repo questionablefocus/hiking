@@ -20,6 +20,62 @@ interface ElevationProfileChartProps {
   highlightDistanceM: number | null;
   /** Called with the distance under the pointer or finger, or null when it leaves the chart. */
   onHighlight: (distanceM: number | null) => void;
+  /** A planned trip's days, as distances along the route: shaded alternately, with each night's stop marked. */
+  days?: { fromM: number; toM: number }[];
+}
+
+/** A trip's days drawn behind the profile: alternate days shaded, and a numbered line at each night's stop. */
+function DayBands({
+  days,
+  scale,
+  baseline,
+}: {
+  days: { fromM: number; toM: number }[];
+  scale: ChartScale;
+  baseline: number;
+}) {
+  return (
+    <g data-testid="elevation-profile-days">
+      {days.map(({ fromM, toM }, index) => {
+        const left = scale.x(Math.min(fromM, toM));
+        const right = scale.x(Math.max(fromM, toM));
+        const isLastDay = index === days.length - 1;
+        return (
+          <g key={`${fromM}-${toM}`}>
+            {index % 2 === 1 && (
+              <rect
+                x={left}
+                y={PLOT_INSET.top}
+                width={right - left}
+                height={baseline - PLOT_INSET.top}
+                className="fill-stone-200/60"
+              />
+            )}
+            {!isLastDay && (
+              <>
+                <line
+                  x1={scale.x(toM)}
+                  x2={scale.x(toM)}
+                  y1={PLOT_INSET.top}
+                  y2={baseline}
+                  className="stroke-stone-800"
+                  strokeDasharray="2 2"
+                />
+                <text
+                  x={scale.x(toM)}
+                  y={PLOT_INSET.top + 9}
+                  textAnchor="middle"
+                  className="fill-stone-900 text-[10px] font-semibold"
+                >
+                  {index + 1}
+                </text>
+              </>
+            )}
+          </g>
+        );
+      })}
+    </g>
+  );
 }
 
 /** Tracks an element's width, so the chart can be drawn at its real size. */
@@ -95,7 +151,7 @@ function highlightReadout(profile: ElevationProfile, distanceM: number, units: D
  * reports the distance along the route, and the distance given back is marked, so the chart and map stay in step.
  * A transparent range input over the plot does the pointing, so keyboards and screen readers get a native slider.
  */
-export function ElevationProfileChart({ profile, highlightDistanceM, onHighlight }: ElevationProfileChartProps) {
+export function ElevationProfileChart({ profile, highlightDistanceM, onHighlight, days }: ElevationProfileChartProps) {
   const [units] = useDistanceUnits();
   const { ref, width } = useElementWidth<HTMLDivElement>();
   const scale = chartScale(profile, width);
@@ -116,6 +172,7 @@ export function ElevationProfileChart({ profile, highlightDistanceM, onHighlight
     <div ref={ref} className="space-y-1">
       <div className="relative rounded-md has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-accent-600">
         <svg data-testid="elevation-profile" aria-hidden="true" width={width} height={CHART_HEIGHT} className="block">
+          {days && <DayBands days={days} scale={scale} baseline={baseline} />}
           <path d={area} className="fill-accent-600/15" />
           <path d={line} className="fill-none stroke-accent-700" strokeWidth={1.5} strokeLinejoin="round" />
           <line
