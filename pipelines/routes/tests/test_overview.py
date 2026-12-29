@@ -1,0 +1,78 @@
+"""The overview the app browses from: summaries and simplified lines of the main routes, as the app expects."""
+
+import json
+
+from hiking_routes.overview import OverviewKeys, OverviewPointer, build_overview, next_pointer, walking_seconds
+
+from .seed_data import SEED_ROWS, seed_object, seed_objects
+
+
+def test_walking_time_is_worked_out_as_the_app_does_it():
+    south_downs_way = next(row for row in SEED_ROWS if row.slug == "south-downs-way")
+
+    seconds = walking_seconds(json.loads(seed_object(south_downs_way.profile_key)))
+
+    assert round(seconds / 3600, 1) == 35.8  # as test/routes-api.test.ts expects of the app
+
+
+def test_the_overview_lists_each_main_route_with_what_the_home_page_filters_by():
+    summaries = json.loads(build_overview(SEED_ROWS, seed_objects()).routes.body)
+
+    assert len(summaries) == 9
+    south_downs_way = next(summary for summary in summaries if summary["slug"] == "south-downs-way")
+    assert south_downs_way["name"] == "South Downs Way"
+    assert south_downs_way["network"] == "nwn"
+    assert south_downs_way["countries"] == ["gb"]
+    assert south_downs_way["roundtrip"] is False
+    assert len(south_downs_way["bbox"]) == 4
+    assert round(south_downs_way["walkingSeconds"] / 3600, 1) == 35.8
+
+
+def test_each_line_is_simplified_to_about_50_m_and_rounded_to_4_decimal_places():
+    rows = {row.slug: row for row in SEED_ROWS}
+    lines = json.loads(build_overview(SEED_ROWS, seed_objects()).lines.body)
+
+    for feature in lines["features"]:
+        detailed = json.loads(seed_object(rows[feature["properties"]["slug"]].geometry_key))
+        detailed_points = sum(len(piece) for piece in detailed["geometry"]["coordinates"])
+        points = [point for piece in feature["geometry"]["coordinates"] for point in piece]
+        assert len(points) < detailed_points
+        assert all(round(value, 4) == value for point in points for value in point)
+
+
+def test_the_same_routes_make_the_same_overview_keys():
+    first = build_overview(SEED_ROWS, seed_objects())
+    second = build_overview(list(reversed(SEED_ROWS)), seed_objects())
+
+    assert (first.routes.key, first.lines.key) == (second.routes.key, second.lines.key)
+
+
+def test_an_overview_that_is_current_already_writes_no_pointer_and_deletes_nothing():
+    current = OverviewPointer(OverviewKeys("r1", "l1"), OverviewKeys("r0", "l0"))
+
+    assert next_pointer(current, OverviewKeys("r1", "l1")) == (None, set())
+
+
+def test_a_new_overview_keeps_the_one_it_replaces_and_deletes_only_files_neither_uses():
+    first, _ = next_pointer(None, OverviewKeys("r0", "l0"))
+    renamed, deleted_after_rename = next_pointer(first, OverviewKeys("r1", "l0"))  # only the summaries changed
+    redrawn, deleted_after_redraw = next_pointer(renamed, OverviewKeys("r2", "l1"))  # then the lines changed
+
+    assert deleted_after_rename == set()
+    assert redrawn == OverviewPointer(OverviewKeys("r2", "l1"), previous=OverviewKeys("r1", "l0"))
+    assert deleted_after_redraw == {"r0"}  # l0 is still the previous pair's lines
+
+
+def test_a_change_to_the_lines_alone_still_keeps_the_pair_it_replaces():
+    current = OverviewPointer(OverviewKeys("r1", "l1"), OverviewKeys("r0", "l0"))
+
+    pointer, deleted = next_pointer(current, OverviewKeys("r1", "l2"))
+
+    assert pointer == OverviewPointer(OverviewKeys("r1", "l2"), previous=OverviewKeys("r1", "l1"))
+    assert deleted == {"r0", "l0"}
+
+
+def test_the_pointer_reads_back_as_it_was_written():
+    pointer = OverviewPointer(OverviewKeys("r1", "l1"), OverviewKeys("r0", "l0"))
+
+    assert OverviewPointer.from_json(json.loads(pointer.to_object().body)) == pointer

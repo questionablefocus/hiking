@@ -30,8 +30,8 @@ class R2Object:
 
 def route_objects(row: RouteRow, line: StitchedLine, profile: ElevationProfile) -> list[R2Object]:
     return [
-        R2Object(row.geometry_key, "application/geo+json", _compact_json(geometry_feature(row, line))),
-        R2Object(row.profile_key, "application/json", _compact_json(profile_document(row, profile))),
+        R2Object(row.geometry_key, "application/geo+json", compact_json(geometry_feature(row, line))),
+        R2Object(row.profile_key, "application/json", compact_json(profile_document(row, profile))),
     ]
 
 
@@ -42,7 +42,12 @@ def geometry_feature(row: RouteRow, line: StitchedLine) -> dict:
         "type": "Feature",
         "id": row.id,
         "properties": {"name": row.name, "distance_m": row.distance_m},
-        "geometry": {"type": "MultiLineString", "coordinates": [_simplified(piece.coords) for piece in line.pieces]},
+        "geometry": {
+            "type": "MultiLineString",
+            "coordinates": [
+                simplified_line(piece.coords, GEOMETRY_TOLERANCE_M, COORDINATE_DECIMALS) for piece in line.pieces
+            ],
+        },
     }
 
 
@@ -65,16 +70,12 @@ def write_objects(objects: list[R2Object], root: Path) -> None:
         path.write_bytes(obj.body)
 
 
-def _simplified(coords) -> list[list[float]]:
+def simplified_line(coords, tolerance_m: float, decimals: int) -> list[list[float]]:
+    """A line simplified in metres (in its UTM zone), with coordinates rounded to `decimals` places."""
     projection = MetricProjection.around(coords)
-    line = shapely.simplify(
-        shapely.LineString(projection.to_metres(coords)), GEOMETRY_TOLERANCE_M, preserve_topology=False
-    )
-    return [
-        [round(lon, COORDINATE_DECIMALS), round(lat, COORDINATE_DECIMALS)]
-        for lon, lat in projection.to_lonlat(line.coords)
-    ]
+    line = shapely.simplify(shapely.LineString(projection.to_metres(coords)), tolerance_m, preserve_topology=False)
+    return [[round(lon, decimals), round(lat, decimals)] for lon, lat in projection.to_lonlat(line.coords)]
 
 
-def _compact_json(payload) -> bytes:
+def compact_json(payload) -> bytes:
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()

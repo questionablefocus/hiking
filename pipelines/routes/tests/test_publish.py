@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 
 from hiking_routes import publish as publishing
+from hiking_routes.d1_diff import LiveState
+from hiking_routes.overview import CURRENT_OVERVIEW_KEY
 from hiking_routes.publish import MANIFEST_KEY, RunToPublish
 
 from .core_database import migrated_core_database
@@ -84,9 +86,9 @@ def test_a_first_run_uploads_every_object_before_loading_every_row(cloudflare, t
 
     assert batch.status == "succeeded"
     assert len(cloudflare.route_ids()) == 4
-    assert len(cloudflare.puts()) == 4 * 2 + 1  # two objects per row, and the manifest
+    assert len(cloudflare.puts()) == 4 * 2 + 1 + 3  # two objects per row, the manifest, and the overview's three
     assert cloudflare.events.index("load rows") > cloudflare.events.index("put routes/osm-relation-1/profile.json")
-    assert cloudflare.events[-1] == f"put {MANIFEST_KEY}"
+    assert cloudflare.events.index(f"put {MANIFEST_KEY}") > cloudflare.events.index("load rows")
 
 
 def test_an_unchanged_run_writes_no_rows_and_uploads_nothing(cloudflare, tmp_path, sampler):
@@ -159,3 +161,73 @@ def test_the_load_reports_what_d1_says_it_wrote():
 
     assert publishing.describe_reported_usage(wrangler_output) == "D1 reported 1,234 rows read and 8,013 rows written"
     assert publishing.describe_reported_usage("Executed") == "D1 didn't report rows read and written"
+
+
+def current_overview(cloudflare) -> dict:
+    return json.loads(cloudflare.bucket[CURRENT_OVERVIEW_KEY])
+
+
+def test_a_run_writes_the_overview_of_its_main_routes_after_the_rows_and_names_it_last(cloudflare, tmp_path, sampler):
+    publish(cloudflare, tmp_path, sampler, osm_for_test_way())
+
+    current = current_overview(cloudflare)
+    assert cloudflare.events[-1] == f"put {CURRENT_OVERVIEW_KEY}"
+    assert cloudflare.events.index(f"put {current['routes']}") > cloudflare.events.index("load rows")
+    summaries = json.loads(cloudflare.bucket[current["routes"]])
+    assert [summary["slug"] for summary in summaries] == ["test-way"]  # its stages and variant aren't browsed
+    assert summaries[0]["countries"] == ["gb"]
+    assert summaries[0]["walkingSeconds"] > 0
+    lines = json.loads(cloudflare.bucket[current["lines"]])
+    assert [feature["properties"]["slug"] for feature in lines["features"]] == ["test-way"]
+
+
+def test_an_unchanged_overview_is_not_written_again(cloudflare, tmp_path, sampler):
+    publish(cloudflare, tmp_path, sampler, osm_for_test_way())
+
+    publish(cloudflare, tmp_path, sampler, osm_for_test_way(), imported_at="2027-01-04T12:00:00Z")
+
+    assert not any(key.startswith("overview/") for key in cloudflare.puts())
+
+
+def test_a_changed_overview_replaces_the_current_one_and_keeps_the_one_before_it(cloudflare, tmp_path, sampler):
+    publish(cloudflare, tmp_path, sampler, osm_for_test_way())
+    first = current_overview(cloudflare)
+    publish(cloudflare, tmp_path, sampler, rename_relation(osm_for_test_way(), 1, "Test Way Renamed"))
+    second = current_overview(cloudflare)
+
+    publish(cloudflare, tmp_path, sampler, rename_relation(osm_for_test_way(), 1, "Test Way Renamed Again"))
+
+    third = current_overview(cloudflare)
+    assert json.loads(cloudflare.bucket[third["routes"]])[0]["name"] == "Test Way Renamed Again"
+    assert third["previous"] == {"routes": second["routes"], "lines": second["lines"]}
+    assert first["routes"] not in cloudflare.bucket  # two overviews back: deleted
+    assert third["lines"] == first["lines"] in cloudflare.bucket  # the lines didn't change, so they're kept
+    assert f"put {third['lines']}" not in cloudflare.events  # and weren't uploaded again
+
+
+def test_a_failure_to_read_the_current_overview_stops_the_run_rather_than_starting_afresh(
+    cloudflare, tmp_path, sampler, monkeypatch
+):
+    publish(cloudflare, tmp_path, sampler, osm_for_test_way())
+    healthy = cloudflare.wrangler
+
+    def flaky(*arguments, capture=False):
+        if arguments[2:4] == ("get", f"hiking-preview-assets/{CURRENT_OVERVIEW_KEY}"):
+            raise RuntimeError("wrangler r2 object get failed: fetch failed")
+        return healthy(*arguments, capture=capture)
+
+    monkeypatch.setattr(publishing, "_wrangler", flaky)
+
+    with pytest.raises(RuntimeError, match="fetch failed"):
+        publish(cloudflare, tmp_path, sampler, rename_relation(osm_for_test_way(), 1, "Test Way Renamed"))
+
+
+def test_a_changed_route_still_waiting_for_its_load_keeps_its_live_slug_in_the_overview(cloudflare, tmp_path, sampler):
+    output, files = build_test_run(osm_for_test_way(), tmp_path, sampler)
+    run = RunToPublish(output.rows, output.objects, files.objects_root, output.provenance)
+    main_route = next(row for row in output.rows if row.kind == "route")
+    live = LiveState(rows={main_route.id: {"slug": "test-way-before"}}, aliases={}, slug_aliases={})
+
+    rows = publishing.live_rows_after_load(run, live, pending_ids={row.id for row in output.rows})
+
+    assert [row.slug for row in rows] == ["test-way-before"]  # new stages and variant that wait are left out

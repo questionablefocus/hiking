@@ -6,6 +6,7 @@
    except those of rows whose change is still pending, so a row never points at objects newer than itself.
 3. Load the changes into D1 (one SQL file, ending with the import_runs row).
 4. Delete the R2 objects of routes that were removed, check the name search index, and save the manifest.
+5. Write the overview the app browses from (overview.py), if it changed: its two files, then overview/current.json.
 
 A run with unchanged OSM data writes no route rows and uploads nothing. Delete routes/_manifest.json from the
 bucket to force every object to be uploaded again.
@@ -17,12 +18,13 @@ import re
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Literal
 
-from .d1_diff import describe, live_json_rows, read_live_state
+from .d1_diff import LiveState, describe, live_json_rows, read_live_state
 from .d1_import import ImportBatch, Provenance, prepare_import, write_import_sql
+from .overview import CURRENT_OVERVIEW_KEY, OverviewPointer, build_overview, next_pointer
 from .r2_objects import R2Object
 from .route_rows import RouteRow
 
@@ -110,7 +112,40 @@ def publish(
     manifest |= {obj.key: hashes[obj.key] for obj in changed}
     if manifest != uploaded:
         write_manifest(target, manifest)
+    publish_overview(target, run, live_rows_after_load(run, live, pending_ids))
     return batch
+
+
+def live_rows_after_load(run: RunToPublish, live: LiveState, pending_ids: set[str]) -> list[RouteRow]:
+    """The run's rows as the app will find them once this load is done. A new route that waits for a later run is
+    left out; a changed one that waits keeps its live slug, so its link works until its change loads."""
+    rows = []
+    for row in run.rows:
+        if row.id not in pending_ids:
+            rows.append(row)
+        elif row.id in live.rows:
+            rows.append(replace(row, slug=live.rows[row.id]["slug"]))
+    return rows
+
+
+def publish_overview(target: Target, run: RunToPublish, rows: list[RouteRow]) -> None:
+    """Uploads the overview of these rows if it isn't the current one: its new files first, then
+    overview/current.json naming them, then deletes the files neither the new pair nor the one it replaced use."""
+    overview = build_overview(rows, {obj.key: obj.body for obj in run.objects})
+    existing_body = read_json_object(target, CURRENT_OVERVIEW_KEY, missing_ok=True)
+    existing = OverviewPointer.from_json(existing_body) if existing_body else None
+    pointer, retired = next_pointer(existing, overview.keys)
+    if pointer is None:
+        print("Overview unchanged")
+        return
+    already_uploaded = existing.current.as_set() if existing else set()
+    for obj in (overview.routes, overview.lines):
+        if obj.key not in already_uploaded:
+            put_body(target, obj)
+    put_body(target, pointer.to_object())
+    for key in sorted(retired):
+        delete_object(target, key)
+    print(f"Overview of {overview.route_count} main routes: {overview.routes.key}, {overview.lines.key}")
 
 
 def describe_reported_usage(load_output: str) -> str:
@@ -144,21 +179,40 @@ def _d1_command(target: Target, sql: str) -> str:
 
 def read_manifest(target: Target) -> dict[str, str]:
     """Key → SHA-256 of the objects the last successful run uploaded. Empty (upload everything) if there's none."""
+    return read_json_object(target, MANIFEST_KEY, missing_ok=True, unreadable_ok=True) or {}
+
+
+def read_json_object(target: Target, key: str, *, missing_ok: bool, unreadable_ok: bool = False) -> dict | None:
+    """A JSON object from the bucket. None if it isn't there (with missing_ok); any other failure to read it is
+    raised unless unreadable_ok, so a passing network error isn't taken for "there's none"."""
     try:
-        body = _wrangler(
-            "r2", "object", "get", f"{target.bucket}/{MANIFEST_KEY}", target.location_flag, "--pipe", capture=True
-        )
+        body = _wrangler("r2", "object", "get", f"{target.bucket}/{key}", target.location_flag, "--pipe", capture=True)
         return json.loads(body)
-    except (RuntimeError, json.JSONDecodeError):
-        return {}
+    except RuntimeError as error:
+        if (missing_ok and _is_missing_key(error)) or unreadable_ok:
+            return None
+        raise
+    except json.JSONDecodeError:
+        if unreadable_ok:
+            return None
+        raise
+
+
+def _is_missing_key(error: RuntimeError) -> bool:
+    message = str(error).lower()
+    return "does not exist" in message or "not found" in message
 
 
 def write_manifest(target: Target, manifest: dict[str, str]) -> None:
+    put_body(target, R2Object(MANIFEST_KEY, "application/json", json.dumps(manifest, sort_keys=True).encode()))
+
+
+def put_body(target: Target, obj: R2Object) -> None:
+    """Uploads an object made in memory (put_object needs a file, as Wrangler does)."""
     with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory) / "manifest.json"
-        body = json.dumps(manifest, sort_keys=True).encode()
-        path.write_bytes(body)
-        put_object(target, R2Object(MANIFEST_KEY, "application/json", body), path)
+        path = Path(directory) / "body"
+        path.write_bytes(obj.body)
+        put_object(target, obj, path)
 
 
 def _sha256(body: bytes) -> str:

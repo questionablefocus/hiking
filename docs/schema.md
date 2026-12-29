@@ -90,6 +90,18 @@ WHERE route_slug_aliases.old_slug = ?;
 
 The import reads the live `routes` rows and the two alias tables, compares them with its run, and writes only the differences: inserts, updates of the changed columns, deletes, and the alias upkeep. D1's free plan allows 100,000 rows written a day across the account, and a run has a budget (`--max-rows-written`, default 20,000), so changes are applied a route family at a time (removals first, then `nwn`, `iwn`, `rwn` routes, each route before its stages and variants) until the next family would go over it. The rest wait for the next run, which is recorded in `import_runs` as `partial`. A run with nothing to change writes only its `import_runs` row. (`routes_staging`, used by the first version of the import, was dropped in migration 0005.)
 
+### The browsing overview (R2)
+
+The home page browses every main route at once, so the routes import also writes an overview of them to R2 (`pipelines/routes/src/hiking_routes/overview.py`): no D1 reads and no per-route requests while someone moves the map. It's written after the rows load, and only when it changed. Files are named by a hash of their content, and `overview/current.json` is written last, so the app never reads half an overview.
+
+| Key | Contents |
+|---|---|
+| `overview/current.json` | `{"routes": "<key>", "lines": "<key>", "previous": {"routes": …, "lines": …}}`: the current pair, and the one it replaced (kept for a rollback). Files neither pair names are deleted once the new pointer is written. |
+| `overview/routes-<hash>.json` | An array, one entry per main route (`kind = 'route'`), in `id` order: `slug`, `name`, `ref`, `network`, `countries` (array), `distanceM`, `ascentM`, `descentM`, `roundtrip` (boolean), `bbox` (`[west, south, east, north]`) and `walkingSeconds` (Tobler's walking time over the profile, worked out exactly as the app does). About 120 KB for the UK's 546 main routes (25 KB gzipped). |
+| `overview/route-lines-<hash>.geojson` | A FeatureCollection of each main route's line: its 10 m line simplified to 50 m (MultiLineString, a line per walkable piece), coordinates to 4 decimal places, properties `slug` and `network`. About 2.1 MB for the UK (0.63 MB gzipped). |
+
+A route that's new in a run but waits for a later one (over the write budget) is left out until it loads. A changed route that waits is shown as it is in the run but keeps its live slug, so its link works. A route whose removal waits drops out of the overview a run early (its page still works). If the current pointer can't be read for any reason other than not being there, the run stops rather than starting a fresh overview.
+
 ### `import_runs`
 
 One row per import run that loaded its changes, so the app can say which extract and date the data was built from. The routes job writes it as the last statement of its load, so a failed load leaves no row. (`places-gb` has its own `import_runs` for the places job.)
