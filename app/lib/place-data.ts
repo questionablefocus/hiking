@@ -38,6 +38,9 @@ export const PLACE_CATEGORY_COLOURS: Record<PlaceCategory, string> = {
 };
 
 export const DEFAULT_PLACES_RADIUS_M = 2000;
+
+/** Places near a point on the route (a night's stop) are looked for this far either way along it. */
+export const NEAR_POINT_WINDOW_M = 3000;
 export const MAX_PLACES_RADIUS_M = 5000;
 
 export interface PlaceAlongRoute {

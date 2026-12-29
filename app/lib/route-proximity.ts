@@ -17,6 +17,9 @@ const SEGMENT_STRIDE = 6;
  */
 export interface RouteChunk {
   bbox: BoundingBox;
+  /** The stretch of the route the chunk covers, in metres along it. */
+  fromAlongM: number;
+  toAlongM: number;
   origin: { lon: number; lat: number; metresPerDegreeOfLongitude: number };
   /** For each segment: start x, start y, end x, end y (metres from the origin), distance along at start, at end. */
   segments: Float64Array;
@@ -59,7 +62,7 @@ function chunkOf(points: Position[], alongRouteM: number[]): RouteChunk {
     segments[offset + 4] = alongRouteM[index];
     segments[offset + 5] = alongRouteM[index + 1];
   }
-  return { bbox, origin, segments };
+  return { bbox, fromAlongM: alongRouteM[0], toAlongM: alongRouteM.at(-1)!, origin, segments };
 }
 
 /**
@@ -119,4 +122,9 @@ export function nearestPointOnChunk({ origin, segments }: RouteChunk, [lon, lat]
     }
   }
   return { offRouteM: Math.sqrt(nearestSquared), alongRouteM: nearestAlongM };
+}
+
+/** The chunks covering any of the stretch from `fromM` to `toM` along the route. */
+export function chunksBetween(chunks: RouteChunk[], fromM: number, toM: number): RouteChunk[] {
+  return chunks.filter((chunk) => chunk.toAlongM >= fromM && chunk.fromAlongM <= toM);
 }
