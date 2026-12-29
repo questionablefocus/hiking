@@ -237,6 +237,8 @@ Full research is in [docs/data-sources.md](docs/data-sources.md), including read
 
 ### 1.14 Staying within the free plan
 
+**Stay on the free plan for as long as possible.** Don't buy our way out of a limit; design around it first.
+
 Limits are account-wide, so production and preview share them:
 
 | Service | Free limit |
@@ -254,6 +256,11 @@ How we design for them:
 - **Preview data isn't reloaded on a schedule**, only on demand.
 - **Caches use the Cache API, not KV.**
 - **Watch CPU time** on heavy endpoints (10 ms per request).
+- **Watch D1 reads too** (5M rows a day). On 2026-12-28, places along a route read about 85k rows per query, because the `(category, lat, lon)` index only narrows by latitude. That's about 45.7M rows from 538 queries. The fixes:
+  1. load places only on demand, by category (A3.1)
+  2. look up only the windows around each night's stop in the planner (A4.2)
+  3. if reads are still too high: a grid-square lookup (e.g. places split into ~10 km grid-square files in R2, written by the places import)
+- **Never load-test against production.** Measure locally, or on preview.
 - **Map tiles are read by the browser directly from a public R2 bucket** on its own custom domain, so loading tiles never invokes the Worker. Only one copy of the ~3.2 GB tile archive is kept.
 
 ### 1.13 Cycling suitability (bonus, later)
@@ -331,25 +338,39 @@ Results are in [data-spike/FINDINGS.md](data-spike/FINDINGS.md), and the approac
 - [x] Meta and Open Graph tags. A link-preview **image** is deferred.
 - [ ] Follow-ups: hide the difficulty and surface breakdowns when mostly unrecorded, redirect old slugs, show the waymark (later).
 
-**A3. Places to stay along a route**
+**A3. Places to stay along a route** ✅ *(PRs #59, #60, #61)*
 - [x] Spatial query approach decided: D1 chunked box queries (see 1.6).
-- [ ] `GET /api/routes/:id/places?radius=…&categories=…` (queries the `places-<cc>` database for each country the route passes through).
-- [ ] Map markers plus a list sorted by km along the route, with distance off the route.
-- [ ] Basic category filters.
+- [x] `GET /api/routes/:slug/places?radius=…&categories=…`.
+- [x] Map markers plus a list sorted by km along the route, with distance off the route.
+- [x] Category chips, a "Useful stops" toggle, and a radius choice.
 
-**A4. Multi-day planner v1**
-- [ ] Choose direction and start and end points on a route.
-- [ ] Per-day target by **distance or time**, set once for the whole trip and adjustable for each day.
-- [ ] Rest days.
-- [ ] Planning rules, e.g. "indoor stay every Nth night" and "prefer campsites".
-- [ ] Automatic stage split that snaps each day's end to a suitable nearby place to stay.
-- [ ] Manual adjustment: move stage ends, choose a different overnight stop.
-- [ ] Itinerary: for each day, distance, ascent and descent, estimated time, where you're sleeping, water and resupply on the way, and that day's elevation profile.
-- [ ] Save without an account, behind an unguessable share link (Turnstile on creation).
-- [ ] GPX export (track plus overnight waypoints, or one track per day). Printable view.
+**A3.1 Places on demand** *(next; also the main fix for D1 reads, see 1.14)*
+- [ ] Opening a route shows **just the route**: no place pins and no places lookup.
+- [ ] The user switches on the types of place they want (campsites, hostels, B&Bs, …, useful stops). Only the types switched on are fetched, one category per request, and cached.
+- [ ] Measure D1 `rows_read` per user action (D1 returns it in each query's `meta`), and keep a budget for it in tests.
+- [ ] *Deferred until accounts:* remember the user's preferred place types, so they don't have to choose them again.
 
-**A5. Offline**
-- [ ] Self-hosted Protomaps basemap: a UK extract down to zoom 15 as PMTiles on R2, served by the Worker on the custom domain, with fonts and sprites in the same bucket. This can be done earlier, so the map style only has to be built once.
+**A4. Multi-day planner v1** ✅ *(PRs #63, #65, #67, #71; saving and sharing in #69)*
+- [x] Direction, plus start and end points.
+- [x] Per-day target by distance or time, adjustable for each day, and rest days.
+- [x] Planning rules, and an automatic split that ends each day at a nearby place to stay.
+- [x] Manual adjustment: drag a day's end, or choose a different overnight stop.
+- [x] Itinerary with day stats, stops along the way and mini profiles. Days are drawn on the map.
+- [x] GPX export (one track, or one per day) and a printable view.
+- [ ] Save and share by link (PR #69).
+
+**A4.2 Planning UX v2** *(after A3.1)*
+The user decides; the app shows the options.
+- [ ] **Inputs:** how many days, and/or how far to walk per day. Either one sets the other, and both can be adjusted for each day.
+- [ ] **See the segments:** each day's stretch on the map and the profile, with its distance, climb and walking time.
+- [ ] **Places near each night's stop:** places within a window around each day's end, by the place types the user has switched on. This is visual only: no ranking and no automatic choice. Lookups cover only these windows, not the whole route.
+- [ ] **Star places** to add them to the plan: any number per night, as options.
+- [ ] **Plan summary:** a written-up overview for organising. For each night, the day's stats and the starred options (name, type, distance off route, website, phone, OSM link). Printable and shareable.
+- [ ] **Data model:** a plan stays independent of the routes and places data. It **references** them by ID (route ID and slug, place IDs) and stores a small snapshot of each starred place (name, category, position), so the plan still reads correctly if the source data changes. It's versioned JSON in `core.plans`, with a schema version bump from v1.
+- [ ] The v1 automatic rules ("prefer campsites", "indoor every Nth night") become optional helpers, or are dropped if v2 makes them unnecessary.
+
+**A5. Offline** *(parked: a nice-to-have)*
+- [x] Self-hosted Protomaps basemap built and behind a switch (PRs #62, #64, #68). **Parked:** production stays on OpenFreeMap. The preference is to use someone else's hosted tiles rather than host our own. The monthly refresh schedule is off (PR #77). The branch that moves tiles to a public bucket (`gobbledygook88/basemap-public`) is unmerged.
 - [ ] PWA: installable, with a service worker.
 - [ ] "Save for offline" on a plan: stores the plan, route geometry, profile, places, and map tiles for a corridor along the route (e.g. ±3 km, up to zoom 15). Shows the download size first.
 - [ ] Manage saved trips and storage. Ask the browser for persistent storage so iOS doesn't clear it.
@@ -361,7 +382,7 @@ Results are in [data-spike/FINDINGS.md](data-spike/FINDINGS.md), and the approac
 - [ ] Public route book pages (server-rendered) and a browse page.
 
 ### Later
-- **Accounts:** saved plans and "My plans" (provider to decide then).
+- **Accounts:** saved plans and "My plans" (provider to decide then). Also remembered place-type preferences (A3.1).
 - **Places filtering:** richer filters (price, facilities, opening times).
 - **Wild-camping guidance** per area.
 - **Map performance:** a route overlay as PMTiles once GeoJSON gets too heavy. Hillshade and terrain.
@@ -432,3 +453,7 @@ None right now. New questions get added here as they come up.
 | — | **Recommended days replace the pace selector.** Days = total walking hours ÷ a daily walking budget, calibrated so the South Downs Way (the user walked it in 7 days) comes out at 7. Day routes show walking time instead. | 2026-12-28 |
 | Q21 | **Places along a route use D1 first**: chunk the route into boxes, query places in each, then work out exact distances in the Worker and cache the result. PostGIS through Hyperdrive only if that proves too slow. | 2026-12-28 |
 | — | **Stay on Workers Free.** Imports are diff-based with per-run write budgets and roll out gradually. KV caches are replaced by the Cache API. Tiles are served from a public R2 domain. (Triggered by hitting the D1 daily write limit on 2026-12-28.) | 2026-12-28 |
+| — | **Stay on the free plan as long as possible.** Don't buy our way out of limits. | 2026-12-29 |
+| — | Routes open with **no place pins**. Place types load on demand, and saved preferences wait for accounts (A3.1). | 2026-12-29 |
+| — | **Planning UX v2 (A4.2):** days and/or distance per day, visible segments, unranked places near each night, starred places, and a plan summary. Plans reference routes and places by ID with snapshots, and are never coupled to them. | 2026-12-29 |
+| — | **Basemap parked.** Prefer someone else's hosted tiles over hosting our own. The places lookup is separate from map tiles and still needed. | 2026-12-29 |
