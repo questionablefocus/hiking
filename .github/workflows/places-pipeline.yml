@@ -81,7 +81,7 @@ jobs:
       DRY_RUN: ${{ inputs.dry_run || false }}
       MAX_ROWS_WRITTEN: ${{ inputs.max_rows_written || 40000 }}
       ALLOW_SHRINK: ${{ inputs.allow_shrink || false }}
-      EXTRACT_URL: https://download.geofabrik.de/europe/united-kingdom-latest.osm.pbf
+      EXTRACT_URL: https://download.geofabrik.de/europe/united-kingdom/united-kingdom-latest.osm.pbf
       EXTRACT_CACHE_PATH: ~/.cache/hiking-data/osm/united-kingdom-latest.osm.pbf # where places-import looks for it
     steps:
       - uses: actions/checkout@v7

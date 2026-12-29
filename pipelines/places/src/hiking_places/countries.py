@@ -6,7 +6,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class Country:
     code: str  # ISO 3166-1 alpha-2, lower case, as in the places-<code> database name
-    geofabrik_path: str  # path of the extract on download.geofabrik.de, without "-latest.osm.pbf"
+    geofabrik_region: str  # the Geofabrik region, e.g. europe/united-kingdom: its folder and the run's source name
 
     @property
     def iso3166_1(self) -> str:
@@ -15,5 +15,5 @@ class Country:
 
 COUNTRIES = {
     # The UK extract covers Great Britain and Northern Ireland, plus a buffer that the boundary clip removes.
-    "gb": Country(code="gb", geofabrik_path="europe/united-kingdom"),
+    "gb": Country(code="gb", geofabrik_region="europe/united-kingdom"),
 }

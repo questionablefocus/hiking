@@ -25,7 +25,7 @@ class CountryExtract:
 
 def download_country_extract(country: Country, cache_dir: Path = CACHE_DIR) -> CountryExtract:
     """Download the extract unless the cached copy already matches Geofabrik's published checksum."""
-    url = f"{GEOFABRIK_BASE_URL}/{country.geofabrik_path}-latest.osm.pbf"
+    url = extract_url(country)
     target = cache_dir / "osm" / Path(url).name
     expected_md5 = _published_md5(url)
     if target.exists() and _md5(target) == expected_md5:
@@ -35,9 +35,16 @@ def download_country_extract(country: Country, cache_dir: Path = CACHE_DIR) -> C
     return local_country_extract(country, target)
 
 
+def extract_url(country: Country) -> str:
+    """Geofabrik keeps each region's files in a folder of its own, e.g. europe/united-kingdom/united-kingdom-latest.
+    (The old europe/united-kingdom-latest.osm.pbf only redirects there.)"""
+    region_name = country.geofabrik_region.rsplit("/", 1)[-1]
+    return f"{GEOFABRIK_BASE_URL}/{country.geofabrik_region}/{region_name}-latest.osm.pbf"
+
+
 def local_country_extract(country: Country, path: Path) -> CountryExtract:
     return CountryExtract(
-        path=path, source=f"geofabrik:{country.geofabrik_path}", source_timestamp=_osm_data_time(path)
+        path=path, source=f"geofabrik:{country.geofabrik_region}", source_timestamp=_osm_data_time(path)
     )
 
 
