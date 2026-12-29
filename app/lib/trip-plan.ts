@@ -52,6 +52,9 @@ export type DayStats =
 /** No day is shorter than this when someone moves a day's end. */
 const SHORTEST_DAY_KM = 0.5;
 
+/** More walking days than this isn't a trip the planner can help with (and each night means places lookups). */
+export const MOST_WALKING_DAYS = 40;
+
 function startKmOf({ direction, fromKm, toKm }: TripStretch): number {
   return direction === "forward" ? fromKm : toKm;
 }
@@ -108,7 +111,7 @@ function evenEndKms(stretch: TripStretch, startWalkedKm: number, count: number):
 
 /** The stretch in this many walking days of equal distance, keeping rest days after nights that still exist. */
 export function evenDays(stretch: TripStretch, walkingDays: number, restNights: number[] = []): TripDay[] {
-  const count = Math.max(1, Math.round(walkingDays));
+  const count = Math.min(MOST_WALKING_DAYS, Math.max(1, Math.round(walkingDays)));
   return daysFrom(evenEndKms(stretch, 0, count), restNights);
 }
 

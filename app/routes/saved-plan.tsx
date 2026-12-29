@@ -12,6 +12,7 @@ import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { formatDate, formatDistance, formatWalkingTime } from "~/lib/format";
 import { PLACE_CATEGORY_LABELS } from "~/lib/place-data";
 import { findSavedPlan, renderSavedPlan } from "~/lib/saved-plans.server";
+import { tripGpx } from "~/lib/trip-gpx";
 import { tripOverlayOf } from "~/lib/trip-overlay";
 import type { TripPlan, WalkingDay } from "~/lib/trip-planner";
 import { useRouteLines } from "~/lib/use-route-lines";
@@ -124,12 +125,18 @@ export default function SavedPlan() {
             <TripItinerary plan={plan} profile={routeProfile?.profile ?? null} />
             {routeProfile?.locator && (
               <TripExports
-                title={tripTitle(plan, route.name)}
                 slug={route.slug}
-                pageUrl={pageUrl}
-                plan={plan}
-                profile={routeProfile.profile}
-                locator={routeProfile.locator}
+                gpxFor={(form) =>
+                  tripGpx({
+                    title: tripTitle(plan, route.name),
+                    pageUrl,
+                    plan,
+                    profile: routeProfile.profile,
+                    locator: routeProfile.locator!,
+                    form,
+                    generatedAt: new Date(),
+                  })
+                }
               />
             )}
             <ElevationCredit />

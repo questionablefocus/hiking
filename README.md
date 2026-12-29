@@ -32,11 +32,12 @@ Items marked *(built)* are live. The rest are planned.
 - Each kind of place is looked up on its own, only when switched on, and cached, to keep database reads low (PLAN 1.14). Choices aren't remembered between visits until there are accounts.
 
 ### Multi-day planning
-- *(built)* Split a route (or part of it, either way round) into days: by number of days, or a target distance or walking time a day, adjustable for each day, with rest days. Each night ends at the best place to stay near the day's target, following rules such as "prefer campsites" or "indoors every third night".
-- *(built)* Adjust by hand: stay somewhere else nearby, or drag a day's end along its profile; the later days re-plan.
-- *(built)* A day-by-day itinerary: distance, climb, estimated time, a small elevation profile, water, shops and pubs on the way, and where you're sleeping. The days and nights show on the map.
-- *(built)* Export a plan as GPX (one track with the nights as waypoints, or a track for each day) and print the itinerary.
-- *(built)* Save a plan and share it by link (no account needed; editing a shared plan saves a copy).
+- *(built)* Split a route (or part of it, either way round) into days: set the number of days or a distance a day (each sets the other), and add rest days. You decide where each day ends; the planner never picks for you. A rest day stays put when the days are re-split.
+- *(built)* Adjust by hand: drag a day's end along its profile, and the later days re-split evenly.
+- *(built)* A day-by-day itinerary: distance, climb, estimated time and a small elevation profile for each day. The days and nights show on the map and as bands on the route's elevation profile.
+- *(built)* Places near each night: switch on the kinds you want (campsites, hostels, water, pubs and so on) and the planner lists them near each night's stop, looked up only in a 3 km window around it. Star the ones you like; a starred place is kept with the plan as it was, and if the days change so no night is near it any more, it moves to "Other starred places" rather than being lost.
+- *(built)* Export a plan as GPX (one track with the nights and starred places as waypoints, or a track for each day) and print the itinerary.
+- Save a plan and share it by link, as a summary page of each night's starred options (no account needed; editing a shared plan saves a copy). Being rebuilt for the new planner.
 - Save a planned trip for offline use on the trail: map, itinerary and your position on the route.
 
 ### Works on any device
@@ -118,7 +119,7 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 
 Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`, walking time and the climb rule in `app/lib/walking-time.ts`), `workers/app.ts` is the Worker entry (it answers basemap requests itself, in `workers/basemap-tiles.ts`, and hands everything else to React Router), `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests.
 
-Pages: `/` (browse and search), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner; `?from=<plan id>` starts from a saved plan) and `/plans/:id` (a saved plan). The routes API, all cacheable for a few minutes or revalidated by ETag:
+Pages: `/` (browse and search), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner) and `/plans/:id` (a saved plan). The routes API, all cacheable for a few minutes or revalidated by ETag:
 
 | Endpoint | Returns |
 |---|---|

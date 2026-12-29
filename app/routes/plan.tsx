@@ -5,42 +5,31 @@ import { AppHeader } from "~/components/AppHeader";
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { ElevationCredit } from "~/components/ElevationCredit";
 import { HikingMap } from "~/components/HikingMap";
-import { PlanControls } from "~/components/planner/PlanControls";
-import { SavePlan } from "~/components/planner/SavePlan";
+import { PlannedDays } from "~/components/planner/PlannedDays";
 import { TripExports } from "~/components/planner/TripExports";
-import { TripItinerary } from "~/components/planner/TripItinerary";
+import { TripSettings } from "~/components/planner/TripSettings";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
 import { RoutePanel } from "~/components/RoutePanel";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
+import type { PlaceAlongRoute } from "~/lib/place-data";
+import type { RouteLocator } from "~/lib/route-measure";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { findRouteBySlug } from "~/lib/routes.server";
-import { findSavedPlan } from "~/lib/saved-plans.server";
-import { tripOverlayOf } from "~/lib/trip-overlay";
-import { turnstileSiteKeyFor } from "~/lib/turnstile.server";
+import { plannedTripGpx, type TripGpxForm } from "~/lib/trip-gpx";
+import { tripOverlayOfDays } from "~/lib/trip-overlay";
+import type { DayStats, StarredByNight } from "~/lib/trip-plan";
 import { useRouteLines } from "~/lib/use-route-lines";
-import { useTripPlanner } from "~/lib/use-trip-planner";
+import { useTripPlan } from "~/lib/use-trip-plan";
+import type { ElevationProfile } from "~/lib/walking-time";
 
 import type { Route } from "./+types/plan";
-
-/** A saved plan's inputs to start from (`?from=<plan id>`, from "Edit a copy"), if it's a plan for this route. */
-async function savedInputsFrom(request: Request, routeId: string) {
-  const fromPlanId = new URL(request.url).searchParams.get("from");
-  const saved = fromPlanId ? await findSavedPlan(fromPlanId) : null;
-  return saved?.route.id === routeId ? saved.inputs : null;
-}
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   const route = await findRouteBySlug(params.slug);
   if (!route) throw (await redirectFromOldSlug(request, params.slug)) ?? data(null, { status: 404 });
-  const savedInputs = await savedInputsFrom(request, route.id);
   return data(
-    {
-      route,
-      savedInputs,
-      turnstileSiteKey: turnstileSiteKeyFor(request),
-      pageUrl: new URL(`/routes/${route.slug}/plan`, request.url).href,
-    },
-    { headers: savedInputs ? {} : { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
+    { route, pageUrl: new URL(`/routes/${route.slug}/plan`, request.url).href },
+    { headers: { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
   );
 }
 
@@ -55,14 +44,44 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
     { title: `Plan a trip on the ${route.name} · Hiking` },
     {
       name: "description",
-      content: `Split the ${route.name} into days, with somewhere to stay each night, water and resupply on the way.`,
+      content: `Split the ${route.name} into days, and find places to stay, water and food near each night's stop.`,
     },
   ];
 }
 
+/** Each walking day as distances along the route, for the profile's day bands. */
+function profileBandsOf(days: DayStats[]): { fromM: number; toM: number }[] {
+  return days.flatMap((day) => (day.kind === "walk" ? [{ fromM: day.fromKm * 1000, toM: day.toKm * 1000 }] : []));
+}
+
+/** The places looked up near each night, each once, for the map. */
+function placesOnMapOf(placesNearNight: Map<number, PlaceAlongRoute[]>): PlaceAlongRoute[] {
+  const byId = new Map([...placesNearNight.values()].flat().map((place) => [place.id, place]));
+  return [...byId.values()];
+}
+
+function gpxMakerFor(
+  { days, starredGroups }: { days: DayStats[]; starredGroups: StarredByNight },
+  { profile, locator }: { profile: ElevationProfile; locator: RouteLocator },
+  routeName: string,
+  pageUrl: string,
+) {
+  return (form: TripGpxForm) =>
+    plannedTripGpx({
+      title: `${days.length}-day trip on the ${routeName}`,
+      pageUrl,
+      days,
+      starred: starredGroups,
+      profile,
+      locator,
+      form,
+      generatedAt: new Date(),
+    });
+}
+
 export default function PlanTrip() {
-  const { route, savedInputs, turnstileSiteKey, pageUrl } = useLoaderData<typeof loader>();
-  const planner = useTripPlanner(route, savedInputs);
+  const { route, pageUrl } = useLoaderData<typeof loader>();
+  const plan = useTripPlan(route);
   const routesOnMap = useMemo(() => [route], [route]);
   const routeLines = useRouteLines(routesOnMap);
   const [pointed, setPointed] = useState<{ slug: string; distanceM: number } | null>(null);
@@ -74,11 +93,14 @@ export default function PlanTrip() {
     setPointed(distanceM === null ? null : { slug: route.slug, distanceM });
     if (distanceM !== null) setLastPointed({ slug: route.slug, distanceM });
   };
-  const locator = planner.routeProfile?.locator ?? null;
+  const locator = plan.routeProfile?.locator ?? null;
   const tripOverlay = useMemo(
-    () => (planner.plan && locator ? tripOverlayOf(planner.plan, locator) : null),
-    [planner.plan, locator],
+    () => (plan.days && locator ? tripOverlayOfDays(plan.days, locator) : null),
+    [plan.days, locator],
   );
+  const profileBands = useMemo(() => (plan.days ? profileBandsOf(plan.days) : undefined), [plan.days]);
+  const { placesNearNight } = plan;
+  const placesOnMap = useMemo(() => placesOnMapOf(placesNearNight), [placesNearNight]);
 
   return (
     <div className="flex h-dvh flex-col print:h-auto">
@@ -98,53 +120,40 @@ export default function PlanTrip() {
               <h2 className="text-2xl font-bold text-stone-900">Plan a trip</h2>
             </header>
             <section aria-label="Elevation profile" className="space-y-2 print:hidden">
-              {planner.routeProfile ? (
+              {plan.routeProfile ? (
                 <ElevationProfileChart
-                  profile={planner.routeProfile.profile}
+                  profile={plan.routeProfile.profile}
                   highlightDistanceM={pointedDistanceM}
                   onHighlight={pointAt}
+                  days={profileBands}
                 />
               ) : (
                 <div className="h-40 animate-pulse rounded-md bg-stone-100" />
               )}
               <ElevationCredit />
             </section>
-            <PlanControls
+            <TripSettings
               route={route}
-              planner={planner}
+              plan={plan}
               pointedKm={lastPointedDistanceM === null ? null : lastPointedDistanceM / 1000}
             />
-            {planner.plan ? (
-              <TripItinerary
-                plan={planner.plan}
-                profile={planner.routeProfile?.profile ?? null}
-                actions={{
-                  stayAt: (day, placeId) => planner.setDayEnd(day, { kind: "place", placeId }),
-                  endDayNear: (day, km) => planner.setDayEnd(day, { kind: "km", km }),
-                  toggleRestAfterNight: planner.toggleRestAfterNight,
-                  restAfterNights: planner.inputs?.restAfterNights ?? [],
-                }}
-              />
+            {plan.days && plan.routeProfile ? (
+              <>
+                <PlannedDays plan={plan} profile={plan.routeProfile.profile} />
+                {locator && (
+                  <TripExports
+                    slug={route.slug}
+                    gpxFor={gpxMakerFor(
+                      { days: plan.days, starredGroups: plan.starredGroups },
+                      { profile: plan.routeProfile.profile, locator },
+                      route.name,
+                      pageUrl,
+                    )}
+                  />
+                )}
+              </>
             ) : (
               <output className="block text-sm text-stone-700">Planning your trip…</output>
-            )}
-            {planner.plan && planner.routeProfile?.locator && (
-              <TripExports
-                title={`${planner.plan.days.length}-day trip on the ${route.name}`}
-                slug={route.slug}
-                pageUrl={pageUrl}
-                plan={planner.plan}
-                profile={planner.routeProfile.profile}
-                locator={planner.routeProfile.locator}
-              />
-            )}
-            {planner.plan && planner.inputs && (
-              <SavePlan
-                routeId={route.id}
-                inputs={planner.inputs}
-                plan={planner.plan}
-                turnstileSiteKey={turnstileSiteKey}
-              />
             )}
           </article>
           <DataSourcesFooter />
@@ -155,6 +164,7 @@ export default function PlanTrip() {
             routeLines={routeLines}
             highlightedPosition={locator && pointedDistanceM !== null ? locator.positionAt(pointedDistanceM) : null}
             onRoutePointed={(position) => pointAt(locator && position ? locator.distanceNearest(position) : null)}
+            places={placesOnMap}
             tripOverlay={tripOverlay}
           />
         </main>
