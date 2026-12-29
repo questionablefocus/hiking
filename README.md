@@ -179,7 +179,7 @@ A docs-only PR runs none of them. The Playwright browser and the pnpm store are 
 2. deploys a [Workers Preview](https://developers.cloudflare.com/workers/previews/) named `pr-<number>` at `https://pr-<number>-hiking.questionable-focus.workers.dev`
 3. comments the URL on the PR
 
-Every later push to the PR redeploys it while the label is on. Removing the label, or closing or merging the PR, deletes the preview. The preview deploys without waiting for CI's checks. Forked and Dependabot PRs never get a preview, because they don't get the deploy token.
+Every later push to the PR redeploys it while the label is on. Removing the label, or closing or merging the PR, deletes the preview and says so in the same comment. The preview deploys without waiting for CI's checks. Forked and Dependabot PRs never get a preview, because they don't get the deploy token.
 
 **Merging to `main`.** The same checks run on the merge, then CI applies D1 migrations to the production databases, deploys to https://hiking.questionablefocus.com and checks that `/api/health` reports the new commit.
 
