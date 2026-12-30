@@ -55,6 +55,9 @@ export type RestDayStats = Extract<DayStats, { kind: "rest" }>;
 /** No day is shorter than this when someone moves a day's end. */
 export const SHORTEST_DAY_KM = 0.5;
 
+/** A day's distance moves in steps this long, dragged or typed. */
+export const DAY_DISTANCE_STEP_KM = 0.1;
+
 /** More walking days than this isn't a trip the planner can help with (and each night means places lookups). */
 export const MOST_WALKING_DAYS = 40;
 
@@ -163,7 +166,7 @@ export function withDayEnd(stretch: TripStretch, days: TripDay[], walkingDayNumb
   return daysFrom([...endKms.slice(0, index), kmAfter(stretch, walkedKm), ...later], restNightsOf(days));
 }
 
-/** Sets one walking day's distance, which moves its end (see withDayEnd). */
+/** Sets one walking day's distance, to the nearest DAY_DISTANCE_STEP_KM, which moves its end (see withDayEnd). */
 export function withDayDistance(
   stretch: TripStretch,
   days: TripDay[],
@@ -172,7 +175,8 @@ export function withDayDistance(
 ): TripDay[] {
   const endKms = walkingDaysOf(days).map((day) => day.endKm);
   const startWalkedKm = walkedKmAtStartOf(stretch, endKms, walkingDayNumber);
-  return withDayEnd(stretch, days, walkingDayNumber, kmAfter(stretch, startWalkedKm + distanceKm));
+  const steppedKm = Math.round(distanceKm / DAY_DISTANCE_STEP_KM) * DAY_DISTANCE_STEP_KM;
+  return withDayEnd(stretch, days, walkingDayNumber, kmAfter(stretch, startWalkedKm + steppedKm));
 }
 
 /** Adds a rest day after a night, or takes it away. There's no rest day after the last day's walk. */

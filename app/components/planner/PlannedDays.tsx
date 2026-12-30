@@ -14,7 +14,7 @@ import type { ElevationProfile } from "~/lib/walking-time";
 
 import { DistanceField } from "../NumberField";
 import { PlaceLink, PlaceSummary } from "../PlaceDetails";
-import { DAY_END_STEP_M, DayEndSlider, DayHeading, MiniProfile, RestDayHeading, SHORTEST_DAY_M } from "./DayProfile";
+import { DayEndSlider, DayHeading, MiniProfile, RestDayHeading, SHORTEST_DAY_M } from "./DayProfile";
 
 /** Starring places, shared by every place row. */
 interface Stars {
@@ -106,15 +106,11 @@ function NightStop({
   );
 }
 
-/** A day's distance as dragged or typed, snapped to the steps a day's end moves in. */
-function snappedToDayEndStep(distanceM: number): number {
-  return Math.round(distanceM / DAY_END_STEP_M) * DAY_END_STEP_M;
-}
-
 /**
  * Two ways to set how far a day goes, both re-splitting the days after it. Dragging along the day reaches as far as
  * the next day's end, less the shortest day. Typing a distance, in the units chosen, reaches as far as the end of the
- * stretch, less the shortest day for each day after it; it changes the plan on Enter or leaving the field.
+ * stretch, less the shortest day for each day after it; it changes the plan on Enter or leaving the field. Both move
+ * in DAY_DISTANCE_STEP_KM steps.
  */
 function DayEndControls({
   day,
@@ -127,8 +123,7 @@ function DayEndControls({
   plan: TripPlanState;
   units: DistanceUnits;
 }) {
-  const setDistance = (distanceM: number) =>
-    plan.setDayDistance(day.walkingDayNumber, snappedToDayEndStep(distanceM) / 1000);
+  const setDistance = (distanceM: number) => plan.setDayDistance(day.walkingDayNumber, distanceM / 1000);
   const longestTypedM = longestDayKm(plan.inputs, plan.inputs.days, day.walkingDayNumber) * 1000;
   return (
     <div className="flex items-start gap-3 print:hidden">
