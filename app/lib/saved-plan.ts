@@ -1,5 +1,6 @@
 import { PLACE_CATEGORIES, type PlaceCategory } from "./place-data";
-import { daysFrom, MOST_WALKING_DAYS, type StarredPlace, type TripDay, type TripInputs } from "./trip-plan";
+import { daysFrom, mostWalkingDaysFor, type StarredPlace, type TripDay, type TripInputs } from "./trip-plan";
+import type { TripStretch } from "./trip-track";
 
 /** The version of the saved plan format: the first planner's plans were version 1, and aren't shown any more. */
 export const PLAN_VERSION = 2;
@@ -24,12 +25,13 @@ export interface SavePlanRequest {
 
 export class InvalidPlan extends Error {}
 
-/** Walking days and a rest day after each night but the last. */
-const MOST_DAYS = MOST_WALKING_DAYS * 2 - 1;
-/** About 300 bytes each, so this many fit well within a save request (MOST_PLAN_REQUEST_BYTES). */
-const MOST_STARRED = 300;
-/** A save request with the most days and starred places, with room to spare. */
-export const MOST_PLAN_REQUEST_BYTES = 192 * 1024;
+/** Five a night for a 200-night trip, such as a whole Pacific Crest Trail. */
+const MOST_STARRED = 1000;
+/**
+ * A save request with the most starred places (typically 300 to 500 bytes each) and a long trip's days (about 22 bytes
+ * each: a 200-day plan's are under 5 KB), with room to spare. Stored as one row, far below D1's 2 MB.
+ */
+export const MOST_PLAN_REQUEST_BYTES = 512 * 1024;
 const LONGEST_ROUTE_KM = 20_000;
 /** OpenStreetMap's longest tag value, for names and phone numbers. */
 const LONGEST_TAG_VALUE = 255;
@@ -39,6 +41,11 @@ const LONGEST_UNNAMED_LABEL = 2 * LONGEST_TAG_VALUE + 50;
 const KM_SLACK = 0.01;
 const PLACE_ID = /^osm:(node|way|relation):\d{1,20}$/;
 const OSM_URL = /^https:\/\/www\.openstreetmap\.org\/(node|way|relation)\/\d{1,20}$/;
+
+/** The most walking days the stretch can have, and a rest day after each night but the last. */
+function mostDaysFor(stretch: TripStretch): number {
+  return mostWalkingDaysFor(stretch) * 2 - 1;
+}
 
 function fail(message: string): never {
   throw new InvalidPlan(message);
@@ -104,8 +111,9 @@ function checkedDays(days: TripDay[], { direction, fromKm, toKm }: Omit<TripInpu
     if (Math.abs(day.endKm - previous.endKm) > KM_SLACK) fail("A rest day is spent where the day before it ended");
     restNights.push(walkingEnds.length);
   }
-  if (walkingEnds.length < 1 || walkingEnds.length > MOST_WALKING_DAYS) {
-    fail(`A plan has 1 to ${MOST_WALKING_DAYS} walking days`);
+  const mostWalkingDays = mostWalkingDaysFor({ direction, fromKm, toKm });
+  if (walkingEnds.length < 1 || walkingEnds.length > mostWalkingDays) {
+    fail(`This stretch can have 1 to ${mostWalkingDays} walking days`);
   }
   const walked = walkingEnds.map((endKm) => (direction === "forward" ? endKm - fromKm : toKm - endKm));
   if (walked.some((walkedKm, index) => walkedKm <= (walked[index - 1] ?? 0))) {
@@ -122,7 +130,9 @@ export function parseTripInputs(value: unknown): TripInputs {
   const toKm = number(inputs.toKm, "toKm", 0, LONGEST_ROUTE_KM);
   if (fromKm >= toKm) fail("fromKm must be before toKm");
   const direction = oneOf(inputs.direction, "direction", ["forward", "reverse"] as const);
-  const days = list(inputs.days, "days", MOST_DAYS).map((day, index) => parseDay(day, `day ${index + 1}`));
+  const days = list(inputs.days, "days", mostDaysFor({ direction, fromKm, toKm })).map((day, index) =>
+    parseDay(day, `day ${index + 1}`),
+  );
   return { direction, fromKm, toKm, days: checkedDays(days, { direction, fromKm, toKm }) };
 }
 

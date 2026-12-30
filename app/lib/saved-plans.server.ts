@@ -1,9 +1,9 @@
 import { env } from "cloudflare:workers";
 
 import type { RouteDetail } from "./route-data";
-import { findRouteById, findRouteFiles, readRouteProfile } from "./routes.server";
+import { findRouteById } from "./routes.server";
 import { PLAN_VERSION, type SavedPlan, type SavePlanRequest } from "./saved-plan";
-import { type DayStats, dayStatsOf } from "./trip-plan";
+import { type DayOutline, dayOutlinesOf } from "./trip-plan";
 
 const PLAN_ID_BYTES = 16;
 
@@ -52,17 +52,16 @@ export async function findSavedPlan(id: string): Promise<SavedPlan | null> {
 
 export interface RenderedPlan {
   route: RouteDetail;
-  days: DayStats[];
+  days: DayOutline[];
 }
 
 /**
- * Works out a saved plan's days from its day ends and the route's profile. Places come only from the plan's
- * starred snapshots, never the places data. Null if the route has gone.
+ * A saved plan's route and its days from the plan alone: where each starts and ends and how far. The route's profile
+ * isn't read here: a whole long-distance trail's takes most of a Worker's CPU limit to parse, so the page adds each
+ * day's climb and walking time in the browser. Places come only from the plan's starred snapshots, never the places
+ * data. Null if the route has gone.
  */
 export async function renderSavedPlan(saved: SavedPlan): Promise<RenderedPlan | null> {
   const route = await findRouteById(saved.route.id);
-  const files = route ? await findRouteFiles(route.slug) : null;
-  const profile = files ? await readRouteProfile(files.profileKey) : null;
-  if (!route || !profile) return null;
-  return { route, days: dayStatsOf(profile, saved.inputs) };
+  return route ? { route, days: dayOutlinesOf(saved.inputs) } : null;
 }

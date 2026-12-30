@@ -35,24 +35,35 @@ export interface StarredPlace {
   osmUrl: string;
 }
 
-export type DayStats =
-  | {
-      kind: "walk";
-      dayNumber: number;
-      walkingDayNumber: number;
-      /** Route km where the day starts and ends, in walking order (so `fromKm` > `toKm` walking in reverse). */
-      fromKm: number;
-      toKm: number;
-      distanceM: number;
-      ascentM: number;
-      descentM: number;
-      walkingSeconds: number;
-      isLastDay: boolean;
-    }
-  | { kind: "rest"; dayNumber: number; afterNight: number; atKm: number };
+/** A walking day as the plan alone says it: where it starts and ends, and how far that is. */
+export interface WalkingDayOutline {
+  kind: "walk";
+  dayNumber: number;
+  walkingDayNumber: number;
+  /** Route km where the day starts and ends, in walking order (so `fromKm` > `toKm` walking in reverse). */
+  fromKm: number;
+  toKm: number;
+  distanceM: number;
+  isLastDay: boolean;
+}
 
-export type WalkingDayStats = Extract<DayStats, { kind: "walk" }>;
-export type RestDayStats = Extract<DayStats, { kind: "rest" }>;
+/** How hard a walking day is, worked out from the route's elevation profile. */
+export interface DayEffort {
+  ascentM: number;
+  descentM: number;
+  walkingSeconds: number;
+}
+
+export type WalkingDayStats = WalkingDayOutline & DayEffort;
+export type RestDayStats = { kind: "rest"; dayNumber: number; afterNight: number; atKm: number };
+
+/** The days as the plan alone says them, without the profile: what a saved plan's page shows before it loads. */
+export type DayOutline = WalkingDayOutline | RestDayStats;
+export type DayStats = WalkingDayStats | RestDayStats;
+
+export function hasEffort(day: WalkingDayOutline): day is WalkingDayStats {
+  return "walkingSeconds" in day;
+}
 
 /** No day is shorter than this when someone moves a day's end. */
 export const SHORTEST_DAY_KM = 0.5;
@@ -83,6 +94,11 @@ function walkedKmAt(stretch: TripStretch, km: number): number {
 
 function stretchLengthKm({ fromKm, toKm }: TripStretch): number {
   return toKm - fromKm;
+}
+
+/** The most walking days a stretch can be split into: as many as fit with no day shorter than SHORTEST_DAY_KM. */
+export function mostWalkingDaysFor(stretch: TripStretch): number {
+  return Math.max(1, Math.floor(stretchLengthKm(stretch) / SHORTEST_DAY_KM + 1e-9));
 }
 
 export function walkingDaysOf(days: TripDay[]): TripDay[] {
@@ -189,6 +205,33 @@ export function withRestToggled(days: TripDay[], night: number): TripDay[] {
     ? restNights.filter((restNight) => restNight !== night)
     : [...restNights, night];
   return daysFrom(endKms, toggled);
+}
+
+/**
+ * Each day's stretch from the plan alone, without reading the profile: where it starts and ends, and how far that
+ * is along the route. A saved plan's page is drawn from this on the server, where reading a long route's whole
+ * profile would take too long; the browser adds each day's effort (dayStatsOf) once the profile arrives.
+ */
+export function dayOutlinesOf(inputs: TripInputs): DayOutline[] {
+  const walkingDays = walkingDaysOf(inputs.days).length;
+  let fromKm = startKmOf(inputs);
+  let night = 0;
+  return inputs.days.map((day, index): DayOutline => {
+    const dayNumber = index + 1;
+    if (day.rest) return { kind: "rest", dayNumber, afterNight: night, atKm: day.endKm };
+    night += 1;
+    const outline: WalkingDayOutline = {
+      kind: "walk",
+      dayNumber,
+      walkingDayNumber: night,
+      fromKm,
+      toKm: day.endKm,
+      distanceM: Math.round(Math.abs(day.endKm - fromKm) * 1000),
+      isLastDay: night === walkingDays,
+    };
+    fromKm = day.endKm;
+    return outline;
+  });
 }
 
 /** Each day's stretch and how hard it is: distance, climb (3 m rule) and walking time (Tobler, walking direction). */

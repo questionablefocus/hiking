@@ -2,7 +2,8 @@ import { useState } from "react";
 
 import type { DistanceUnits } from "~/lib/distance-units";
 import { formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
-import { DAY_DISTANCE_STEP_KM, SHORTEST_DAY_KM, type WalkingDayStats } from "~/lib/trip-plan";
+import { DAY_DISTANCE_STEP_KM, hasEffort, SHORTEST_DAY_KM, type WalkingDayOutline } from "~/lib/trip-plan";
+import { NOT_LOADED_YET } from "~/lib/trip-summary";
 import type { ElevationProfile } from "~/lib/walking-time";
 
 /** The shortest a day can be dragged to, and the least it leaves the next day. */
@@ -92,13 +93,17 @@ export function DayEndSlider({
   );
 }
 
-/** A walking day's number, where it goes, and how hard it is: distance, climb and walking time. */
-export function DayHeading({ day, units }: { day: WalkingDayStats; units: DistanceUnits }) {
+/**
+ * A walking day's number, where it goes, and how hard it is: distance, climb and walking time. Without the profile
+ * yet (a saved plan's page before it loads), the climb and time are placeholders in the same places.
+ */
+export function DayHeading({ day, units }: { day: WalkingDayOutline; units: DistanceUnits }) {
+  const effort = hasEffort(day) ? day : null;
   const facts = [
     formatDistance(day.distanceM, units),
-    `↑ ${formatHeight(day.ascentM, units)}`,
-    `↓ ${formatHeight(day.descentM, units)}`,
-    `about ${formatWalkingTime(day.walkingSeconds)}`,
+    `↑ ${effort ? formatHeight(effort.ascentM, units) : NOT_LOADED_YET}`,
+    `↓ ${effort ? formatHeight(effort.descentM, units) : NOT_LOADED_YET}`,
+    `about ${effort ? formatWalkingTime(effort.walkingSeconds) : NOT_LOADED_YET}`,
   ];
   return (
     <>

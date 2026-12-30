@@ -258,6 +258,23 @@ test("prints just the itinerary", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Save and share" })).toBeHidden();
 });
 
+test("a saved plan lists every day's stretch and distance even if the route's profile can't load", async ({ page }) => {
+  await openPlanner(page);
+  await page.getByRole("button", { name: "Save and share this plan" }).click();
+  await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });
+  const firstDayWithClimb = await day(page, 1).textContent();
+  await page.route("**/api/routes/*/profile", (route) => route.abort());
+
+  await page.reload();
+
+  for (const dayNumber of [1, 2, 3, 4, 5, 6, 7]) {
+    // oxlint-disable-next-line no-await-in-loop -- each day in turn
+    await expect(day(page, dayNumber)).toContainText(/\d+\.\d km to \d+\.\d km along the route/);
+  }
+  await expect(day(page, 1)).toContainText("23.4 km · ↑ … · ↓ … · about …");
+  expect(firstDayWithClimb).toMatch(/23\.4 km · ↑ \d/);
+});
+
 test("saving a plan shares a summary of each night's starred options, and editing it starts a copy", async ({
   page,
 }) => {

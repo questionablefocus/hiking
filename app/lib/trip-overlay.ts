@@ -1,6 +1,6 @@
 import type { Position } from "./route-data";
 import type { RouteLocator } from "./route-measure";
-import type { DayStats } from "./trip-plan";
+import type { DayOutline } from "./trip-plan";
 
 /** Alternate day by day, so where one day ends and the next begins shows on the map. */
 export const TRIP_DAY_COLOURS = ["#c2410c", "#1d4ed8"] as const;
@@ -12,7 +12,7 @@ export interface TripOverlay {
 }
 
 /** A planned trip for the map: each walking day's stretch, and each night's stop on the route. */
-export function tripOverlayOfDays(days: DayStats[], locator: RouteLocator): TripOverlay {
+export function tripOverlayOfDays(days: DayOutline[], locator: RouteLocator): TripOverlay {
   const walkingDays = days.filter((day) => day.kind === "walk");
   return {
     days: walkingDays.map((day, index) => ({

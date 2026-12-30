@@ -8,12 +8,12 @@ import { TripExports } from "~/components/planner/TripExports";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { useDistanceUnits } from "~/lib/distance-units";
-import { formatDate, formatDistance, formatWalkingTime } from "~/lib/format";
+import { formatDate, formatDistance } from "~/lib/format";
 import { placeName } from "~/lib/place-data";
 import { findSavedPlan, renderSavedPlan } from "~/lib/saved-plans.server";
 import { plannedTripGpx } from "~/lib/trip-gpx";
 import { tripOverlayOfDays } from "~/lib/trip-overlay";
-import { type DayStats, placeFromStarred, type StarredPlace, starredByNight } from "~/lib/trip-plan";
+import { type DayOutline, dayStatsOf, placeFromStarred, type StarredPlace, starredByNight } from "~/lib/trip-plan";
 import { formatTripSummary, profileBandsOf, tripTitle, tripTotalsOf } from "~/lib/trip-summary";
 import { useRouteLines } from "~/lib/use-route-lines";
 import { useRouteProfile } from "~/lib/use-route-profile";
@@ -43,10 +43,13 @@ export function headers({ loaderHeaders }: Route.HeadersArgs): Headers {
   return loaderHeaders;
 }
 
-/** One sentence for link previews: length, walking and a few of the places starred. In km (the server can't know units). */
-function tripDescription(days: DayStats[], starred: StarredPlace[]): string {
-  const { distanceM, walkingSeconds } = tripTotalsOf(days);
-  const facts = `${formatDistance(distanceM, "km")} in ${days.length} days, about ${formatWalkingTime(walkingSeconds)} of walking.`;
+/**
+ * One sentence for link previews: length and a few of the places starred. In km (the server can't know units). The
+ * walking time needs the profile, which the server doesn't read.
+ */
+function tripDescription(days: DayOutline[], starred: StarredPlace[]): string {
+  const { distanceM } = tripTotalsOf(days);
+  const facts = `${formatDistance(distanceM, "km")} in ${days.length} days.`;
   if (starred.length === 0) return facts;
   const named = starred.slice(0, PLACES_NAMED_IN_DESCRIPTION).map((place) => placeName(place, "km"));
   const more = starred.length - named.length;
@@ -84,11 +87,17 @@ function CopyLinkButton({ url }: { url: string }) {
 }
 
 export default function SavedPlan() {
-  const { id, saved, route, days, pageUrl } = useLoaderData<typeof loader>();
+  const { id, saved, route, days: outlines, pageUrl } = useLoaderData<typeof loader>();
   const [units] = useDistanceUnits();
   const routesOnMap = useMemo(() => [route], [route]);
   const routeLines = useRouteLines(routesOnMap);
   const routeProfile = useRouteProfile(route.slug);
+  // Each day's climb and walking time, once the profile has loaded in the browser; until then, the plan's own outline.
+  const dayStats = useMemo(
+    () => (routeProfile ? dayStatsOf(routeProfile.profile, saved.inputs) : null),
+    [routeProfile, saved],
+  );
+  const days: DayOutline[] = dayStats ?? outlines;
   const locator = routeProfile?.locator ?? null;
   const starred = useMemo(() => starredByNight(saved.inputs.days, saved.starred), [saved]);
   const tripOverlay = useMemo(() => (locator ? tripOverlayOfDays(days, locator) : null), [days, locator]);
@@ -140,14 +149,14 @@ export default function SavedPlan() {
         </Link>
       </div>
       <PlanSummary days={days} starred={starred} />
-      {routeProfile && locator && (
+      {routeProfile && locator && dayStats && (
         <TripExports
           slug={route.slug}
           gpxFor={(form) =>
             plannedTripGpx({
               title,
               pageUrl,
-              days,
+              days: dayStats,
               starred,
               profile: routeProfile.profile,
               locator,
