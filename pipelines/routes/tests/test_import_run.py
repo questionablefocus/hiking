@@ -4,10 +4,12 @@ The generated SQL runs against SQLite with the real migrations/core, the same SQ
 """
 
 import json
+import re
 from dataclasses import replace
 
 import pytest
 
+from hiking_routes import slugs
 from hiking_routes.d1_diff import read_live_state
 from hiking_routes.d1_import import DEFAULT_MAX_ROWS_WRITTEN, prepare_import, write_import_sql
 
@@ -220,6 +222,24 @@ def test_a_renamed_stage_gets_a_new_slug_and_its_old_slug_redirects(tmp_path, sa
     aliases = [tuple(row) for row in database.execute("SELECT old_slug, route_id, created_at FROM route_slug_aliases")]
     assert aliases == [("test-way-west", "osm:relation:2", "2027-01-04T12:00:00Z")]
     assert current_slug_for(database, "test-way-west") == "test-way-western-section"
+
+
+EN_DASH = chr(0x2013)
+
+
+def test_a_dash_between_words_becomes_a_hyphen_and_the_slug_made_without_it_redirects(
+    tmp_path, sampler, database, monkeypatch
+):
+    with_dash = rename_relation(osm_for_test_way(), 2, f"Test Way (Ditchling{EN_DASH}Lewes)")
+    with monkeypatch.context() as before_the_fix:
+        before_the_fix.setattr(slugs, "UNICODE_DASHES", re.compile("(?!)"))  # dashes were dropped
+        run_import(with_dash, tmp_path, sampler, database)
+    assert "test-way-ditchlinglewes" in rows_by_slug(database)
+
+    run_import(with_dash, tmp_path, sampler, database, imported_at="2027-01-04T12:00:00Z")
+
+    assert "test-way-ditchling-lewes" in rows_by_slug(database)
+    assert current_slug_for(database, "test-way-ditchlinglewes") == "test-way-ditchling-lewes"
 
 
 def test_renaming_back_retires_the_alias_for_the_slug_in_use_again(tmp_path, sampler, database):

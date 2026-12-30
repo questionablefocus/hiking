@@ -28,8 +28,14 @@ class SlugRequest:
     configured_slug: str | None = None
 
 
+# Dashes and hyphens outside ASCII, from the hyphen (U+2010) to the horizontal bar (U+2015), and the minus sign:
+# they separate words as a hyphen does, rather than being dropped with the other non-ASCII (an en dash between
+# A and B gives "a-b", not "ab").
+UNICODE_DASHES = re.compile("[\u2010-\u2015\u2212]")
+
+
 def slugify(text: str) -> str:
-    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    ascii_text = unicodedata.normalize("NFKD", UNICODE_DASHES.sub("-", text)).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")
 
 

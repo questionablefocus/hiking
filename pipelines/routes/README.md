@@ -134,7 +134,7 @@ Climb uses a **3 m hysteresis threshold**: keep a reference height, and count a 
 | `route_grouping.py`, `line_overlap.py`, `route_grouping_report.py` | Routes whose names extend a main route's name, grouped under it as stages or alternatives, or merged into the stage they duplicate; how lines lie against each other; the report. |
 | `geo.py` | Geodesic distances, and a UTM projection for working in metres. |
 | `dem.py`, `elevation.py` | Copernicus tiles (only those the lines pass through, not their bounding boxes) and height lookup; the 25 m profile and the 3 m climb rule. |
-| `route_rows.py`, `slugs.py`, `r2_objects.py` | The `core.routes` row, its slug, and its two R2 objects. |
+| `route_rows.py`, `slugs.py`, `r2_objects.py` | The `core.routes` row, its slug (accents folded, and en dashes, em dashes and other non-ASCII dashes made hyphens, so "A–B" is `a-b`), and its R2 objects. |
 | `d1_diff.py`, `d1_import.py`, `d1_sql.py` | The changes against the live rows (ordered, budgeted units), the SQL file that applies them, SQL literals. |
 | `publish.py` | Reads the live data, uploads changed objects and loads the changes with Wrangler. |
 | `seed.py` | `--target seed`: the run as files for the app's seed loaders. |
