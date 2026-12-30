@@ -23,7 +23,7 @@ Items marked *(built)* are live. The rest are planned.
 - *(built)* Total distance (and the official distance where it differs), ascent and descent, highest and lowest point.
 - *(built)* An elevation profile chart linked to the map in both directions: point at the chart to see that spot on the trail, or at the trail to see it on the chart. Works with a mouse, a finger or the arrow keys.
 - *(built)* A recommended number of days for multi-day routes (about 5.5 hours of walking a day, so the South Downs Way is 7 days), with the distance a day and the total walking time (Tobler's hiking function along the elevation profile). Day routes and stages show their walking time. The routes import works every route's time out from its profile and writes them to R2 with the browsing overview, so no page parses profiles to show them.
-- *(built)* Difficulty and surface breakdowns where the source data has them.
+- *(built)* Difficulty (`sac_scale`) and surface breakdowns by share of the route's length, with the share OSM doesn't record shown as "Not recorded". A breakdown is left out when more than half of the route is unrecorded.
 - *(built)* Stages and "alternatives and links" of a route, each with its own page saying which route it's part of. Sections, links and alternatives that OSM keeps as separate routes (the Capital Ring's sections, the 1066 Country Walk's links) are grouped under their main route by the routes import, so the main list shows main routes only. A stage with smaller sections inside it lists them behind a "N sections" disclosure.
 - *(built)* GPX download, with the data licence notices inside.
 - *(built)* Share-friendly route pages: server-rendered, with a description and Open Graph tags for link previews. A link-preview image is planned.
