@@ -476,7 +476,7 @@ The user decides; the app shows the options.
 - [x] Browsing: main routes under 8 km are hidden from the home list, map and search (21 routes; one setting in `config/route-browsing.json`). Stages and variants are unaffected, and route pages stay reachable by link. *(PR #157)*
 - [x] Planner: no fixed day limit *(PRs #161, #164, #167)*. Places are looked up only for nights in view; saved plans are sized for 200 days and no longer parse the profile on the server; long itineraries scroll smoothly on phones.
 - [ ] Places near a night on very long routes: the lookup parses the whole route on a cache miss (~8 ms+ on the PCT). Read only the stretch around the night (D6 worker).
-- [ ] CI: add `config/**` to the CI path filters (needs a token with the `workflow` scope).
+- [x] CI: changes to `config/` run the app and routes checks. *(PR #170)*
 
 **A9. Accounts** *(the shared Questionable Focus sign-in at `auth.questionablefocus.com`)*
 Signing in is optional: everything works anonymously, as before.
