@@ -33,3 +33,11 @@ def test_tiles_of_every_line_are_gathered_once():
     tiles = copernicus_tiles_along([stage, stage, variant_in_the_next_tile])
 
     assert tiles == {tile(51, -1), tile(51, 0)}
+
+
+def test_a_line_just_inside_a_tile_edge_also_gets_the_neighbouring_tile_its_heights_are_interpolated_from():
+    hugging_the_51st_parallel = [(-0.5, 51.0002), (-0.3, 51.0002)]
+
+    tiles = copernicus_tiles_along([hugging_the_51st_parallel])
+
+    assert tiles == {tile(51, -1), tile(50, -1)}

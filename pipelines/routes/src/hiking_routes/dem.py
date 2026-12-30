@@ -24,6 +24,7 @@ COPERNICUS_BUCKET_URL = "https://copernicus-dem-30m.s3.amazonaws.com"
 MOSAIC_GLOB = "copernicus-glo30-*px.vrt"
 SEA_TILES_FILE = "sea-tiles.txt"
 POINTS_PER_WINDOW = 2000
+TILE_EDGE_MARGIN_DEGREES = 0.001  # about 100 m: a few pixels, more than a bilinear lookup reaches
 
 BoundingBox = tuple[float, float, float, float]  # min_lon, min_lat, max_lon, max_lat
 
@@ -56,14 +57,20 @@ def download_copernicus_tiles(tile_names: Iterable[str], tiles_dir: Path) -> lis
 def copernicus_tiles_along(lines: Iterable[Sequence[LonLat]]) -> set[str]:
     """The tiles the lines pass through, not every tile in their bounding boxes: a 4,000 km trail's box covers
     hundreds of tiles its line never enters (data-spike/d6/FINDINGS.md §4). Each segment adds the tiles of its own
-    box, which holds every tile the segment crosses (and at most a corner tile it only passes near)."""
+    box, which holds every tile it crosses. The box is grown by TILE_EDGE_MARGIN_DEGREES, so a line running along a
+    tile's edge also gets the neighbour its bilinear lookups read from."""
     names: set[str] = set()
     for coords in lines:
-        for (lon1, lat1), (lon2, lat2) in pairwise(coords):
-            names.update(copernicus_tile_names((min(lon1, lon2), min(lat1, lat2), max(lon1, lon2), max(lat1, lat2))))
-        if len(coords) == 1:
-            names.update(copernicus_tile_names((*coords[0], *coords[0])))
+        segments = pairwise(coords) if len(coords) > 1 else [(coords[0], coords[0])]
+        for (lon1, lat1), (lon2, lat2) in segments:
+            box = (min(lon1, lon2), min(lat1, lat2), max(lon1, lon2), max(lat1, lat2))
+            names.update(copernicus_tile_names(_grown(box, TILE_EDGE_MARGIN_DEGREES)))
     return names
+
+
+def _grown(bbox: BoundingBox, margin: float) -> BoundingBox:
+    min_lon, min_lat, max_lon, max_lat = bbox
+    return min_lon - margin, min_lat - margin, max_lon + margin, max_lat + margin
 
 
 def copernicus_tile_names(bbox: BoundingBox) -> list[str]:
