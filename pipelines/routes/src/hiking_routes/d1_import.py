@@ -5,6 +5,7 @@ recording the run in import_runs: `succeeded` when nothing is left, or `partial`
 still pending, which the next run picks up. Each statement is checked against D1's 100 KB statement limit.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,9 +39,14 @@ class ImportBatch:
 
 
 def prepare_import(
-    live: LiveState, rows: list[RouteRow], provenance: Provenance, max_rows_written: int = DEFAULT_MAX_ROWS_WRITTEN
+    live: LiveState,
+    rows: list[RouteRow],
+    provenance: Provenance,
+    max_rows_written: int = DEFAULT_MAX_ROWS_WRITTEN,
+    merged_into: Mapping[str, str] | None = None,
 ) -> ImportBatch:
-    applied, pending = select_within_budget(plan_changes(live, rows, provenance.started_at), max_rows_written)
+    changes = plan_changes(live, rows, provenance.started_at, merged_into)
+    applied, pending = select_within_budget(changes, max_rows_written)
     status = "partial" if pending else "succeeded"
     pending_changes = sum(unit.row_changes for unit in pending)
     record_run = (

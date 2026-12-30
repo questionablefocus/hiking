@@ -18,7 +18,7 @@ import re
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
@@ -68,13 +68,14 @@ class RunToPublish:
     objects_root: Path  # the objects laid out by key
     provenance: Provenance
     countries: tuple[str, ...]  # the run owns the routes passing through these: it never touches the others
+    merged_into: dict[str, str] = field(default_factory=dict)  # rows merged into another: old ID → new ID
 
 
 def publish(
     target: Target, run: RunToPublish, work_dir: Path, *, max_rows_written: int, dry_run: bool = False
 ) -> ImportBatch:
     live = read_live_state(lambda sql: live_json_rows(_d1_command(target, sql))).owned_by(run.countries)
-    batch = prepare_import(live, run.rows, run.provenance, max_rows_written)
+    batch = prepare_import(live, run.rows, run.provenance, max_rows_written, run.merged_into)
     print(describe(batch.applied, batch.pending))
     if dry_run:
         return batch
