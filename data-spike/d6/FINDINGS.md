@@ -209,7 +209,7 @@ Today a "country" in `pipelines/places/countries.py` is a list of Geofabrik regi
 
 - **Tiles:** the lines cross **94 Copernicus tiles, 3.9 GB** (all at 1″ spacing, south of 50° N, so one mosaic).
   - **The problem:** the production `prepare_copernicus_mosaics` takes each route's **bounding box**, and the boxes of the three long trails cover **510 tiles (~18 GB)**: the AT's box alone is 12 × 17 tiles.
-  - **Fix:** request the tiles of small boxes along the line (the spike uses one box per 200 vertices: `line_chunk_boxes` in [`trails_report.py`](./trails_report.py)), or the tiles the line's vertices fall in plus their neighbours.
+  - **Fix:** request only the tiles each segment of the line crosses. This is now built, as `dem.copernicus_tiles_along`.
   - The first run spent 942 s downloading them on a home connection, partly one at a time and partly six at a time. Copernicus tiles never change, so they stay in the Actions cache: 3.9 GB beside the existing UK and D5 tile set (build plan step 5).
 - **Time to sample:**
   - **Measure step (heights every 25 m and rows) for all 67 rows:** 469 s on a laptop, for ~26,000 km of lines. Stages repeat their route's line, and the CDT's variants add ~1,000 km. That's about 18 s per 1,000 km of line, similar to D5's rate.
