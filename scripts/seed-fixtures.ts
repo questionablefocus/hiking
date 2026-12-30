@@ -4,8 +4,9 @@
  *
  *   node scripts/seed-fixtures.ts local|preview
  *
- * `local` loads the routes (fixtures/seed/routes/), the places near two of them (fixtures/seed/places/) and, unless a
- * basemap is already loaded, a tiny Protomaps basemap (fixtures/basemap/) for `?basemap=protomaps`.
+ * `local` loads the routes (fixtures/seed/routes/), the places near two of them (fixtures/seed/places/), a published
+ * route book of three of the routes (fixtures/seed/route-books/) and, unless a basemap is already loaded, a tiny
+ * Protomaps basemap (fixtures/basemap/) for `?basemap=protomaps`.
  * `preview` loads only the routes: the preview places database already has every UK place from the places import.
  * Run the D1 migrations first. Rows are upserted, so running it again is safe.
  */
@@ -31,6 +32,7 @@ type SeedTarget = "local" | "preview";
 
 const SEED_SQL_PATH = ".wrangler/tmp/seed-routes.sql";
 const BASEMAP_FIXTURE_FILE = "fixtures/basemap/ditchling-beacon.pmtiles";
+const TEST_BOOK_FILE = "fixtures/seed/route-books/test-book.json";
 /** Three tiles around Ditchling Beacon, zoom 13–14, from the 2026-12-28 build. Named apart from real archives. */
 const BASEMAP_FIXTURE_BUILD: BasemapBuild = {
   build: "20261228",
@@ -78,6 +80,40 @@ function upsertAll(database: LocalDatabase, table: "routes" | "places", rows: Ro
   );
 }
 
+interface TestBook {
+  slug: string;
+  title: string;
+  area: string;
+  intro: string;
+  routes: { id: string; note: string | null }[];
+}
+
+/**
+ * The local test book, published, unless a book with its slug is there already (left as it is, so running this again
+ * writes nothing). Placed after any books the admin has made.
+ */
+function seedTestBook(database: LocalDatabase) {
+  const book = JSON.parse(readFileSync(TEST_BOOK_FILE, "utf8")) as TestBook;
+  const now = new Date().toISOString();
+  return database.batch([
+    database
+      .prepare(
+        `INSERT INTO route_books (slug, title, area, intro, status, position, created_at, updated_at, published_at)
+         VALUES (?1, ?2, ?3, ?4, 'published', (SELECT coalesce(max(position), -1) + 1 FROM route_books), ?5, ?5, ?5)
+         ON CONFLICT (slug) DO NOTHING`,
+      )
+      .bind(book.slug, book.title, book.area, book.intro, now),
+    ...book.routes.map((route, position) =>
+      database
+        .prepare(
+          `INSERT OR IGNORE INTO route_book_routes (book_id, route_id, position, note)
+           SELECT id, ?2, ?3, ?4 FROM route_books WHERE slug = ?1`,
+        )
+        .bind(book.slug, route.id, position, route.note),
+    ),
+  ]);
+}
+
 const OVERVIEW_POINTER_KEY = "overview/current.json";
 
 /**
@@ -117,6 +153,7 @@ async function seedLocal(seedRoutes: RouteRow[]) {
     await upsertAll(env.CORE_DB, "routes", seedRoutes);
     await upsertAll(env.PLACES_GB_DB, "places", seedPlaces);
     console.log(`Seeded ${seedPlaces.length} places (local).`);
+    await seedTestBook(env.CORE_DB);
     await Promise.all([
       ...routeObjectsOf(seedRoutes).map(({ key, file, contentType }) =>
         env.ASSETS_BUCKET.put(key, readFileSync(file), { httpMetadata: { contentType } }),

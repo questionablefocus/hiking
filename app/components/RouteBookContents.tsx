@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+
 import { RouteListLink } from "~/components/RouteList";
 import { useDistanceUnits } from "~/lib/distance-units";
 import { bookFacts, bookTotalsOf, introParagraphs, type RouteBook, type RouteBookEntry } from "~/lib/route-books";
@@ -28,26 +30,90 @@ function BookIntro({ intro }: { intro: string }) {
   );
 }
 
-function BookRoutes({ entries }: { entries: RouteBookEntry[] }) {
+/** The route picked out on the map and in the list, and where it was picked: on the map's line or its list item. */
+export interface RouteHighlight {
+  slug: string;
+  pickedOn: "map" | "list";
+}
+
+interface RouteHighlighting {
+  highlight: RouteHighlight | null;
+  /** Called with the slug of the route whose list item is pointed at or focused, and null when it no longer is. */
+  onHighlight: (slug: string | null) => void;
+}
+
+/** Handles a pointer event only from a mouse: a tap on a touchscreen follows the link instead. */
+function fromMouse(handle: () => void) {
+  return (event: React.PointerEvent) => {
+    if (event.pointerType === "mouse") handle();
+  };
+}
+
+function BookRouteItem({
+  entry: { route, note },
+  pickedOn,
+  onHighlight,
+}: {
+  entry: RouteBookEntry;
+  /** Where the route was picked out, or null if it isn't. */
+  pickedOn: RouteHighlight["pickedOn"] | null;
+  onHighlight: RouteHighlighting["onHighlight"];
+}) {
+  const itemRef = useRef<HTMLLIElement>(null);
+  const isHighlighted = pickedOn !== null;
+  const isPickedOnMap = pickedOn === "map";
+  // A route picked on the map is brought into view in the list (scrolling the panel, never the page).
+  useEffect(() => {
+    if (isPickedOnMap) itemRef.current?.scrollIntoView({ block: "nearest" });
+  }, [isPickedOnMap]);
+
+  return (
+    // The item only follows its link's focus, and the mouse, to pick out its route: the link is what's interactive.
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <li
+      ref={itemRef}
+      data-highlighted={isHighlighted}
+      onPointerEnter={fromMouse(() => onHighlight(route.slug))}
+      onPointerLeave={fromMouse(() => onHighlight(null))}
+      onFocus={() => onHighlight(route.slug)}
+      onBlur={() => onHighlight(null)}
+      className={
+        isHighlighted
+          ? "relative bg-orange-50 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-orange-700"
+          : undefined
+      }
+    >
+      <RouteListLink route={route} walkingEstimate="days-or-hours" />
+      {note && <p className="-mt-2 px-4 pb-3 text-sm text-stone-700">{note}</p>}
+    </li>
+  );
+}
+
+function BookRoutes({ entries, highlight, onHighlight }: { entries: RouteBookEntry[] } & RouteHighlighting) {
   return (
     <ol aria-label="Routes in this book" className="-mx-4 divide-y divide-stone-200">
-      {entries.map(({ route, note }) => (
-        <li key={route.slug}>
-          <RouteListLink route={route} walkingEstimate="days-or-hours" />
-          {note && <p className="-mt-2 px-4 pb-3 text-sm text-stone-700">{note}</p>}
-        </li>
+      {entries.map((entry) => (
+        <BookRouteItem
+          key={entry.route.slug}
+          entry={entry}
+          pickedOn={highlight?.slug === entry.route.slug ? highlight.pickedOn : null}
+          onHighlight={onHighlight}
+        />
       ))}
     </ol>
   );
 }
 
-/** A route book as readers see it: its title and totals, intro and routes. The public page and the admin's preview. */
-export function RouteBookContents({ book }: { book: RouteBook }) {
+/**
+ * A route book as readers see it: its title and totals, intro and routes, each route picked out as it's pointed at
+ * here or on the map. The public page and the admin's preview.
+ */
+export function RouteBookContents({ book, highlight, onHighlight }: { book: RouteBook } & RouteHighlighting) {
   return (
     <>
       <BookHeading book={book} />
       <BookIntro intro={book.intro} />
-      <BookRoutes entries={book.entries} />
+      <BookRoutes entries={book.entries} highlight={highlight} onHighlight={onHighlight} />
       <ElevationCredit />
     </>
   );

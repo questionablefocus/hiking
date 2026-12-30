@@ -1,23 +1,24 @@
 import { data, useLoaderData } from "react-router";
 
 import { AppHeader } from "~/components/AppHeader";
-import { DataSourcesFooter } from "~/components/DataSourcesFooter";
-import { RouteBookContents } from "~/components/RouteBookContents";
+import { RouteBookMapPage } from "~/components/RouteBookMapPage";
 import { TextLink } from "~/components/TextLink";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { bookFacts, bookTotalsOf, introParagraphs, type RouteBook } from "~/lib/route-books";
 import { findPublishedBook, redirectFromOldBookSlug } from "~/lib/route-books.server";
+import { currentOverviewLinesFile } from "~/lib/route-overview.server";
 
 import type { Route } from "./+types/book";
 
 /** Search engines show about this much of a description. */
 const DESCRIPTION_MAX_LENGTH = 160;
 
+/** The book, and the overview's lines file its map draws the routes from (read from R2, not D1). */
 export async function loader({ params, request }: Route.LoaderArgs) {
-  const book = await findPublishedBook(params.slug);
+  const [book, overviewLinesFile] = await Promise.all([findPublishedBook(params.slug), currentOverviewLinesFile()]);
   if (!book) throw (await redirectFromOldBookSlug(request, params.slug)) ?? data(null, { status: 404 });
   return data(
-    { book, pageUrl: new URL(`/books/${book.slug}`, request.url).href },
+    { book, overviewLinesFile, pageUrl: new URL(`/books/${book.slug}`, request.url).href },
     { headers: { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
   );
 }
@@ -52,17 +53,17 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 }
 
 export default function RouteBookPage() {
-  const { book } = useLoaderData<typeof loader>();
+  const { book, overviewLinesFile } = useLoaderData<typeof loader>();
   return (
-    <div className="flex min-h-dvh flex-col">
-      <AppHeader />
-      <main className="mx-auto w-full max-w-2xl flex-1 space-y-5 p-4 text-stone-800">
+    <RouteBookMapPage
+      book={book}
+      overviewLinesFile={overviewLinesFile}
+      header={<AppHeader />}
+      aboveBook={
         <p>
           <TextLink href="/books">← All route books</TextLink>
         </p>
-        <RouteBookContents book={book} />
-      </main>
-      <DataSourcesFooter />
-    </div>
+      }
+    />
   );
 }

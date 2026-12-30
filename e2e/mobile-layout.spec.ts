@@ -1,5 +1,8 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+/** A published book of three seed routes, loaded locally by `pnpm db:seed:local`. */
+const TEST_BOOK_PATH = "/books/test-three-national-trails";
+
 async function boundingBoxOf(locator: Locator) {
   const box = await locator.boundingBox();
   if (!box) throw new Error(`${locator} is not on screen`);
@@ -64,6 +67,42 @@ async function typeIntoField(field: Locator, value: string) {
   await field.tap();
   await field.fill(value);
   await field.press("Enter");
+}
+
+/** The map's OpenStreetMap credit is fully on screen, above the sheet wherever the sheet is. */
+async function expectMapCreditsAboveSheet(page: Page) {
+  const credits = page.locator(".maplibregl-ctrl-attrib").getByRole("link", { name: "OpenStreetMap" });
+  await expect(credits).toBeInViewport({ ratio: 1 });
+  const creditsBox = await boundingBoxOf(credits);
+  const sheetPosition = await routePanel(page).getAttribute("data-sheet-position");
+  expect(creditsBox.y + creditsBox.height, `credits covered with the sheet ${sheetPosition}`).toBeLessThanOrEqual(
+    (await boundingBoxOf(routePanel(page))).y,
+  );
+}
+
+/** Moves the sheet on to its next position with its handle, as a keyboard would, and checks it got there. */
+async function moveSheetTo(page: Page, position: "peek" | "half" | "full") {
+  await sheetHandle(page).press("Enter");
+  await expect(routePanel(page)).toHaveAttribute("data-sheet-position", position);
+}
+
+/** Moves the sheet from half open through full and collapsed and back, checking the page at each position. */
+async function moveSheetThroughEveryPosition(page: Page, checkPage: () => Promise<void>) {
+  for (const position of ["full", "peek", "half"] as const) {
+    // oxlint-disable-next-line no-await-in-loop -- the sheet moves one position at a time, in order
+    await moveSheetTo(page, position).then(checkPage);
+  }
+}
+
+/** The page hasn't scrolled, and the sheet is on screen with its handle, below the map's credits. */
+async function expectSheetOnScreenBelowMapCredits(page: Page) {
+  await expect.poll(async () => (await pageMeasurements(page)).scrollY, { message: "the page scrolled" }).toBe(0);
+  await expectSheetHandleOnScreen(page);
+  await expectMapCreditsAboveSheet(page);
+  const panelBox = await boundingBoxOf(routePanel(page));
+  expect(panelBox.y + panelBox.height, "the sheet runs off the bottom of the screen").toBeLessThanOrEqual(
+    (await pageMeasurements(page)).viewportHeight + 1,
+  );
 }
 
 async function openPlanner(page: Page) {
@@ -172,20 +211,24 @@ test.describe("on a phone", () => {
   test("the map's data credits stay visible in every sheet position on the planner", async ({ page }) => {
     await openPlanner(page);
     await expect(page.getByTestId("map")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
-    const credits = page.locator(".maplibregl-ctrl-attrib").getByRole("link", { name: "OpenStreetMap" });
-    const moveSheetToNextPositionAndCheckCredits = async (position: string) => {
-      await sheetHandle(page).press("Enter");
-      await expect(routePanel(page)).toHaveAttribute("data-sheet-position", position);
-      await expect(credits).toBeInViewport({ ratio: 1 });
-      const creditsBox = await boundingBoxOf(credits);
-      expect(creditsBox.y + creditsBox.height, `credits covered with the sheet ${position}`).toBeLessThanOrEqual(
-        (await boundingBoxOf(routePanel(page))).y,
-      );
-    };
 
-    await moveSheetToNextPositionAndCheckCredits("full");
-    await moveSheetToNextPositionAndCheckCredits("peek");
-    await moveSheetToNextPositionAndCheckCredits("half");
+    await moveSheetThroughEveryPosition(page, () => expectMapCreditsAboveSheet(page));
+  });
+
+  test("reading a route book scrolls only the sheet, with the map's credits always visible", async ({ page }) => {
+    await page.goto(TEST_BOOK_PATH);
+    await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "3", { timeout: 20_000 });
+    await expect(routePanel(page)).toHaveAttribute("data-sheet-position", "half");
+    await expectMapCreditsAboveSheet(page);
+
+    const lastRoute = page.getByRole("list", { name: "Routes in this book" }).getByRole("link").last();
+    await lastRoute.scrollIntoViewIfNeeded();
+    await expectPageToStayPut(page, lastRoute);
+    const footerLink = routePanel(page).getByRole("link", { name: "Data sources and licences" });
+    await footerLink.scrollIntoViewIfNeeded();
+    await expectPageToStayPut(page, footerLink);
+
+    await moveSheetThroughEveryPosition(page, () => expectSheetOnScreenBelowMapCredits(page));
   });
 });
 
@@ -219,6 +262,7 @@ for (const [pageName, path] of [
   ["home page", "/"],
   ["route page", "/routes/south-downs-way"],
   ["planner", "/routes/south-downs-way/plan"],
+  ["route book", TEST_BOOK_PATH],
 ]) {
   test(`nothing inside the ${pageName} can make the page itself scroll`, async ({ page }) => {
     await page.goto(path);

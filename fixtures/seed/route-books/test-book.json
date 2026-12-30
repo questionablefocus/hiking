@@ -1,0 +1,11 @@
+{
+  "slug": "test-three-national-trails",
+  "title": "Three National Trails (test book)",
+  "area": "England",
+  "intro": "A published book for local development and end-to-end tests: three seed routes that don't touch, from the South Downs to Hadrian's Wall.\n\nNever loaded into preview or production.",
+  "routes": [
+    { "id": "osm:relation:77976", "note": "Chalk downland from Winchester to Eastbourne." },
+    { "id": "osm:relation:65239", "note": null },
+    { "id": "osm:relation:38791", "note": "Coast to coast along the Roman wall." }
+  ]
+}

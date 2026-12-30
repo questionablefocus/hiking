@@ -13,6 +13,7 @@ export const OSM_ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright
 const OVERLAY_LAYERS_BOTTOM_TO_TOP = [
   "route-lines-casing",
   "route-lines",
+  "route-lines-highlighted",
   "route-lines-tap-target",
   "plan-days",
   "places",

@@ -40,6 +40,11 @@ async function currentOverviewFiles(): Promise<OverviewPointerFiles | null> {
   return object ? overviewFilesFrom(await object.text()) : null;
 }
 
+/** The current overview's lines file, for a page drawing some of its routes. Null if there's no overview yet. */
+export async function currentOverviewLinesFile(): Promise<string | null> {
+  return (await currentOverviewFiles())?.lines ?? null;
+}
+
 /**
  * An overview file as a response, streamed from this data centre's cache or R2 without being decoded (the lines
  * file is about 2 MB). Browsers keep it for good: its name changes whenever its content does. Null if there's no

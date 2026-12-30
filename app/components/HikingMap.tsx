@@ -5,7 +5,8 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
 import type { PlaceAlongRoute } from "~/lib/place-data";
-import type { BoundingBox, Position, RouteLines } from "~/lib/route-data";
+import type { BoundingBox, Position, RouteGeometry, RouteLines } from "~/lib/route-data";
+import type { RouteLinePointer } from "~/lib/route-lines-layer.client";
 import type { TripOverlay } from "~/lib/trip-overlay";
 import { useBasemap } from "~/lib/use-basemap";
 
@@ -16,8 +17,12 @@ interface HikingMapProps {
   routeLines?: RouteLines | null;
   /** Called with the visible area once the map has loaded and after each pan or zoom. */
   onViewChange?: (bbox: BoundingBox) => void;
-  /** Called with the slug of a route line that's clicked or tapped. */
-  onRouteSelect?: (slug: string) => void;
+  /** Called with the slug of a route line that's clicked or tapped, and whether by mouse or touch. */
+  onRouteSelect?: (slug: string, pointer: RouteLinePointer) => void;
+  /** The route whose line to pick out from the others, such as the one whose list item is pointed at. */
+  highlightedRouteSlug?: string | null;
+  /** Called with the slug of the route line a mouse is over, and null when it leaves the lines. */
+  onRouteHover?: (slug: string | null) => void;
   /** A point on the route to mark, such as the one picked on the elevation profile. */
   highlightedPosition?: Position | null;
   /** Called with the position under the pointer on a route line (or tapped), and null when it leaves the line. */
@@ -36,6 +41,7 @@ interface LoadedMap {
   map: MapLibreMap;
   scaleControl: ScaleControl;
   showRouteLines: (map: MapLibreMap, lines: RouteLines) => void;
+  showHighlightedRouteLine: (map: MapLibreMap, slug: string | null) => void;
   showHighlightedPoint: (map: MapLibreMap, position: Position | null) => void;
   showPlaces: (map: MapLibreMap, places: PlaceAlongRoute[]) => void;
   showSelectedPlace: (map: MapLibreMap, place: PlaceAlongRoute | null) => void;
@@ -48,12 +54,44 @@ function visibleBoundingBox(map: MapLibreMap): BoundingBox {
   return [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
 }
 
+/**
+ * Keeps a point's screen position, updated after every pan, on the map element under `datasetKey`, for end-to-end
+ * tests, which can't reach inside the map's canvas. Returns a function that stops updating it.
+ */
+function keepScreenPositionOnElement(
+  map: MapLibreMap,
+  element: HTMLElement,
+  datasetKey: string,
+  position: Position | null,
+): () => void {
+  const record = () => {
+    const pixel = position ? map.project(position) : null;
+    element.dataset[datasetKey] = pixel ? `${Math.round(pixel.x)},${Math.round(pixel.y)}` : "";
+  };
+  record();
+  map.on("moveend", record);
+  return () => {
+    map.off("moveend", record);
+  };
+}
+
+/** A point on a route's line: the middle point of its longest part. */
+function pointOnLine({ geometry }: RouteGeometry): Position | null {
+  const longestPart = geometry.coordinates.reduce<Position[]>(
+    (longest, part) => (part.length > longest.length ? part : longest),
+    [],
+  );
+  return longestPart[Math.floor(longestPart.length / 2)] ?? null;
+}
+
 /** Full-size MapLibre map. MapLibre needs the browser, so it loads after hydration. */
 export function HikingMap({
   focusBounds,
   routeLines,
   onViewChange,
   onRouteSelect,
+  highlightedRouteSlug,
+  onRouteHover,
   highlightedPosition,
   onRoutePointed,
   places,
@@ -66,7 +104,10 @@ export function HikingMap({
   const [loadedMap, setLoadedMap] = useState<LoadedMap | null>(null);
   // The map's event handlers are bound once, when it's created, and always call the latest callbacks.
   const reportView = useEffectEvent((map: MapLibreMap) => onViewChange?.(visibleBoundingBox(map)));
-  const reportRouteSelected = useEffectEvent((slug: string) => onRouteSelect?.(slug));
+  const reportRouteSelected = useEffectEvent((slug: string, pointer: RouteLinePointer) =>
+    onRouteSelect?.(slug, pointer),
+  );
+  const reportRouteHovered = useEffectEvent((slug: string | null) => onRouteHover?.(slug));
   const reportRoutePointed = useEffectEvent((position: Position | null) => onRoutePointed?.(position));
   const reportPlaceSelected = useEffectEvent((placeId: string) => onPlaceSelect?.(placeId));
   const initialBounds = useEffectEvent(() => focusBounds);
@@ -91,7 +132,7 @@ export function HikingMap({
         return;
       }
       removeMap = () => map.remove();
-      routeLinesLayer.onRouteLineSelected(map, reportRouteSelected);
+      routeLinesLayer.onRouteLineSelected(map, { onSelect: reportRouteSelected, onHover: reportRouteHovered });
       routeLinesLayer.onRouteLinePointed(map, reportRoutePointed);
       placesLayer.onPlaceMarkerSelected(map, reportPlaceSelected);
       map.on("moveend", () => reportView(map));
@@ -100,6 +141,7 @@ export function HikingMap({
           map,
           scaleControl,
           showRouteLines: routeLinesLayer.showRouteLines,
+          showHighlightedRouteLine: routeLinesLayer.showHighlightedRouteLine,
           showHighlightedPoint: routeLinesLayer.showHighlightedPoint,
           showPlaces: placesLayer.showPlaces,
           showSelectedPlace: placesLayer.showSelectedPlace,
@@ -124,6 +166,17 @@ export function HikingMap({
     if (loadedMap && routeLines) loadedMap.showRouteLines(loadedMap.map, routeLines);
   }, [loadedMap, routeLines]);
 
+  const highlightedRouteLine = highlightedRouteSlug
+    ? routeLines?.features.find((line) => line.properties.slug === highlightedRouteSlug)
+    : undefined;
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!loadedMap || !container) return;
+    loadedMap.showHighlightedRouteLine(loadedMap.map, highlightedRouteLine?.properties.slug ?? null);
+    const pointOnHighlightedLine = highlightedRouteLine ? pointOnLine(highlightedRouteLine) : null;
+    return keepScreenPositionOnElement(loadedMap.map, container, "highlightedRoutePixel", pointOnHighlightedLine);
+  }, [loadedMap, highlightedRouteLine]);
+
   useEffect(() => {
     if (loadedMap && places) loadedMap.showPlaces(loadedMap.map, places);
   }, [loadedMap, places]);
@@ -136,18 +189,9 @@ export function HikingMap({
   useEffect(() => {
     const container = containerRef.current;
     if (!loadedMap || !container) return;
-    const { map } = loadedMap;
-    // The marker's screen position, once any pan has finished, is kept on the element for end-to-end tests.
-    const recordSelectedPlacePixel = () => {
-      const pixel = selectedPlace ? map.project([selectedPlace.lon, selectedPlace.lat]) : null;
-      container.dataset.selectedPlacePixel = pixel ? `${Math.round(pixel.x)},${Math.round(pixel.y)}` : "";
-    };
-    loadedMap.showSelectedPlace(map, selectedPlace);
-    recordSelectedPlacePixel();
-    map.on("moveend", recordSelectedPlacePixel);
-    return () => {
-      map.off("moveend", recordSelectedPlacePixel);
-    };
+    loadedMap.showSelectedPlace(loadedMap.map, selectedPlace);
+    const selectedPlacePosition: Position | null = selectedPlace ? [selectedPlace.lon, selectedPlace.lat] : null;
+    return keepScreenPositionOnElement(loadedMap.map, container, "selectedPlacePixel", selectedPlacePosition);
   }, [loadedMap, selectedPlace]);
 
   // Keyed by value, so re-rendering with the same point doesn't redraw it. The marker's screen position is kept
@@ -177,6 +221,7 @@ export function HikingMap({
         data-testid="map"
         data-loaded={loadedMap !== null}
         data-route-lines={loadedMap && routeLines ? routeLines.features.length : 0}
+        data-highlighted-route={loadedMap ? (highlightedRouteLine?.properties.slug ?? "") : ""}
         data-places={loadedMap && places ? places.length : 0}
         data-trip-days={loadedMap && tripOverlay ? tripOverlay.days.length : 0}
         data-trip-nights={loadedMap && tripOverlay ? tripOverlay.overnights.length : 0}
