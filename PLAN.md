@@ -381,7 +381,7 @@ The user's choice for the next country: the big US long-distance trails, startin
   - places: a 5 km trail corridor for places to stay, a new Shelters category and water, plus a 20 km corridor for resupply (shops, post offices), all in the first load. The corridor is only an import filter; places store no route IDs.
   - a partial index for US rows in the shared places database, so lookups along US trails don't read the European rows
   - thru-hike length (beyond 40 planner days) shown in months, with a slower allowance for the AT (about 5–6 months)
-  - the planner keeps its 40-day limit; thru-trails are planned a section at a time ("Plan this section")
+  - no planner day limit: a whole-trail plan must work (see A8)
   - km stays the default unit everywhere
 - Later: other US National Scenic Trails, Ireland and others as needed. All routes go into `core`, all places into the shared places database.
 
@@ -473,6 +473,8 @@ The user decides; the app shows the options.
 - [x] Data: the London LOOP's 24 sections are stages of the LOOP, with clean `london-loop-section-N` slugs (old slugs redirect). Three diversions and alternatives became variants. Production run: 290 rows written. *(PR #147)*
 - [ ] Data: Greater Manchester Ringway's 20 stages are still separate main routes; their parent superroute is tagged `route=walking`, which discovery skips.
 - [ ] Data: the E2 fragments ("E2", "E2 connector hiking trail", "E2 hiking trail Birmingham") aren't grouped.
+- [ ] Browsing: hide main routes under 8 km from the home list, map and search. Stages and variants are unaffected, and route pages stay reachable by link.
+- [ ] Planner: remove the 40-walking-day limit. Long plans (150–200 days) stay usable on phones, fetch places only as needed, save within size limits and stay within the 10 ms CPU limit.
 
 ### Later
 - **Accounts:** saved plans and "My plans", plus remembered place-type preferences (A3.1). **Waits for the shared Questionable Focus sign-in** that the user is building in a separate repo, at `auth.questionablefocus.com`; this app will use it rather than its own provider.
@@ -577,3 +579,5 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | **Thru-hike length** is shown in months for routes beyond 40 planner days, with a slower allowance for the AT. The planner plans thru-trails a section at a time. | 2026-12-30 |
 | — | **Km stays the default unit everywhere**, including US routes; visitors can switch to miles. | 2026-12-30 |
 | — | **US place lookups use a partial index** in the shared places database, not a separate database. | 2026-12-30 |
+| — | **Short routes hidden:** main routes under 8 km are left out of browsing and search (the focus is multi-day routes). Their pages stay reachable by link. | 2026-12-30 |
+| — | **No planner day limit** (replaces the 40 walking days from planner v2): a whole PCT, AT or CDT plan must work. | 2026-12-30 |
