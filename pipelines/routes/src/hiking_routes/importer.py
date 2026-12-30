@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .config import Exclusion, RunConfig
+from .config import Exclusion, GroupingOverride, RunConfig
 from .d1_import import Provenance
 from .dem import DemSampler, prepare_copernicus_mosaics
 from .discovery import RunPlan, plan_run
@@ -18,6 +18,8 @@ from .osm_model import OsmRouteData, OsmWay, extract_timestamp, load_route_data,
 from .quality import QualityInputs, quality_report
 from .r2_objects import R2Object, route_objects, write_objects
 from .route_family import RouteFamily, StitchedRelation, UnjoinableRouteError, stitch_route_family
+from .route_grouping import GroupingResult, group_named_routes
+from .route_grouping_report import grouping_report
 from .route_rows import RouteRow, build_route_row, route_id
 from .slugs import CONFIGURED_TIER, DISCOVERED_TIER, SlugRequest, assign_slugs
 
@@ -33,10 +35,16 @@ class RunOutput:
     objects: list[R2Object]
     excluded: list[Exclusion] = field(default_factory=list)
     unnamed_relation_ids: set[int] = field(default_factory=set)  # rows named from their ref or their route
+    grouping: GroupingResult | None = None
+
+    @property
+    def merged_into(self) -> dict[str, str]:
+        return self.grouping.merged_into if self.grouping else {}
 
     @property
     def quality(self) -> QualityInputs:
-        return QualityInputs(self.rows, self.excluded, self.unnamed_relation_ids)
+        report = grouping_report(self.grouping) if self.grouping else ""
+        return QualityInputs(self.rows, self.excluded, self.unnamed_relation_ids, report)
 
 
 @dataclass(frozen=True)
@@ -62,6 +70,7 @@ def build_run(config: RunConfig, cache_dir: Path, *, discover: bool = True) -> R
     bboxes = [_bbox(member) for family in families for member in family.members]
     sampler = DemSampler(prepare_copernicus_mosaics(bboxes, cache_dir / "copernicus-glo30"))
     output = measure_families(families, sampler, countries_by_way, provenance)
+    group_routes_by_name(output, families, config.group_overrides)
     output.excluded = sorted([*plan.excluded, *failed], key=lambda exclusion: exclusion.relation_id)
     return output
 
@@ -117,6 +126,13 @@ def measure_families(
             output.objects += route_objects(row, member.line, profile)
         _print_summary(family, output.rows)
     return output
+
+
+def group_routes_by_name(output: RunOutput, families: list[RouteFamily], overrides: list[GroupingOverride]) -> None:
+    """Sections, links and alternatives that OSM keeps as routes of their own, moved under their main route."""
+    lines = {route_id(member.relation.id): member.line for family in families for member in family.members}
+    output.grouping = group_named_routes(output.rows, lines, overrides)
+    output.rows = output.grouping.rows
 
 
 def countries_of(ways: list[OsmWay], countries_by_way: CountriesByWay) -> list[str]:

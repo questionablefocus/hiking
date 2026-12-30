@@ -36,6 +36,23 @@ class Exclusion:
 
 
 @dataclass(frozen=True)
+class GroupingOverride:
+    """A manual correction to route grouping (route_grouping.py), for the route with this relation ID: put it under
+    parent_relation_id whatever its name, keep it on its own (kind "route"), or make it a "stage" or "variant"."""
+
+    relation_id: int
+    reason: str
+    parent_relation_id: int | None = None
+    kind: str | None = None
+
+    def __post_init__(self):
+        if self.kind not in (None, "route", "stage", "variant"):
+            raise ValueError(f"group_overrides: relation {self.relation_id} has an unknown kind {self.kind!r}")
+        if self.kind == "route" and self.parent_relation_id is not None:
+            raise ValueError(f"group_overrides: relation {self.relation_id} can't both have a parent and be a route")
+
+
+@dataclass(frozen=True)
 class Extract:
     """A Geofabrik extract and the country it lies in. A route's countries are those of the extracts its ways are in."""
 
@@ -56,6 +73,7 @@ class RunConfig:
     routes: list[ConfiguredRoute]
     discover_networks: list[str] = field(default_factory=list)
     exclusions: list[Exclusion] = field(default_factory=list)
+    group_overrides: list[GroupingOverride] = field(default_factory=list)
 
     @property
     def source(self) -> str:
@@ -85,4 +103,5 @@ def load_run_config(path: Path) -> RunConfig:
         ],
         discover_networks=config.get("discover", {}).get("networks", []),
         exclusions=[Exclusion(item["relation_id"], item["reason"]) for item in config.get("exclude", [])],
+        group_overrides=[GroupingOverride(**item) for item in config.get("group_overrides", [])],
     )
