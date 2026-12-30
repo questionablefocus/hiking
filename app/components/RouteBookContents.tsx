@@ -76,7 +76,11 @@ function BookRouteItem({
       onPointerLeave={fromMouse(() => onHighlight(null))}
       onFocus={() => onHighlight(route.slug)}
       onBlur={() => onHighlight(null)}
-      className={isHighlighted ? "bg-orange-50 shadow-[inset_4px_0_0_#c2410c]" : undefined}
+      className={
+        isHighlighted
+          ? "relative bg-orange-50 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-orange-700"
+          : undefined
+      }
     >
       <RouteListLink route={route} walkingEstimate="days-or-hours" />
       {note && <p className="-mt-2 px-4 pb-3 text-sm text-stone-700">{note}</p>}
