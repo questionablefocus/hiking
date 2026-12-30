@@ -46,7 +46,8 @@ def main() -> None:
     arguments = parser.parse_args()
 
     discover = not (arguments.configured_only or arguments.target == "seed")
-    output = build_run(load_run_config(arguments.config), arguments.cache_dir, discover=discover)
+    config = load_run_config(arguments.config)
+    output = build_run(config, arguments.cache_dir, discover=discover)
     if arguments.target == "seed":
         write_seed(output, arguments.seed_dir)
         print(f"Wrote {len(output.rows)} rows to {arguments.seed_dir}")
@@ -54,7 +55,7 @@ def main() -> None:
     work_dir = arguments.cache_dir / "work" / "routes-import"
     files = write_run_files(output, work_dir)
     print(f"Quality report: {files.quality_report}")
-    run = RunToPublish(output.rows, output.objects, files.objects_root, output.provenance)
+    run = RunToPublish(output.rows, output.objects, files.objects_root, output.provenance, config.countries)
     batch = publish(
         TARGETS[arguments.target], run, work_dir, max_rows_written=arguments.max_rows_written, dry_run=arguments.dry_run
     )

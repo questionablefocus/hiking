@@ -5,6 +5,7 @@ objects in memory, so the whole publish step runs as it would against Cloudflare
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,7 @@ from hiking_routes.publish import MANIFEST_KEY, RunToPublish
 
 from .core_database import migrated_core_database
 from .dem_fixtures import write_dem
-from .osm_fixtures import configured_route
+from .osm_fixtures import ROUTE_ID, configured_route
 from .run_fixtures import build_test_run, osm_for_test_way, rename_relation
 
 
@@ -76,7 +77,7 @@ def sampler(tmp_path):
 def publish(cloudflare, tmp_path, sampler, osm, imported_at="2026-12-28T12:00:00Z", routes=None, **options):
     cloudflare.events.clear()
     output, files = build_test_run(osm, tmp_path, sampler, routes=routes, imported_at=imported_at)
-    run = RunToPublish(output.rows, output.objects, files.objects_root, output.provenance)
+    run = RunToPublish(output.rows, output.objects, files.objects_root, output.provenance, ("gb",))
     options.setdefault("max_rows_written", 20_000)
     return publishing.publish(publishing.TARGETS["preview"], run, tmp_path / "work", **options)
 
@@ -224,10 +225,64 @@ def test_a_failure_to_read_the_current_overview_stops_the_run_rather_than_starti
 
 def test_a_changed_route_still_waiting_for_its_load_keeps_its_live_slug_in_the_overview(cloudflare, tmp_path, sampler):
     output, files = build_test_run(osm_for_test_way(), tmp_path, sampler)
-    run = RunToPublish(output.rows, output.objects, files.objects_root, output.provenance)
+    run = RunToPublish(output.rows, output.objects, files.objects_root, output.provenance, ("gb",))
     main_route = next(row for row in output.rows if row.kind == "route")
     live = LiveState(rows={main_route.id: {"slug": "test-way-before"}}, aliases={}, slug_aliases={})
 
     rows = publishing.live_rows_after_load(run, live, pending_ids={row.id for row in output.rows})
 
     assert [row.slug for row in rows] == ["test-way-before"]  # new stages and variant that wait are left out
+
+
+def publish_abroad(cloudflare, tmp_path, sampler, slug="camino-test", imported_at="2026-12-29T12:00:00Z"):
+    """Test Way again, as relations 101-104 in Spain: a run over another country's routes."""
+    osm = osm_for_test_way()
+    renumbered = {}
+    for relation_id, (members, tags) in osm.relations.items():
+        renumbered[relation_id + 100] = ([(t, ref + 100 if t == "r" else ref, role) for t, ref, role in members], tags)
+    osm.relations = renumbered
+    route = configured_route(relation_id=ROUTE_ID + 100, slug=slug)
+    (tmp_path / "abroad").mkdir(exist_ok=True)
+    output, files = build_test_run(osm, tmp_path / "abroad", sampler, routes=[route], imported_at=imported_at)
+    rows = [replace(row, countries='["es"]') for row in output.rows]
+    run = RunToPublish(rows, output.objects, files.objects_root, output.provenance, ("es",))
+    cloudflare.events.clear()
+    return publishing.publish(publishing.TARGETS["preview"], run, tmp_path / "work", max_rows_written=20_000)
+
+
+def test_a_run_over_other_countries_leaves_the_uk_routes_alone_and_adds_to_the_overview(cloudflare, tmp_path, sampler):
+    publish(cloudflare, tmp_path, sampler, osm_for_test_way())
+    uk_ids = cloudflare.route_ids()
+
+    batch = publish_abroad(cloudflare, tmp_path, sampler)
+
+    assert all(unit.changes["delete"] == 0 for unit in batch.applied)
+    assert cloudflare.route_ids() == uk_ids | {f"osm:relation:{rid}" for rid in (101, 102, 103, 104)}
+    current = current_overview(cloudflare)
+    summaries = json.loads(cloudflare.bucket[current["routes"]])
+    assert [(summary["slug"], summary["countries"]) for summary in summaries] == [
+        ("camino-test", ["es"]),
+        ("test-way", ["gb"]),
+    ]
+    lines = json.loads(cloudflare.bucket[current["lines"]])
+    assert [feature["properties"]["slug"] for feature in lines["features"]] == ["camino-test", "test-way"]
+
+
+def test_the_next_uk_run_keeps_the_routes_abroad_and_their_overview_unchanged(cloudflare, tmp_path, sampler):
+    publish(cloudflare, tmp_path, sampler, osm_for_test_way())
+    publish_abroad(cloudflare, tmp_path, sampler)
+    overview_before = current_overview(cloudflare)
+
+    batch = publish(cloudflare, tmp_path, sampler, osm_for_test_way(), imported_at="2027-01-04T12:00:00Z")
+
+    assert batch.applied == []
+    assert "osm:relation:101" in cloudflare.route_ids()
+    assert current_overview(cloudflare) == overview_before
+    assert not any(key.startswith("overview/") for key in cloudflare.puts())
+
+
+def test_a_run_abroad_cannot_take_a_uk_routes_slug(cloudflare, tmp_path, sampler):
+    publish(cloudflare, tmp_path, sampler, osm_for_test_way())
+
+    with pytest.raises(ValueError, match="belong to routes in other countries' runs: test-way"):
+        publish_abroad(cloudflare, tmp_path, sampler, slug="test-way")

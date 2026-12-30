@@ -24,7 +24,7 @@ from typing import Literal
 
 from .d1_diff import LiveState, describe, live_json_rows, read_live_state
 from .d1_import import ImportBatch, Provenance, prepare_import, write_import_sql
-from .overview import CURRENT_OVERVIEW_KEY, OverviewPointer, build_overview, next_pointer
+from .overview import CURRENT_OVERVIEW_KEY, OverviewEntries, OverviewPointer, build_overview, next_pointer
 from .r2_objects import R2Object
 from .route_rows import RouteRow
 
@@ -67,12 +67,13 @@ class RunToPublish:
     objects: list[R2Object]
     objects_root: Path  # the objects laid out by key
     provenance: Provenance
+    countries: tuple[str, ...]  # the run owns the routes passing through these: it never touches the others
 
 
 def publish(
     target: Target, run: RunToPublish, work_dir: Path, *, max_rows_written: int, dry_run: bool = False
 ) -> ImportBatch:
-    live = read_live_state(lambda sql: live_json_rows(_d1_command(target, sql)))
+    live = read_live_state(lambda sql: live_json_rows(_d1_command(target, sql))).owned_by(run.countries)
     batch = prepare_import(live, run.rows, run.provenance, max_rows_written)
     print(describe(batch.applied, batch.pending))
     if dry_run:
@@ -130,10 +131,12 @@ def live_rows_after_load(run: RunToPublish, live: LiveState, pending_ids: set[st
 
 def publish_overview(target: Target, run: RunToPublish, rows: list[RouteRow]) -> None:
     """Uploads the overview of these rows if it isn't the current one: its new files first, then
-    overview/current.json naming them, then deletes the files neither the new pair nor the one it replaced use."""
-    overview = build_overview(rows, {obj.key: obj.body for obj in run.objects})
+    overview/current.json naming them, then deletes the files neither the new pair nor the one it replaced use.
+    Routes outside the run's countries are kept from the current overview as they are."""
     existing_body = read_json_object(target, CURRENT_OVERVIEW_KEY, missing_ok=True)
     existing = OverviewPointer.from_json(existing_body) if existing_body else None
+    kept = current_entries(target, existing).outside(run.countries) if existing else None
+    overview = build_overview(rows, {obj.key: obj.body for obj in run.objects}, kept)
     pointer, retired = next_pointer(existing, overview.keys)
     if pointer is None:
         print("Overview unchanged")
@@ -146,6 +149,20 @@ def publish_overview(target: Target, run: RunToPublish, rows: list[RouteRow]) ->
     for key in sorted(retired):
         delete_object(target, key)
     print(f"Overview of {overview.route_count} main routes: {overview.routes.key}, {overview.lines.key}")
+
+
+def current_entries(target: Target, pointer: OverviewPointer) -> OverviewEntries:
+    """The entries of the overview the pointer names. Both files must be readable: an overview rebuilt without
+    them would drop every other country's routes."""
+    routes_body = _read_json(target, pointer.current.routes)
+    lines_body = _read_json(target, pointer.current.lines)
+    return OverviewEntries.from_files(routes_body, lines_body)
+
+
+def _read_json(target: Target, key: str):
+    return json.loads(
+        _wrangler("r2", "object", "get", f"{target.bucket}/{key}", target.location_flag, "--pipe", capture=True)
+    )
 
 
 def describe_reported_usage(load_output: str) -> str:

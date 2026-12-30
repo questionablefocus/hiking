@@ -62,6 +62,11 @@ class RunConfig:
         """The run's provenance: its extracts' sources."""
         return " + ".join(extract.source for extract in self.extracts)
 
+    @property
+    def countries(self) -> tuple[str, ...]:
+        """The run owns the routes passing through these countries (d1_diff.LiveState.owned_by)."""
+        return tuple(sorted({extract.country for extract in self.extracts}))
+
 
 def load_run_config(path: Path) -> RunConfig:
     config = json.loads(path.read_text())

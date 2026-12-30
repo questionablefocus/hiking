@@ -14,6 +14,7 @@ neither. Formats are documented in docs/schema.md ("The browsing overview").
 import hashlib
 import json
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from .r2_objects import R2Object, compact_json, simplified_line
@@ -80,18 +81,45 @@ class Overview:
         return OverviewKeys(self.routes.key, self.lines.key)
 
 
-def build_overview(rows: list[RouteRow], objects_by_key: dict[str, bytes]) -> Overview:
-    """The overview of these rows' main routes, from their R2 objects (10 m lines and elevation profiles)."""
-    main_routes = sorted((row for row in rows if row.kind == "route"), key=lambda row: row.id)
-    summaries = [route_summary(row, json.loads(objects_by_key[row.profile_key])) for row in main_routes]
-    lines = {
-        "type": "FeatureCollection",
-        "features": [overview_line(row, json.loads(objects_by_key[row.geometry_key])) for row in main_routes],
-    }
+@dataclass(frozen=True)
+class OverviewEntries:
+    """Route summaries and their lines, as the overview files hold them."""
+
+    summaries: list[dict]
+    lines: list[dict]
+
+    @classmethod
+    def from_files(cls, routes_body: list[dict], lines_body: dict) -> "OverviewEntries":
+        return cls(routes_body, lines_body["features"])
+
+    def outside(self, countries: Iterable[str]) -> "OverviewEntries":
+        """The routes that pass through none of these countries: another run's routes, which a run over these
+        countries keeps as they are."""
+        countries = set(countries)
+        summaries = [summary for summary in self.summaries if not countries & set(summary["countries"])]
+        slugs = {summary["slug"] for summary in summaries}
+        return OverviewEntries(summaries, [line for line in self.lines if line["properties"]["slug"] in slugs])
+
+
+def build_overview(
+    rows: list[RouteRow], objects_by_key: dict[str, bytes], kept: OverviewEntries | None = None
+) -> Overview:
+    """The overview of these rows' main routes, from their R2 objects (10 m lines and elevation profiles), plus the
+    kept entries of other countries' routes. Entries are in slug order, so the same routes make the same files
+    whichever run writes them."""
+    main_routes = [row for row in rows if row.kind == "route"]
+    kept = kept or OverviewEntries([], [])
+    summaries = kept.summaries + [
+        route_summary(row, json.loads(objects_by_key[row.profile_key])) for row in main_routes
+    ]
+    lines = kept.lines + [overview_line(row, json.loads(objects_by_key[row.geometry_key])) for row in main_routes]
+    summaries.sort(key=lambda summary: summary["slug"])
+    lines.sort(key=lambda line: line["properties"]["slug"])
+    collection = {"type": "FeatureCollection", "features": lines}
     return Overview(
         routes=_named_by_content("overview/routes-{}.json", "application/json", compact_json(summaries)),
-        lines=_named_by_content("overview/route-lines-{}.geojson", "application/geo+json", compact_json(lines)),
-        route_count=len(main_routes),
+        lines=_named_by_content("overview/route-lines-{}.geojson", "application/geo+json", compact_json(collection)),
+        route_count=len(summaries),
     )
 
 
