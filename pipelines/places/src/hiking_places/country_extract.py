@@ -10,6 +10,7 @@ from pathlib import Path
 import osmium
 
 from .categories import osmium_filter_expressions
+from .corridor import Corridor, cut_trails
 from .countries import Country
 from .http_fetch import curl_text, with_retries
 
@@ -51,10 +52,16 @@ def filter_to_places_and_boundary(extract: RegionExtract, country: Country, cach
     """Keep candidate places and the country boundary relation (with everything they reference)."""
     output = cache_dir / "work" / f"places-{extract.path.name.removesuffix('-latest.osm.pbf')}.osm.pbf"
     output.parent.mkdir(parents=True, exist_ok=True)
-    boundary_filter = f"r/ISO3166-1={country.iso3166_1}"
-    command = ["osmium", "tags-filter", str(extract.path), *osmium_filter_expressions(), boundary_filter]
+    boundary_filter = [] if country.corridor else [f"r/ISO3166-1={country.iso3166_1}"]  # a corridor needs none
+    command = ["osmium", "tags-filter", str(extract.path), *osmium_filter_expressions(), *boundary_filter]
     subprocess.run([*command, "--overwrite", "-o", str(output)], check=True)
     return output
+
+
+def cut_corridor_trails(extract: RegionExtract, corridor: Corridor, cache_dir: Path = CACHE_DIR) -> Path:
+    """The corridor's trail relations and their ways from one region's extract."""
+    output = cache_dir / "work" / f"trails-{extract.path.name.removesuffix('-latest.osm.pbf')}.osm.pbf"
+    return cut_trails(extract.path, corridor, output)
 
 
 def published_md5(
