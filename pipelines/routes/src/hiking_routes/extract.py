@@ -32,10 +32,12 @@ def read_route_relations(
     for downloaded in extracts:
         target = work_dir / f"route-relations-{downloaded.stem}.osm.pbf"
         relations |= load_route_data(extract_route_relations(downloaded.path, target)).relations
-    other_tags = sorted(set(configured_relation_ids) - relations.keys())
-    for downloaded in extracts if other_tags else []:
-        target = work_dir / f"configured-relations-{downloaded.stem}.osm.pbf"
-        relations |= load_route_data(extract_relations(downloaded.path, other_tags, target, referenced=False)).relations
+    configured_with_other_tags = sorted(set(configured_relation_ids) - relations.keys())
+    if configured_with_other_tags:
+        for downloaded in extracts:
+            target = work_dir / f"configured-relations-{downloaded.stem}.osm.pbf"
+            configured = extract_relations(downloaded.path, configured_with_other_tags, target, referenced=False)
+            relations |= load_route_data(configured).relations
     return relations
 
 
