@@ -49,7 +49,20 @@ const PLACES_DATABASES: Record<string, () => D1Database> = {
   fr: () => env.PLACES_GB_DB,
   it: () => env.PLACES_GB_DB,
   ch: () => env.PLACES_GB_DB,
+  us: () => env.PLACES_GB_DB,
 };
+
+/**
+ * Countries whose places are also in a partial index of their own (migrations/places-gb/0006: the US trails, whose
+ * latitudes overlap Europe's). A lookup along a route entirely in one of them names its country, so SQLite uses that
+ * index and reads only its rows, not every row of the category at the same latitudes worldwide.
+ */
+const COUNTRIES_WITH_OWN_INDEX: ReadonlySet<string> = new Set(["us"]);
+
+/** The one country a route's lookups can be confined to, if the route is entirely in a country with its own index. */
+function ownIndexCountryOf(countries: string[]): string | null {
+  return countries.length === 1 && COUNTRIES_WITH_OWN_INDEX.has(countries[0]) ? countries[0] : null;
+}
 
 /** The databases holding a route's places, each once however many of the route's countries share it. */
 function placesDatabasesFor(countries: string[]): D1Database[] {
@@ -111,13 +124,19 @@ async function loadRouteChunks(route: RouteFiles): Promise<RouteChunk[] | null> 
   return chunkRouteLine(geometry.geometry.coordinates, alongRoute, CHUNK_LENGTH_M);
 }
 
-/** One bounding-box query per latitude band, on the (category, lat, lon) index. */
-function placesInBand(database: D1Database, band: LatitudeBand, { categories }: PlacesQuery) {
+/**
+ * One bounding-box query per latitude band, on the (category, lat, lon) index, or on a country's own partial index.
+ * The country is written into the SQL, not bound, so SQLite can see the query matches the partial index's
+ * condition; it comes from COUNTRIES_WITH_OWN_INDEX, never from the request.
+ */
+function placesInBand(database: D1Database, band: LatitudeBand, { categories }: PlacesQuery, country: string | null) {
   const [west, south, east, north] = band.box;
+  const inCountry = country ? `country = '${country}' AND ` : "";
   return database
     .prepare(
       `SELECT id, category, lat, lon FROM places
-       WHERE category IN (${categories.map(() => "?").join(", ")}) AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?`,
+       WHERE ${inCountry}category IN (${categories.map(() => "?").join(", ")})
+         AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?`,
     )
     .bind(...categories, south, north, west, east);
 }
@@ -197,7 +216,9 @@ async function queryPlacesAlongRoute(
   const bands = latitudeBands(chunks, query.radiusM);
   const resultsByDatabase = await Promise.all(
     databases.map((database) =>
-      database.batch<PlacePosition>(bands.map((band) => placesInBand(database, band, query))),
+      database.batch<PlacePosition>(
+        bands.map((band) => placesInBand(database, band, query, ownIndexCountryOf(route.countries))),
+      ),
     ),
   );
 
