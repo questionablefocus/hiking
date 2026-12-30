@@ -188,7 +188,7 @@ export function routeSummaryOf(route: OverviewRoute): RouteSummary {
 }
 
 /** The lines of these routes for the map, regional ones marked so they're drawn lighter. */
-export function linesOfRoutes(lines: OverviewLines, routes: OverviewRoute[]): RouteLines {
+export function linesOfRoutes(lines: OverviewLines, routes: readonly Pick<RouteSummary, "slug">[]): RouteLines {
   const slugs = new Set(routes.map((route) => route.slug));
   return {
     type: "FeatureCollection",

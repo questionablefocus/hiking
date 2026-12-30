@@ -1,13 +1,14 @@
-import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap } from "maplibre-gl";
 
 import { addOverlayLayer, OSM_ATTRIBUTION } from "./map-overlays.client";
-import { ROUTE_LINE_COLOUR } from "./route-colours";
+import { HIGHLIGHTED_ROUTE_LINE_COLOUR, ROUTE_LINE_COLOUR } from "./route-colours";
 import type { Position, RouteLines } from "./route-data";
 
 // Browser-only (.client), like hiking-map.client.ts.
 
 const SOURCE_ID = "route-lines";
 const TAP_TARGET_LAYER_ID = "route-lines-tap-target";
+const HIGHLIGHTED_LINE_LAYER_ID = "route-lines-highlighted";
 const HIGHLIGHT_SOURCE_ID = "route-highlight";
 
 /**
@@ -32,6 +33,11 @@ function widthByZoom(
     9,
     ["case", IS_REGIONAL, regionalZoomedIn, boldZoomedIn],
   ];
+}
+
+/** Matches the line of the route with this slug; the empty slug matches none. */
+function lineOfRoute(slug: string | null): ExpressionSpecification {
+  return ["==", ["get", "slug"], slug ?? ""];
 }
 
 const REGIONAL_FADE: ExpressionSpecification = [
@@ -61,6 +67,14 @@ function addRouteLinesLayers(map: MapLibreMap, lines: RouteLines) {
     layout,
     paint: { "line-color": ROUTE_LINE_COLOUR, "line-width": widthByZoom(1.2, 4, 3, 4), "line-opacity": REGIONAL_FADE },
   });
+  addOverlayLayer(map, {
+    id: HIGHLIGHTED_LINE_LAYER_ID,
+    type: "line",
+    source: SOURCE_ID,
+    layout,
+    filter: lineOfRoute(null),
+    paint: { "line-color": HIGHLIGHTED_ROUTE_LINE_COLOUR, "line-width": 6 },
+  });
   // Wide and invisible, so a route is easy to tap on a phone.
   addOverlayLayer(map, {
     id: TAP_TARGET_LAYER_ID,
@@ -78,17 +92,58 @@ export function showRouteLines(map: MapLibreMap, lines: RouteLines) {
   else addRouteLinesLayers(map, lines);
 }
 
-/** Calls `onSelect` with the slug of a route line that's clicked or tapped. */
-export function onRouteLineSelected(map: MapLibreMap, onSelect: (slug: string) => void) {
+/** Picks out one route's line from the others (drawn darker and wider), or none for null. */
+export function showHighlightedRouteLine(map: MapLibreMap, slug: string | null) {
+  if (map.getLayer(HIGHLIGHTED_LINE_LAYER_ID)) map.setFilter(HIGHLIGHTED_LINE_LAYER_ID, lineOfRoute(slug));
+}
+
+function slugOfRouteLineUnder(event: MapLayerMouseEvent): string | null {
+  const slug = event.features?.[0]?.properties?.slug;
+  return typeof slug === "string" ? slug : null;
+}
+
+/** How a route line was picked: a click with a mouse (after hovering over it), or a tap with a finger or pen. */
+export type RouteLinePointer = "mouse" | "touch";
+
+/**
+ * The kind of pointer last used on the map. Browsers follow a tap with mouse events, so this tells a mouse
+ * hovering over a line from the mouse events a tap leaves behind.
+ */
+function lastPointerTypeOn(map: MapLibreMap): () => string {
+  let lastPointerType = "mouse";
+  const recordPointerType = (event: PointerEvent) => {
+    lastPointerType = event.pointerType;
+  };
+  map.getCanvasContainer().addEventListener("pointerdown", recordPointerType);
+  map.getCanvasContainer().addEventListener("pointermove", recordPointerType);
+  return () => lastPointerType;
+}
+
+/**
+ * Calls `onSelect` with the slug of a route line that's clicked or tapped, and how, and `onHover` with the slug of
+ * the line a mouse is over (null once it leaves them).
+ */
+export function onRouteLineSelected(
+  map: MapLibreMap,
+  {
+    onSelect,
+    onHover,
+  }: { onSelect: (slug: string, pointer: RouteLinePointer) => void; onHover: (slug: string | null) => void },
+) {
+  const lastPointerType = lastPointerTypeOn(map);
   map.on("click", TAP_TARGET_LAYER_ID, (event) => {
-    const slug = event.features?.[0]?.properties?.slug;
-    if (typeof slug === "string") onSelect(slug);
+    const slug = slugOfRouteLineUnder(event);
+    if (slug) onSelect(slug, lastPointerType() === "mouse" ? "mouse" : "touch");
+  });
+  map.on("mousemove", TAP_TARGET_LAYER_ID, (event) => {
+    if (lastPointerType() === "mouse") onHover(slugOfRouteLineUnder(event));
   });
   map.on("mouseenter", TAP_TARGET_LAYER_ID, () => {
     map.getCanvas().style.cursor = "pointer";
   });
   map.on("mouseleave", TAP_TARGET_LAYER_ID, () => {
     map.getCanvas().style.cursor = "";
+    onHover(null);
   });
 }
 

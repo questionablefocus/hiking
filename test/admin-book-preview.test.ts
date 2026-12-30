@@ -23,8 +23,8 @@ describe("previewing a route book in the admin", () => {
     expect(await textOf(html, '[role="note"]')).toMatch(
       /^Preview of a draft: only you can see it\. 1 of its routes can't be shown and are left out\./,
     );
-    expect(await textOf(html, "main h2")).toBe("Draft preview");
-    expect(await textOf(html, "main header p")).toBe("England · 1 route · 165.2 km");
+    expect(await textOf(html, "article h2")).toBe("Draft preview");
+    expect(await textOf(html, "article header p")).toBe("England · 1 route · 165.2 km");
     expect(await textsOf(html, '[aria-label="About this book"] p')).toEqual(["Coming soon."]);
     expect(await textsOf(html, '[aria-label="Routes in this book"] > li')).toEqual([
       expect.stringMatching(/^Cotswold Way .* Honey-coloured villages\.$/),

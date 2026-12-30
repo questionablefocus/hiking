@@ -67,8 +67,8 @@ describe("a route book's page", () => {
     const { response, html } = await fetchPage("/books/long-walks");
 
     expect(response.status).toBe(200);
-    expect(await textOf(html, "main h2")).toBe("Long Walks");
-    expect(await textOf(html, "main header p")).toBe("Great Britain · 3 routes · 1,002 km");
+    expect(await textOf(html, "article h2")).toBe("Long Walks");
+    expect(await textOf(html, "article header p")).toBe("Great Britain · 3 routes · 1,002 km");
     expect(await textsOf(html, '[aria-label="About this book"] p')).toEqual([
       "Three of the best.",
       "Each takes a week or two.",
@@ -109,7 +109,17 @@ describe("a route book's page", () => {
       "/routes/south-downs-way",
       "/routes/cotswold-way",
     ]);
-    expect(await textOf(html, "main header p")).toBe("2 routes · 328.8 km");
+    expect(await textOf(html, "article header p")).toBe("2 routes · 328.8 km");
+  });
+
+  it("is a map page drawing its routes from the browsing overview's lines, which browsers keep for good", async () => {
+    await insertBook({ slug: "mapped", title: "Mapped", routes: [{ id: idOf("south-downs-way") }] });
+
+    const { html } = await fetchPage("/books/mapped");
+
+    expect(await textOf(html, '[aria-label="Route panel"] article h2')).toBe("Mapped");
+    expect(html).toContain('data-testid="map"');
+    expect(html).toContain("route-lines-eb76cf29826b.geojson");
   });
 
   it("shows the intro as text, never as HTML", async () => {
