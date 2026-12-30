@@ -9,8 +9,6 @@ import {
 } from "react-router";
 
 import { AppHeader } from "~/components/AppHeader";
-import { DataSourcesFooter } from "~/components/DataSourcesFooter";
-import { ElevationCredit } from "~/components/ElevationCredit";
 import { HikingMap } from "~/components/HikingMap";
 import { MAP_PAGE_BODY_CLASS_NAME, MAP_PAGE_CLASS_NAME, MAP_PANE_CLASS_NAME } from "~/components/map-page-layout";
 import { RouteList } from "~/components/RouteList";
@@ -126,10 +124,6 @@ export default function Home() {
               <ShowMoreButton remaining={browsing.totalCount - browsing.routes.length} onShowMore={browsing.showMore} />
             )}
           </div>
-          <div className="px-4 py-3">
-            <ElevationCredit />
-          </div>
-          <DataSourcesFooter />
         </RoutePanel>
         <main className={MAP_PANE_CLASS_NAME}>
           <HikingMap

@@ -19,7 +19,7 @@ function overlaps(a: BoundingBox, b: BoundingBox) {
 /** The map's data credits are on screen, readable without interaction, and not hidden behind the route panel. */
 async function expectMapCreditsVisibleBeside(page: Page, panel: Locator) {
   const attribution = page.locator(".maplibregl-ctrl-attrib");
-  await expect(attribution.getByRole("link", { name: "OpenStreetMap" })).toBeVisible();
+  await expect(attribution.getByRole("link", { name: "© OpenStreetMap" })).toBeVisible();
   await expect(attribution.getByRole("link", { name: "OpenFreeMap" })).toBeVisible();
   expect(
     overlaps(await boundingBoxOf(attribution), await boundingBoxOf(panel)),
@@ -61,7 +61,7 @@ test("renders the basemap across the page, with OpenStreetMap attribution", asyn
   await waitForMapToLoad(page);
   const map = page.getByTestId("map");
   await expect(map.getByRole("region", { name: "Map" })).toBeVisible();
-  await expect(map.getByRole("link", { name: "OpenStreetMap" })).toBeVisible();
+  await expect(map.getByRole("link", { name: "© OpenStreetMap" })).toBeVisible();
   expect((await boundingBoxOf(map)).height).toBeGreaterThan((page.viewportSize()?.height ?? 0) * 0.8);
 });
 

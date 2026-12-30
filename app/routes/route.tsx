@@ -2,8 +2,6 @@ import { useMemo, useState } from "react";
 import { data, Link, useLoaderData } from "react-router";
 
 import { AppHeader } from "~/components/AppHeader";
-import { DataSourcesFooter } from "~/components/DataSourcesFooter";
-import { ElevationCredit } from "~/components/ElevationCredit";
 import { HikingMap } from "~/components/HikingMap";
 import { MAP_PAGE_BODY_CLASS_NAME, MAP_PAGE_CLASS_NAME, MAP_PANE_CLASS_NAME } from "~/components/map-page-layout";
 import { DataFreshness } from "~/components/route-page/DataFreshness";
@@ -165,7 +163,6 @@ function ElevationProfileSection({
       ) : (
         <div className="h-40 animate-pulse rounded-md bg-stone-100" aria-label="Loading the elevation profile" />
       )}
-      <ElevationCredit />
     </section>
   );
 }
@@ -217,7 +214,6 @@ export default function RoutePage() {
             <RouteLinks route={route} />
             <DataFreshness route={route} routesImport={routesImport} />
           </article>
-          <DataSourcesFooter />
         </RoutePanel>
         <main className={MAP_PANE_CLASS_NAME}>
           <HikingMap

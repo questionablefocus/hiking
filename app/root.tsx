@@ -1,5 +1,6 @@
 import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 
+import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { requestedBasemap } from "~/lib/basemap.server";
 
 import type { Route } from "./+types/root";
@@ -57,14 +58,17 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   }
 
   return (
-    <main className="container mx-auto p-4 pt-16">
-      <h1 className="text-2xl font-semibold">{message}</h1>
-      <p className="mt-2">{details}</p>
-      {stack && (
-        <pre className="mt-4 w-full overflow-x-auto p-4">
-          <code>{stack}</code>
-        </pre>
-      )}
-    </main>
+    <div className="flex min-h-dvh flex-col">
+      <main className="container mx-auto flex-1 p-4 pt-16">
+        <h1 className="text-2xl font-semibold">{message}</h1>
+        <p className="mt-2">{details}</p>
+        {stack && (
+          <pre className="mt-4 w-full overflow-x-auto p-4">
+            <code>{stack}</code>
+          </pre>
+        )}
+      </main>
+      <DataSourcesFooter />
+    </div>
   );
 }

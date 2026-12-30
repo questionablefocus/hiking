@@ -4,8 +4,6 @@ import { Link } from "react-router";
 import type { RouteDetail } from "~/lib/route-data";
 
 import { AppHeader } from "../AppHeader";
-import { DataSourcesFooter } from "../DataSourcesFooter";
-import { ElevationCredit } from "../ElevationCredit";
 import { MAP_PAGE_BODY_CLASS_NAME, MAP_PAGE_CLASS_NAME, MAP_PANE_CLASS_NAME } from "../map-page-layout";
 import { RoutePanel } from "../RoutePanel";
 
@@ -62,12 +60,10 @@ export function PlanPage({
             {profileChart && (
               <section aria-label="Elevation profile" className="space-y-2 print:hidden">
                 {profileChart}
-                <ElevationCredit />
               </section>
             )}
             {children}
           </article>
-          <DataSourcesFooter />
         </RoutePanel>
         <main className={MAP_PANE_CLASS_NAME}>{map}</main>
       </div>

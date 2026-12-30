@@ -3,11 +3,14 @@ import type { LayerSpecification, Map as MapLibreMap } from "maplibre-gl";
 // Browser-only (.client), like hiking-map.client.ts. What our own map overlays share.
 
 /**
- * Our overlays carry the OpenStreetMap credit themselves, so it never depends on the basemap's (PLAN 1.12).
- * Written exactly as OpenFreeMap writes it, and as it appears inside the Protomaps credit, so MapLibre shows it
- * once whichever basemap is on.
+ * The OpenStreetMap credit, "© OpenStreetMap" linked to its copyright page (PLAN 1.12). Every map shows it, and our
+ * overlays carry it too, so it never depends on the basemap's. MapLibre shows it once: it leaves out a credit that
+ * another contains, and the Protomaps credit contains this one.
  */
-export const OSM_ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
+export const OSM_ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a>';
+
+/** Every map links to the data sources and licences page, where each source's full notice is. */
+export const SOURCES_AND_LICENCES_ATTRIBUTION = '<a href="/data">Sources and licences</a>';
 
 /** Every overlay layer, bottom to top. Each layer is added when its data first arrives, in whatever order. */
 const OVERLAY_LAYERS_BOTTOM_TO_TOP = [

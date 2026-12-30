@@ -65,12 +65,6 @@ describe("home page", () => {
     expect(html).toContain("2 routes");
   });
 
-  it("credits the elevation data next to the ascent figures", async () => {
-    const { html } = await fetchHomePage();
-
-    expect(html).toContain("Elevation produced using Copernicus WorldDEM-30");
-  });
-
   it("uses kilometres until the visitor chooses otherwise", async () => {
     const { html } = await fetchHomePage();
 

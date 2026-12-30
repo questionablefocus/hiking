@@ -71,7 +71,7 @@ async function typeIntoField(field: Locator, value: string) {
 
 /** The map's OpenStreetMap credit is fully on screen, above the sheet wherever the sheet is. */
 async function expectMapCreditsAboveSheet(page: Page) {
-  const credits = page.locator(".maplibregl-ctrl-attrib").getByRole("link", { name: "OpenStreetMap" });
+  const credits = page.locator(".maplibregl-ctrl-attrib").getByRole("link", { name: "© OpenStreetMap" });
   await expect(credits).toBeInViewport({ ratio: 1 });
   const creditsBox = await boundingBoxOf(credits);
   const sheetPosition = await routePanel(page).getAttribute("data-sheet-position");
@@ -224,9 +224,6 @@ test.describe("on a phone", () => {
     const lastRoute = page.getByRole("list", { name: "Routes in this book" }).getByRole("link").last();
     await lastRoute.scrollIntoViewIfNeeded();
     await expectPageToStayPut(page, lastRoute);
-    const footerLink = routePanel(page).getByRole("link", { name: "Data sources and licences" });
-    await footerLink.scrollIntoViewIfNeeded();
-    await expectPageToStayPut(page, footerLink);
 
     await moveSheetThroughEveryPosition(page, () => expectSheetOnScreenBelowMapCredits(page));
   });

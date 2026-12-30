@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { CURRENT_BASEMAP_BUILD_KEY } from "../app/lib/basemap-build";
 import { DATA_REQUEST_EMAIL } from "../app/site-config";
+import { attributesOf, textOf } from "./support/html";
 
 async function recordImportRun(
   database: D1Database,
@@ -82,11 +83,14 @@ describe("data sources and licences page", () => {
     expect(html).toContain(`href="mailto:${DATA_REQUEST_EMAIL}"`);
   });
 
-  it("gives the full Copernicus notice for the elevation data, with its liability disclaimer", async () => {
+  it("gives the full Copernicus notice for the elevation data, with its liability disclaimer and what uses it", async () => {
     const text = readableTextOf((await fetchPage("/data")).html);
 
     expect(text).toContain(
       "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.",
+    );
+    expect(text).toContain(
+      "The elevation profiles, ascent and descent figures on this site, and the walking times, are worked out from it.",
     );
   });
 
@@ -129,11 +133,29 @@ describe("data sources and licences page", () => {
     expect(text).toContain("Routes: not imported yet.");
     expect(text).toContain("Places to stay and other points of interest: not imported yet.");
   });
+});
 
-  it("is linked from the home page's credits footer", async () => {
+describe("the data credits on pages without a map", () => {
+  it.each([
+    ["the route books page", "/books"],
+    ["the data sources and licences page", "/data"],
+    ["a page that isn't found", "/books/no-such-book"],
+  ])("end %s, crediting OpenStreetMap and Copernicus and linking to the sources", async (_, path) => {
+    const { html } = await fetchPage(path);
+
+    expect(await textOf(html, 'footer[aria-label="Data credits"]')).toBe(
+      "© OpenStreetMap · Elevation: Copernicus · Sources and licences",
+    );
+    expect(await attributesOf(html, 'footer[aria-label="Data credits"] a', "href")).toEqual([
+      "https://www.openstreetmap.org/copyright",
+      "/data",
+    ]);
+  });
+
+  it("are left off map pages, whose map credits the data instead", async () => {
     const { html } = await fetchPage("/");
 
-    expect(readableTextOf(html)).toContain("Map data © OpenStreetMap contributors (ODbL) · Data sources and licences");
-    expect(html).toMatch(/<a[^>]*href="\/data"[^>]*>Data sources and licences<\/a>/);
+    expect(html).not.toContain('aria-label="Data credits"');
+    expect(html).not.toContain("Copernicus");
   });
 });

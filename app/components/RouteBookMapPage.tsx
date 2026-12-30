@@ -6,7 +6,6 @@ import { boundingBoxAround } from "~/lib/route-data";
 import type { RouteLinePointer } from "~/lib/route-lines-layer.client";
 import { useOverviewLinesOf } from "~/lib/use-overview-lines";
 
-import { DataSourcesFooter } from "./DataSourcesFooter";
 import { HikingMap } from "./HikingMap";
 import { MAP_PAGE_BODY_CLASS_NAME, MAP_PAGE_CLASS_NAME, MAP_PANE_CLASS_NAME } from "./map-page-layout";
 import { RouteBookContents, type RouteHighlight } from "./RouteBookContents";
@@ -58,7 +57,6 @@ export function RouteBookMapPage({
             {aboveBook}
             <RouteBookContents book={book} highlight={highlight} onHighlight={highlightFrom("list")} />
           </article>
-          <DataSourcesFooter />
         </RoutePanel>
         <main className={MAP_PANE_CLASS_NAME}>
           <HikingMap
