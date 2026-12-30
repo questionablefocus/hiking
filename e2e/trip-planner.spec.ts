@@ -102,6 +102,7 @@ test("places near each night are looked up only once a kind is switched on, and 
   await expect.poll(() => placesRequests.length).toBeGreaterThan(0);
   const nearMarks = () => new Set(placesRequests.map((url) => new URL(url).searchParams.get("near")));
   expect(nearMarks().size, "every night looked up before the later ones came into view").toBeLessThan(19);
+  await expect(day(page, 19), "a night not looked up yet").toContainText("Looking for places…");
 
   await readEveryNight(page);
 

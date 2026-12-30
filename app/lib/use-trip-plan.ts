@@ -47,14 +47,14 @@ export interface TripPlanState {
   setRadiusM: (radiusM: number) => void;
   /**
    * Places of the kinds switched on within NEAR_POINT_WINDOW_M of each night's stop (by night number), in km order,
-   * unranked, as they'd be kept if starred. Looked up only for nights in view (setNightInView), and kept once found.
+   * unranked, as they'd be kept if starred. Looked up only for nights in view (setNightInView), and kept once found;
+   * a night not looked up yet for every kind switched on has no entry.
    */
   placesNearNight: Map<number, StarredPlace[]>;
   /** Says a night's stop is in view (or nearly), so its places are looked up, or no longer is. */
   setNightInView: (night: number, isInView: boolean) => void;
   /** The same places, each once, for the map. */
   placesOnMap: PlaceAlongRoute[];
-  isLoadingPlaces: boolean;
   hasFailedPlaces: boolean;
   starred: StarredPlace[];
   starredGroups: StarredByNight;
@@ -107,23 +107,29 @@ function usePlacesNearNights(slug: string, inputs: TripInputs) {
     () => [...new Set(pathsByNight.filter((_, index) => nightsInView.has(index + 1)).flat())],
     [pathsByNight, nightsInView],
   );
-  const { placesFor, isLoading, hasFailed } = usePlacesLookups(pathsInView);
+  const { placesFor, hasFailed } = usePlacesLookups(pathsInView);
+  // A night's places, once every kind switched on has been looked up for it; undefined until then.
   const foundByNight = useMemo(
     () =>
-      pathsByNight.map((paths, index) =>
-        paths
-          .flatMap((path) => placesFor(path) ?? [])
+      pathsByNight.map((paths, index) => {
+        const answers = paths.map(placesFor);
+        if (answers.some((places) => places === undefined)) return undefined;
+        return answers
+          .flatMap((places) => places ?? [])
           .filter((place) => Math.abs(place.kmAlongRoute - nightKms[index]) * 1000 <= NEAR_POINT_WINDOW_M)
-          .toSorted((a, b) => a.kmAlongRoute - b.kmAlongRoute),
-      ),
+          .toSorted((a, b) => a.kmAlongRoute - b.kmAlongRoute);
+      }),
     [pathsByNight, placesFor, nightKms],
   );
   const placesNearNight = useMemo(
-    () => new Map(foundByNight.map((places, index) => [index + 1, places.map(starredPlaceFrom)])),
+    () =>
+      new Map(
+        foundByNight.flatMap((places, index) => (places ? [[index + 1, places.map(starredPlaceFrom)] as const] : [])),
+      ),
     [foundByNight],
   );
   const placesOnMap = useMemo(
-    () => [...new Map(foundByNight.flat().map((place) => [place.id, place])).values()],
+    () => [...new Map(foundByNight.flatMap((places) => places ?? []).map((place) => [place.id, place])).values()],
     [foundByNight],
   );
   return {
@@ -134,7 +140,6 @@ function usePlacesNearNights(slug: string, inputs: TripInputs) {
     placesNearNight,
     setNightInView,
     placesOnMap,
-    isLoading,
     hasFailed,
   };
 }
@@ -188,7 +193,6 @@ export function useTripPlan(
     placesNearNight: places.placesNearNight,
     setNightInView: places.setNightInView,
     placesOnMap: places.placesOnMap,
-    isLoadingPlaces: places.isLoading,
     hasFailedPlaces: places.hasFailed,
     starred,
     starredGroups,
