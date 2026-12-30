@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { reactRouter } from "@react-router/dev/vite";
@@ -15,12 +16,25 @@ function commitShaBeingBuilt(): string {
   }
 }
 
-export default defineConfig({
+/**
+ * React's `react-dom/server` entry for workerd loads its edge renderer and, unused, its legacy browser renderer
+ * (191 KB) with CommonJS `require`, which can't be tree-shaken. React Router only calls `renderToReadableStream`, so
+ * production builds take it from the edge renderer alone, and a cold isolate has less to parse.
+ */
+const EDGE_RENDERER_ONLY = {
+  find: /^react-dom\/server$/,
+  replacement: fileURLToPath(
+    new URL("./node_modules/react-dom/cjs/react-dom-server.edge.production.js", import.meta.url),
+  ),
+};
+
+export default defineConfig(({ command }) => ({
   define: {
     "import.meta.env.APP_COMMIT_SHA": JSON.stringify(commitShaBeingBuilt()),
   },
   plugins: [cloudflare({ viteEnvironment: { name: "ssr" } }), tailwindcss(), reactRouter()],
   resolve: {
     tsconfigPaths: true,
+    alias: command === "build" ? [EDGE_RENDERER_ONLY] : [],
   },
-});
+}));

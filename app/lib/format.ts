@@ -4,9 +4,25 @@ import { isMultiDay, recommendedDays } from "./walking-time";
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 
-function formatNumber(value: number, maximumFractionDigits: number): string {
-  return value.toLocaleString("en-GB", { maximumFractionDigits, minimumFractionDigits: maximumFractionDigits });
+/**
+ * Number formats by decimal places, made once: each `toLocaleString` with options builds a new Intl.NumberFormat,
+ * which was the costliest thing in rendering a list of routes on the server.
+ */
+const numberFormats = new Map<number, Intl.NumberFormat>();
+
+function formatNumber(value: number, fractionDigits: number): string {
+  let format = numberFormats.get(fractionDigits);
+  if (!format) {
+    format = new Intl.NumberFormat("en-GB", {
+      maximumFractionDigits: fractionDigits,
+      minimumFractionDigits: fractionDigits,
+    });
+    numberFormats.set(fractionDigits, format);
+  }
+  return format.format(value);
 }
+
+const roundNumberFormat = new Intl.NumberFormat("en-GB");
 
 export function distanceInUnits(metres: number, units: DistanceUnits): number {
   return metres / DISTANCE_UNITS[units].metresPerUnit;
@@ -63,5 +79,5 @@ export function formatShortDistance(metres: number, units: DistanceUnits): strin
 /** A distance chosen from a few round values: "1 km", "2 km", "5 km", or "0.6 mi", "1.2 mi", "3.1 mi". */
 export function formatRoundDistance(metres: number, units: DistanceUnits): string {
   const distance = Math.round(distanceInUnits(metres, units) * 10) / 10;
-  return `${distance.toLocaleString("en-GB")} ${DISTANCE_UNITS[units].abbreviation}`;
+  return `${roundNumberFormat.format(distance)} ${DISTANCE_UNITS[units].abbreviation}`;
 }
