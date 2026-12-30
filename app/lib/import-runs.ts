@@ -10,8 +10,15 @@ export interface ImportRun {
 }
 
 const GEOFABRIK_PREFIX = "geofabrik:";
+/** How a run that read several extracts lists them: "geofabrik:europe/united-kingdom + geofabrik:europe/portugal". */
+const SOURCES_SEPARATOR = " + ";
 
 function extractName(source: string): string {
+  const sources = source.split(SOURCES_SEPARATOR);
+  if (sources.length > 1) {
+    const allGeofabrik = sources.every((one) => one.startsWith(GEOFABRIK_PREFIX));
+    return `${sources.length} ${allGeofabrik ? "Geofabrik " : ""}extracts`;
+  }
   return source.startsWith(GEOFABRIK_PREFIX)
     ? `the Geofabrik ${source.slice(GEOFABRIK_PREFIX.length)} extract`
     : `the ${source} extract`;

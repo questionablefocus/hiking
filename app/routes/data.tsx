@@ -6,7 +6,7 @@ import type { Basemap } from "~/lib/basemap";
 import { publishedProtomapsBuildDate } from "~/lib/basemap.server";
 import { formatDate } from "~/lib/format";
 import { describeImportRun, type ImportRun } from "~/lib/import-runs";
-import { latestImportRun } from "~/lib/import-runs.server";
+import { currentImportRuns } from "~/lib/import-runs.server";
 import { useBasemap } from "~/lib/use-basemap";
 import { DATA_REQUEST_EMAIL } from "~/site-config";
 
@@ -23,16 +23,18 @@ export function meta(): Route.MetaDescriptors {
 }
 
 export async function loader() {
-  const [routesImport, placesImport, protomapsBuildDate] = await Promise.all([
-    latestImportRun("routes"),
-    latestImportRun("places"),
+  const [routesImports, placesImports, protomapsBuildDate] = await Promise.all([
+    currentImportRuns("routes"),
+    currentImportRuns("places"),
     publishedProtomapsBuildDate(),
   ]);
-  return { routesImport, placesImport, protomapsBuildDate };
+  return { routesImports, placesImports, protomapsBuildDate };
 }
 
-function ImportFreshness({ dataset, run }: { dataset: string; run: ImportRun | null }) {
-  return <li>{run ? `${dataset} ${describeImportRun(run)}.` : `${dataset}: not imported yet.`}</li>;
+/** One line per source the dataset is imported from (the routes come from the UK's extract and the ones abroad). */
+function ImportFreshness({ dataset, runs }: { dataset: string; runs: ImportRun[] }) {
+  if (runs.length === 0) return <li>{`${dataset}: not imported yet.`}</li>;
+  return runs.map((run) => <li key={run.source}>{`${dataset} ${describeImportRun(run)}.`}</li>);
 }
 
 function LicenceSection({ title, children }: { title: string; children: React.ReactNode }) {
@@ -74,7 +76,7 @@ function BasemapCredit({ basemap, protomapsBuildDate }: { basemap: Basemap; prot
 }
 
 export default function DataSourcesAndLicences() {
-  const { routesImport, placesImport, protomapsBuildDate } = useLoaderData<typeof loader>();
+  const { routesImports, placesImports, protomapsBuildDate } = useLoaderData<typeof loader>();
   const basemap = useBasemap();
   return (
     <div className="flex min-h-dvh flex-col">
@@ -95,8 +97,8 @@ export default function DataSourcesAndLicences() {
             <TextLink href="https://download.geofabrik.de/">Geofabrik</TextLink> extracts.
           </p>
           <ul aria-label="Data freshness" className="list-disc space-y-1 pl-5">
-            <ImportFreshness dataset="Routes" run={routesImport} />
-            <ImportFreshness dataset="Places to stay and other points of interest" run={placesImport} />
+            <ImportFreshness dataset="Routes" runs={routesImports} />
+            <ImportFreshness dataset="Places to stay and other points of interest" runs={placesImports} />
           </ul>
           <p>
             A copy of the derived data is available on request: email{" "}

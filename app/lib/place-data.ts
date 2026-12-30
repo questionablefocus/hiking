@@ -10,9 +10,9 @@ export type PlaceCategory = (typeof PLACE_CATEGORIES)[number];
 
 export const PLACE_CATEGORY_LABELS: Record<PlaceCategory, string> = {
   campsite: "Campsite",
-  bothy: "Bothy",
-  hut: "Hut",
-  hostel: "Hostel",
+  bothy: "Bothy or shelter",
+  hut: "Mountain hut",
+  hostel: "Hostel or albergue",
   guesthouse: "B&B or guest house",
   hotel: "Hotel",
   water: "Drinking water",
@@ -25,9 +25,9 @@ export const PLACE_CATEGORY_LABELS: Record<PlaceCategory, string> = {
 /** What to call a place with no name, rather than repeating its kind as if it were one. */
 const UNNAMED_PLACE_NAMES: Record<PlaceCategory, string> = {
   campsite: "Unnamed campsite",
-  bothy: "Unnamed bothy",
-  hut: "Unnamed hut",
-  hostel: "Unnamed hostel",
+  bothy: "Unnamed bothy or shelter",
+  hut: "Unnamed mountain hut",
+  hostel: "Unnamed hostel or albergue",
   guesthouse: "Unnamed B&B or guest house",
   hotel: "Unnamed hotel",
   water: "Unnamed water point",

@@ -15,7 +15,7 @@ async function placesFound(page: Page): Promise<number> {
   return Number((await summary.textContent())!.match(/^\d+/)![0]);
 }
 
-/** Switches on kinds of place by their chip labels ("Hostels", "Pubs" …). */
+/** Switches on kinds of place by their chip labels ("Hostels and albergues", "Pubs" …). */
 async function switchOn(page: Page, ...chips: string[]) {
   for (const chip of chips) {
     // oxlint-disable-next-line no-await-in-loop -- each chip is a separate tap, in order
@@ -26,7 +26,7 @@ async function switchOn(page: Page, ...chips: string[]) {
 /** Opens the South Downs Way and switches on places to stay with rooms or pitches: hostels, campsites, hotels. */
 async function openSouthDownsWay(page: Page) {
   await page.goto("/routes/south-downs-way");
-  await switchOn(page, "Hostels", "Campsites", "Hotels");
+  await switchOn(page, "Hostels and albergues", "Campsites", "Hotels");
   await expect(placesList(page)).toBeVisible({ timeout: 20_000 });
 }
 
@@ -55,11 +55,11 @@ test("each kind of place is looked up once, on its own, even when switched off a
   });
   await page.goto("/routes/south-downs-way");
 
-  await switchOn(page, "Hostels");
+  await switchOn(page, "Hostels and albergues");
   await expect(placesList(page)).toContainText("YHA Truleigh Hill", { timeout: 20_000 });
-  await switchOn(page, "Hostels");
+  await switchOn(page, "Hostels and albergues");
   await expect(placesList(page)).toBeHidden();
-  await switchOn(page, "Hostels");
+  await switchOn(page, "Hostels and albergues");
   await expect(placesList(page)).toContainText("YHA Truleigh Hill");
 
   expect(placesRequests).toEqual(["?radius=2000&categories=hostel"]);
@@ -71,7 +71,7 @@ test("the South Downs Way lists places to stay in the order you reach them, incl
   await openSouthDownsWay(page);
 
   const truleighHill = placesList(page).getByRole("listitem").filter({ hasText: "YHA Truleigh Hill" }).first();
-  await expect(truleighHill).toContainText("Hostel · 30 m off the route");
+  await expect(truleighHill).toContainText("Hostel or albergue · 30 m off the route");
   await expect(truleighHill.getByRole("link", { name: "Website" })).toHaveAttribute(
     "href",
     "https://www.yha.org.uk/hostel/yha-truleigh-hill",

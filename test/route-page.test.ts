@@ -114,6 +114,21 @@ describe("route page", () => {
     );
   });
 
+  it("names the extracts of the import that wrote the route, even after another config's import ran", async () => {
+    // The seed rows were imported by a UK run that started at 2026-12-28T16:22:34Z; the routes abroad ran later.
+    await env.CORE_DB.prepare(
+      `INSERT INTO import_runs (dataset, source, source_timestamp, started_at, finished_at, row_count, status) VALUES
+       ('routes', 'geofabrik:europe/united-kingdom', '2026-12-27T21:21:02Z', '2026-12-28T16:22:34Z', '2026-12-28T16:40:11Z', 99, 'succeeded'),
+       ('routes', 'geofabrik:europe/portugal + geofabrik:europe/spain/galicia', '2026-12-29T21:00:00Z', '2026-12-30T05:17:00Z', '2026-12-30T05:30:00Z', 160, 'succeeded')`,
+    ).run();
+
+    const { html } = await fetchRoutePage("west-highland-way");
+
+    expect(await textOf(html, "article")).toContain(
+      "built from the Geofabrik europe/united-kingdom extract dated 27 December 2026, imported 28 December 2026.",
+    );
+  });
+
   it("shows the official distance when it differs from the measured one", async () => {
     // Official 154 km against 153.6 km measured: the same, give or take. Official 160 km against 163.6 km: not.
     expect(await textOf((await fetchRoutePage("west-highland-way")).html, "dl")).not.toContain("Official distance");
