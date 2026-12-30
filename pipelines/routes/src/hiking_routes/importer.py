@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .config import Exclusion, GroupingOverride, RunConfig
 from .d1_import import Provenance
-from .dem import DemSampler, prepare_copernicus_mosaics
+from .dem import DemSampler, copernicus_tiles_along, prepare_copernicus_mosaics
 from .discovery import RunPlan, plan_run
 from .download import download_verified
 from .elevation import build_profile
@@ -69,8 +69,8 @@ def build_run(config: RunConfig, cache_dir: Path, *, discover: bool = True) -> R
     print(f"Planned {len(plan.routes)} routes; {len(plan.excluded)} relations excluded")
     run_pbf, countries_by_way = cut_run_relations(extracts, plan.relation_ids, work_dir)
     families, failed = stitch_families(plan, load_route_data(run_pbf))
-    bboxes = [_bbox(member) for family in families for member in family.members]
-    sampler = DemSampler(prepare_copernicus_mosaics(bboxes, cache_dir / "copernicus-glo30"))
+    lines = [piece.coords for family in families for member in family.members for piece in member.line.pieces]
+    sampler = DemSampler(prepare_copernicus_mosaics(copernicus_tiles_along(lines), cache_dir / "copernicus-glo30"))
     output = measure_families(families, sampler, countries_by_way, provenance)
     group_routes_by_name(output, families, config.group_overrides)
     output.excluded = sorted([*plan.excluded, *failed], key=lambda exclusion: exclusion.relation_id)
@@ -218,12 +218,6 @@ def local_name(member: StitchedRelation, shown_name: str) -> str | None:
     """OSM's name, in the local language, when the app shows another one: a subtitle, and found by search."""
     osm_name = member.relation.tags.get("name")
     return osm_name if osm_name and osm_name != shown_name else None
-
-
-def _bbox(member: StitchedRelation) -> tuple[float, float, float, float]:
-    coords = [coord for piece in member.line.pieces for coord in piece.coords]
-    lons, lats = [lon for lon, _ in coords], [lat for _, lat in coords]
-    return min(lons), min(lats), max(lons), max(lats)
 
 
 def _warn_if_ends_are_off(family: RouteFamily) -> None:

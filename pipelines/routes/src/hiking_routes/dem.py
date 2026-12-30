@@ -7,7 +7,8 @@ mosaicked per pixel width, because mixing them would resample, and blur, one gro
 import math
 import subprocess
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +18,7 @@ from rasterio.windows import Window
 
 from .download import download
 from .http_fetch import RetryableFetchError, curl_status, with_retries
+from .osm_model import LonLat
 
 COPERNICUS_BUCKET_URL = "https://copernicus-dem-30m.s3.amazonaws.com"
 MOSAIC_GLOB = "copernicus-glo30-*px.vrt"
@@ -26,20 +28,20 @@ POINTS_PER_WINDOW = 2000
 BoundingBox = tuple[float, float, float, float]  # min_lon, min_lat, max_lon, max_lat
 
 
-def prepare_copernicus_mosaics(bboxes: Iterable[BoundingBox], tiles_dir: Path) -> list[Path]:
-    """Download the tiles covering the boxes (once; they never change) and build one mosaic per resolution."""
-    tiles = download_copernicus_tiles(bboxes, tiles_dir)
+def prepare_copernicus_mosaics(tile_names: Iterable[str], tiles_dir: Path) -> list[Path]:
+    """Download the tiles (once; they never change) and build one mosaic per resolution."""
+    tiles = download_copernicus_tiles(tile_names, tiles_dir)
     return build_mosaics(tiles, tiles_dir)
 
 
-def download_copernicus_tiles(bboxes: Iterable[BoundingBox], tiles_dir: Path) -> list[Path]:
+def download_copernicus_tiles(tile_names: Iterable[str], tiles_dir: Path) -> list[Path]:
     """Tiles that are all sea don't exist in the bucket (it answers 403 or 404) and are skipped; they're listed
     in sea-tiles.txt so later runs don't ask again. Any other failure stops the run, so a flaky connection can't
     silently leave a hole in the heights."""
     sea_tiles_file = tiles_dir / SEA_TILES_FILE
     sea_tiles = set(sea_tiles_file.read_text().split()) if sea_tiles_file.exists() else set()
     tiles = []
-    for name in sorted({name for bbox in bboxes for name in copernicus_tile_names(bbox)}):
+    for name in sorted(set(tile_names)):
         target = tiles_dir / f"{name}.tif"
         url = f"{COPERNICUS_BUCKET_URL}/{name}/{name}.tif"
         if name in sea_tiles or (not target.exists() and not _remote_file_exists(url)):
@@ -49,6 +51,19 @@ def download_copernicus_tiles(bboxes: Iterable[BoundingBox], tiles_dir: Path) ->
     tiles_dir.mkdir(parents=True, exist_ok=True)
     sea_tiles_file.write_text("".join(f"{name}\n" for name in sorted(sea_tiles)))
     return tiles
+
+
+def copernicus_tiles_along(lines: Iterable[Sequence[LonLat]]) -> set[str]:
+    """The tiles the lines pass through, not every tile in their bounding boxes: a 4,000 km trail's box covers
+    hundreds of tiles its line never enters (data-spike/d6/FINDINGS.md §4). Each segment adds the tiles of its own
+    box, which holds every tile the segment crosses (and at most a corner tile it only passes near)."""
+    names: set[str] = set()
+    for coords in lines:
+        for (lon1, lat1), (lon2, lat2) in pairwise(coords):
+            names.update(copernicus_tile_names((min(lon1, lon2), min(lat1, lat2), max(lon1, lon2), max(lat1, lat2))))
+        if len(coords) == 1:
+            names.update(copernicus_tile_names((*coords[0], *coords[0])))
+    return names
 
 
 def copernicus_tile_names(bbox: BoundingBox) -> list[str]:

@@ -16,12 +16,12 @@ from pathlib import Path
 from hiking_routes.cli import DEFAULT_CACHE_DIR
 from hiking_routes.config import load_run_config
 from hiking_routes.d1_import import Provenance
-from hiking_routes.dem import DemSampler, prepare_copernicus_mosaics
+from hiking_routes.dem import DemSampler, copernicus_tiles_along, prepare_copernicus_mosaics
 from hiking_routes.discovery import plan_run
 from hiking_routes.elevation import build_profile, climb_with_threshold
 from hiking_routes.extract import DownloadedExtract, cut_run_relations, read_route_relations
 from hiking_routes.geo import geodesic_distance_m
-from hiking_routes.importer import _bbox, measure_families, stitch_families
+from hiking_routes.importer import measure_families, stitch_families
 from hiking_routes.osm_model import load_route_data
 from hiking_routes.route_family import RouteFamily
 from hiking_routes.stitching import StitchedLine
@@ -36,8 +36,9 @@ def main() -> None:
     plan = plan_run(config, read_route_relations(extracts, work_dir), discover=False)
     run_pbf, countries_by_way = cut_run_relations(extracts, plan.relation_ids, work_dir)
     families, _ = stitch_families(plan, load_route_data(run_pbf))
-    bboxes = [_bbox(member) for family in families for member in family.members]
-    sampler = DemSampler(prepare_copernicus_mosaics(bboxes, DEFAULT_CACHE_DIR / "copernicus-glo30"))
+    lines = [piece.coords for family in families for member in family.members for piece in member.line.pieces]
+    tiles_dir = DEFAULT_CACHE_DIR / "copernicus-glo30"
+    sampler = DemSampler(prepare_copernicus_mosaics(copernicus_tiles_along(lines), tiles_dir))
     output = measure_families(families, sampler, countries_by_way, Provenance("spike", None, "now"))
     rows = {row.id: row for row in output.rows}
 
