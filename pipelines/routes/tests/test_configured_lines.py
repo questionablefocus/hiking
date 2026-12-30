@@ -148,3 +148,25 @@ def test_stages_are_cut_at_the_routes_official_ends_too(tmp_path, sampler):
     assert rows["test-way-west"].min_lon == pytest.approx(0.002)
     assert rows["test-way-west"].distance_m == pytest.approx(3 * METRES_PER_0_001_DEGREES, rel=0.02)
     assert rows["test-way-east"].max_lon == pytest.approx(0.010)  # nowhere near an official end: whole
+
+
+def test_a_stage_named_only_after_its_route_shows_its_configured_name_without_a_local_name(tmp_path, sampler):
+    osm = osm_for_test_way()
+    osm.relations[2][1]["name"] = "Test Way"
+    route = replace(configured_route(), part_names={2: "Test Way - Westshire"})
+
+    rows = rows_by_slug(osm, tmp_path, sampler, [route])
+
+    westshire = next(row for row in rows.values() if row.name == "Test Way - Westshire")
+    assert (westshire.kind, westshire.local_name) == ("stage", None)
+
+
+def test_a_variant_shows_the_name_its_route_configures_for_it_and_keeps_osms_as_its_local_name(tmp_path, sampler):
+    osm = osm_for_test_way()
+    osm.relations[4][1]["name"] = "TW hr-HR High Route"
+    route = replace(configured_route(), part_names={4: "High Route"})
+
+    rows = rows_by_slug(osm, tmp_path, sampler, [route])
+
+    high_route = next(row for row in rows.values() if row.kind == "variant")
+    assert (high_route.name, high_route.local_name) == ("High Route", "TW hr-HR High Route")
