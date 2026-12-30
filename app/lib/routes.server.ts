@@ -10,6 +10,7 @@ import {
   type RouteDetail,
   type RouteGeometry,
   type RouteKind,
+  type ParentLink,
   type RouteLink,
   type RouteSummary,
 } from "./route-data";
@@ -218,9 +219,21 @@ async function findRouteRow(column: "slug" | "id", value: string): Promise<Route
   return env.CORE_DB.prepare(`SELECT * FROM routes WHERE ${column} = ?`).bind(value).first<RouteDetailRow>();
 }
 
-async function findParentLink(parentId: string | null): Promise<RouteLink | null> {
+async function findParentLink(parentId: string | null): Promise<ParentLink | null> {
   if (!parentId) return null;
-  return env.CORE_DB.prepare("SELECT slug, name FROM routes WHERE id = ?").bind(parentId).first<RouteLink>();
+  const row = await env.CORE_DB.prepare(
+    `SELECT parent.slug, parent.name, grandparent.slug AS grandparent_slug, grandparent.name AS grandparent_name
+     FROM routes AS parent LEFT JOIN routes AS grandparent ON grandparent.id = parent.parent_id
+     WHERE parent.id = ?`,
+  )
+    .bind(parentId)
+    .first<RouteLink & { grandparent_slug: string | null; grandparent_name: string | null }>();
+  if (!row) return null;
+  const grandparent =
+    row.grandparent_slug !== null && row.grandparent_name !== null
+      ? { slug: row.grandparent_slug, name: row.grandparent_name }
+      : null;
+  return { slug: row.slug, name: row.name, parent: grandparent };
 }
 
 /** A route's stages (in walking order) and then its variants. */
@@ -230,6 +243,18 @@ async function listChildRouteRows(parentId: string): Promise<RouteSummaryRow[]> 
   )
     .bind(parentId)
     .all<RouteSummaryRow>();
+  return results;
+}
+
+/** The sections inside a route's stages (stages of its stages), in walking order. */
+async function listSectionRows(routeId: string): Promise<(RouteSummaryRow & { parent_id: string })[]> {
+  const { results } = await env.CORE_DB.prepare(
+    `SELECT ${SUMMARY_COLUMNS}, routes.parent_id FROM routes
+     WHERE routes.parent_id IN (SELECT id FROM routes WHERE parent_id = ? AND kind = 'stage') AND routes.kind = 'stage'
+     ORDER BY routes.parent_id, routes.position, routes.name`,
+  )
+    .bind(routeId)
+    .all<RouteSummaryRow & { parent_id: string }>();
   return results;
 }
 
@@ -245,9 +270,18 @@ export function findRouteById(id: string): Promise<RouteDetail | null> {
 async function findRouteBy(column: "slug" | "id", value: string): Promise<RouteDetail | null> {
   const row = await findRouteRow(column, value);
   if (!row) return null;
-  const [parent, childRows] = await Promise.all([findParentLink(row.parent_id), listChildRouteRows(row.id)]);
-  const [summary, ...children] = await routeSummariesFrom([row, ...childRows]);
-  const stages = children.filter((child) => child.kind === "stage");
+  const [parent, childRows, sectionRows] = await Promise.all([
+    findParentLink(row.parent_id),
+    listChildRouteRows(row.id),
+    listSectionRows(row.id),
+  ]);
+  const [summary, ...summaries] = await routeSummariesFrom([row, ...childRows, ...sectionRows]);
+  const children = summaries.slice(0, childRows.length);
+  const sections = summaries.slice(childRows.length);
+  const sectionsOf = (stageId: string) => sections.filter((_, index) => sectionRows[index].parent_id === stageId);
+  const stages = childRows.flatMap((childRow, index) =>
+    childRow.kind === "stage" ? [{ ...children[index], sections: sectionsOf(childRow.id) }] : [],
+  );
   const variants = children.filter((child) => child.kind === "variant");
   return {
     ...summary,

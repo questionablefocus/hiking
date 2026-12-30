@@ -24,7 +24,7 @@ Items marked *(built)* are live. The rest are planned.
 - *(built)* An elevation profile chart linked to the map in both directions: point at the chart to see that spot on the trail, or at the trail to see it on the chart. Works with a mouse, a finger or the arrow keys.
 - *(built)* A recommended number of days for multi-day routes (about 5.5 hours of walking a day, so the South Downs Way is 7 days), with the distance a day and the total walking time (Tobler's hiking function along the elevation profile). Day routes and stages show their walking time (on a cold cache, a long list shows it for 15 routes a request and fills in the rest on later ones).
 - *(built)* Difficulty and surface breakdowns where the source data has them.
-- *(built)* Stages and variants of a route, each with its own page.
+- *(built)* Stages and "alternatives and links" of a route, each with its own page saying which route it's part of. Sections, links and alternatives that OSM keeps as separate routes (the Capital Ring's sections, the 1066 Country Walk's links) are grouped under their main route by the routes import, so the main list shows main routes only. A stage with smaller sections inside it lists them behind a "N sections" disclosure.
 - *(built)* GPX download, with the data licence notices inside.
 - *(built)* Share-friendly route pages: server-rendered, with a description and Open Graph tags for link previews. A link-preview image is planned.
 
@@ -125,7 +125,7 @@ Pages: `/` (browse and search, from the browsing overview: `GET /api/overview/:f
 | Endpoint | Returns |
 |---|---|
 | `GET /api/routes?bbox=w,s,e,n&q=…&minKm=…&maxKm=…&maxAscent=…&loop=true\|false&network=national\|regional&kind=route\|stage\|variant&limit=…` | Routes matching every filter given: main routes only unless `kind` says otherwise; `q` matches the start of each word of the name or ref |
-| `GET /api/routes/:slug` | One route with its stats, its parent, stages and variants |
+| `GET /api/routes/:slug` | One route with its stats, its parent (and the parent's own parent, for a section inside a stage), its stages (each with its `sections`) and variants |
 | `GET /api/routes/:slug/geometry` | The route line (GeoJSON) |
 | `GET /api/routes/:slug/profile` | The elevation profile (heights every 25 m) |
 | `GET /api/routes/:slug/gpx` | A GPX download with the licence notices |

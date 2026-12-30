@@ -40,6 +40,16 @@ export interface RouteLink {
   name: string;
 }
 
+/** The row a stage or variant belongs to, and the main route above it when that row is itself a stage. */
+export interface ParentLink extends RouteLink {
+  parent: RouteLink | null;
+}
+
+/** A stage, and the sections inside it (stages of the stage, from routes grouped by name). */
+export interface StageSummary extends RouteSummary {
+  sections: RouteSummary[];
+}
+
 export interface RouteDetail extends RouteSummary {
   id: string;
   source: string;
@@ -58,10 +68,10 @@ export interface RouteDetail extends RouteSummary {
   surfaceShare: LengthShare;
   importedAt: string;
   sourceUpdatedAt: string | null;
-  /** The route this stage or variant belongs to. */
-  parent: RouteLink | null;
-  /** Stages in walking order. */
-  stages: RouteSummary[];
+  /** The route (or stage) this stage or variant belongs to. */
+  parent: ParentLink | null;
+  /** Stages in walking order, each with its sections in walking order. */
+  stages: StageSummary[];
   variants: RouteSummary[];
 }
 

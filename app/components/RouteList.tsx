@@ -20,6 +20,21 @@ function routeFacts(route: RouteSummary, units: DistanceUnits, estimate: Walking
   ].filter((fact) => fact !== null);
 }
 
+/** A link to a route's page, with its distance, ascent and estimated walking time. */
+export function RouteListLink({ route, walkingEstimate }: { route: RouteSummary; walkingEstimate: WalkingEstimate }) {
+  const [units] = useDistanceUnits();
+
+  return (
+    <Link
+      to={`/routes/${route.slug}`}
+      className="block px-4 py-3 hover:bg-stone-50 focus-visible:bg-stone-50 focus-visible:outline-none"
+    >
+      <span className="block font-semibold text-stone-900">{route.name}</span>
+      <span className="block text-sm text-stone-700">{routeFacts(route, units, walkingEstimate).join(" · ")}</span>
+    </Link>
+  );
+}
+
 /** Routes as a list of links to their pages, with distance, ascent and estimated walking time. */
 export function RouteList({
   routes,
@@ -30,21 +45,11 @@ export function RouteList({
   label?: string;
   walkingEstimate?: WalkingEstimate;
 }) {
-  const [units] = useDistanceUnits();
-
   return (
     <ul aria-label={label} className="divide-y divide-stone-200">
       {routes.map((route) => (
         <li key={route.slug}>
-          <Link
-            to={`/routes/${route.slug}`}
-            className="block px-4 py-3 hover:bg-stone-50 focus-visible:bg-stone-50 focus-visible:outline-none"
-          >
-            <span className="block font-semibold text-stone-900">{route.name}</span>
-            <span className="block text-sm text-stone-700">
-              {routeFacts(route, units, walkingEstimate).join(" · ")}
-            </span>
-          </Link>
+          <RouteListLink route={route} walkingEstimate={walkingEstimate} />
         </li>
       ))}
     </ul>

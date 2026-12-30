@@ -11,13 +11,14 @@ import { LengthShareBreakdown } from "~/components/route-page/LengthShareBreakdo
 import { PlacesAlongRouteSection } from "~/components/route-page/PlacesAlongRoute";
 import { RouteLinks } from "~/components/route-page/RouteLinks";
 import { RouteStats } from "~/components/route-page/RouteStats";
+import { StageList } from "~/components/route-page/StageList";
 import { RouteList, type WalkingEstimate } from "~/components/RouteList";
 import { RoutePanel } from "~/components/RoutePanel";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
 import { latestImportRun } from "~/lib/import-runs.server";
 import { difficultyLabel, surfaceLabel } from "~/lib/osm-tag-labels";
-import type { RouteDetail, RouteSummary } from "~/lib/route-data";
+import type { ParentLink, RouteDetail, RouteSummary } from "~/lib/route-data";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { findRouteBySlug } from "~/lib/routes.server";
 import { usePlacesAlongRoute } from "~/lib/use-places-along-route";
@@ -81,6 +82,28 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
   ];
 }
 
+const PARENT_LINK_CLASS = "font-medium text-accent-700 underline underline-offset-2 hover:text-accent-800";
+
+/** "Part of [main route]", or "Part of [main route] › [stage]" for a section inside one of its stages. */
+function PartOf({ parent }: { parent: ParentLink }) {
+  return (
+    <p className="text-sm text-stone-700">
+      {"Part of "}
+      {parent.parent && (
+        <>
+          <Link to={`/routes/${parent.parent.slug}`} className={PARENT_LINK_CLASS}>
+            {parent.parent.name}
+          </Link>
+          {" › "}
+        </>
+      )}
+      <Link to={`/routes/${parent.slug}`} className={PARENT_LINK_CLASS}>
+        {parent.name}
+      </Link>
+    </p>
+  );
+}
+
 function RouteHeading({ route }: { route: RouteDetail }) {
   return (
     <header className="space-y-1">
@@ -89,17 +112,7 @@ function RouteHeading({ route }: { route: RouteDetail }) {
           ← All routes
         </Link>
       </p>
-      {route.parent && (
-        <p className="text-sm text-stone-700">
-          {"Part of "}
-          <Link
-            to={`/routes/${route.parent.slug}`}
-            className="font-medium text-accent-700 underline underline-offset-2 hover:text-accent-800"
-          >
-            {route.parent.name}
-          </Link>
-        </p>
-      )}
+      {route.parent && <PartOf parent={route.parent} />}
       <h2 className="text-2xl font-bold text-stone-900">{route.name}</h2>
       <p className="text-sm text-stone-700">
         {[route.ref, route.network ? NETWORK_LABELS[route.network] : null, route.roundtrip ? "Loop" : null]
@@ -191,7 +204,7 @@ export default function RoutePage() {
             />
             <LengthShareBreakdown title="Difficulty" shares={route.sacScaleShare} labelFor={difficultyLabel} />
             <LengthShareBreakdown title="Surface" shares={route.surfaceShare} labelFor={surfaceLabel} />
-            <ChildRoutes title="Stages" routes={route.stages} walkingEstimate="hours" />
+            <StageList title={route.kind === "stage" ? "Sections" : "Stages"} stages={route.stages} />
             <ChildRoutes title="Alternatives and links" routes={route.variants} walkingEstimate="days-or-hours" />
             <PlacesAlongRouteSection
               state={placesAlongRoute}

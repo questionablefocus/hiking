@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
-import { insertRoutes, seedRoute } from "./support/routes";
+import { fixtureRoute, insertRoutes, seedRoute } from "./support/routes";
 
 async function fetchRoutePage(slug: string) {
   const response = await exports.default.fetch(`https://hiking.test/routes/${slug}`);
@@ -189,6 +189,32 @@ describe("route page", () => {
     expect(await textOf(stagePage.html, "article header")).toContain("Part of West Highland Way");
     const variantPage = await fetchRoutePage("west-highland-way-high-route-to-fort-william");
     expect(await textOf(variantPage.html, "article header")).toContain("Part of West Highland Way");
+  });
+
+  it("shows sections inside a stage behind a disclosure, and a section's page links to the stage and its route", async () => {
+    await insertRoutes([
+      fixtureRoute({
+        id: "osm:relation:900001",
+        slug: "west-highland-way-mugdock-wood",
+        name: "West Highland Way (Mugdock Wood)",
+        kind: "stage",
+        parent_id: "osm:relation:19772649", // West Highland Way (Milngavie to Drymen)
+        position: 0,
+      }),
+    ]);
+
+    const routePage = await fetchRoutePage("west-highland-way");
+    const stages = await textOf(routePage.html, '[aria-label="Stages"]');
+    expect(stages).toMatch(/^West Highland Way \(Milngavie to Drymen\).*1 section.*West Highland Way \(Mugdock Wood\)/);
+    expect(await attributeOf(routePage.html, "details a", "href")).toBe("/routes/west-highland-way-mugdock-wood");
+
+    const stagePage = await fetchRoutePage("west-highland-way-milngavie-to-drymen");
+    expect(await textOf(stagePage.html, '[aria-label="Sections"]')).toContain("West Highland Way (Mugdock Wood)");
+
+    const sectionPage = await fetchRoutePage("west-highland-way-mugdock-wood");
+    expect(await textOf(sectionPage.html, "article header")).toContain(
+      "Part of West Highland Way › West Highland Way (Milngavie to Drymen)",
+    );
   });
 
   it("doesn't link to a website that isn't a web address", async () => {

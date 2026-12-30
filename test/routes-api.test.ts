@@ -150,7 +150,7 @@ describe("GET /api/routes/:slug", () => {
     const { route } = (await fetchRoute("west-highland-way-milngavie-to-drymen")).body;
 
     expect(route.kind).toBe("stage");
-    expect(route.parent).toEqual({ slug: "west-highland-way", name: "West Highland Way" });
+    expect(route.parent).toEqual({ slug: "west-highland-way", name: "West Highland Way", parent: null });
   });
 
   it("responds 404 for a route that doesn't exist", async () => {
