@@ -164,7 +164,27 @@ jobs:
           enable-cache: true
       - name: Install osmium-tool
         run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+      # The account's D1 limit (100,000 rows written a day) is shared with every other import and project. Hold a
+      # real run whose budget would take the hiking databases past 80,000 rows written in the last 24 hours; it stays
+      # due, so the next day's run carries on.
+      - name: Check today's D1 headroom
+        id: headroom
+        if: env.DRY_RUN != 'true'
+        run: |
+          written=0
+          for database in hiking-places-gb hiking-core; do
+            rows=$(pnpm exec wrangler d1 info "$database" --json | jq -r '.rows_written_24h // 0')
+            echo "$database: $rows rows written in the last 24 hours"
+            written=$((written + rows))
+          done
+          if [ $((written + MAX_ROWS_WRITTEN)) -gt "$HEADROOM_LIMIT" ]; then
+            echo "::notice::Holding the US places import: $written rows written in the last 24 hours plus a budget of $MAX_ROWS_WRITTEN would pass $HEADROOM_LIMIT."
+            echo "hold=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          HEADROOM_LIMIT: 80000
       - name: Import
+        if: steps.headroom.outputs.hold != 'true'
         working-directory: pipelines/places
         run: |
           arguments=(--country us --target "$TARGET" --max-rows-written "$MAX_ROWS_WRITTEN" --delete-extracts)
