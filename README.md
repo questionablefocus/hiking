@@ -47,11 +47,12 @@ Items marked *(built)* are live. The rest are planned.
 ### Route books
 - *(built)* Hand-picked collections of routes for an area, to help people discover routes near home or where they're going on holiday. `/books` lists the published books (each with its area, number of routes and total distance), and each book's page has its intro and its routes in order, with their distance, ascent, walking time or recommended days and an optional note, linked to their pages. Linked from the header of every page.
 - *(built)* Books refer to routes by ID, joined when a page is shown: a route that has left the routes import, or is no longer a main route, is left out. A renamed book's old address redirects to the new one.
-- A small admin tool to write, order and publish books (`/admin`, behind Cloudflare Access). Books are drafts, seen only in the admin, until published.
+- *(built)* An editor in the admin (`/admin/books`): create a book (a draft, seen only in the admin, until published), edit its title, slug, area and intro, publish or unpublish it, move it up or down the order `/books` lists books in, and delete it (after a confirmation tick). Its routes are listed with any the public page can't show flagged. Saving a change refreshes the cached public pages at once.
+- Adding, removing, ordering and annotating a book's routes in the editor, and a preview of a draft as its page would look.
 - Three starter books are seeded as drafts for editing and publishing: England's National Trails, the Caminos to Santiago, and London's Capital Ring and LOOP (`scripts/route-books/starter-books.sql`, applied once to production).
 
 ### Admin
-- *(built)* A private admin at `/admin` for the site's one admin, behind Cloudflare Access (sign-in with a one-time code sent by email). It's the home for the route books editor, which comes next.
+- *(built)* A private admin at `/admin` for the site's one admin, behind Cloudflare Access (sign-in with a one-time code sent by email). It holds the route books editor (`/admin/books`).
 
 ### Planned later
 - Accounts and saved plans.
@@ -128,7 +129,7 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 
 Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`, walking time and the climb rule in `app/lib/walking-time.ts`), `workers/app.ts` is the Worker entry (it sends admin requests through the gate in `workers/admin-gate.ts`, answers basemap requests itself, in `workers/basemap-tiles.ts`, and hands everything else to React Router), `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests. Every map page (home, route, planner, saved plan) uses the same frame (`app/components/map-page-layout.ts`): exactly the screen's height, so the page itself never scrolls, only the route panel's content (`app/components/RoutePanel.tsx`, a bottom sheet on phones and a side panel on desktop).
 
-Pages: `/` (browse and search, from the browsing overview: `GET /api/overview/:file` serves its files, named by content, for browsers to keep for good), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner; `?from=<plan id>` starts from a saved plan), `/plans/:id` (a saved plan's summary), `/books` (the published route books), `/books/:slug` (a route book; drafts are 404s, and a book's old slug redirects) and `/admin` (the admin, see [Admin and Cloudflare Access](#admin-and-cloudflare-access)). The routes API, all cacheable for a few minutes or revalidated by ETag:
+Pages: `/` (browse and search, from the browsing overview: `GET /api/overview/:file` serves its files, named by content, for browsers to keep for good), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner; `?from=<plan id>` starts from a saved plan), `/plans/:id` (a saved plan's summary), `/books` (the published route books), `/books/:slug` (a route book; drafts are 404s, and a book's old slug redirects) `/admin` (the admin, see [Admin and Cloudflare Access](#admin-and-cloudflare-access)) and `/admin/books` (the route books editor: `/admin/books/:id` edits a book). The routes API, all cacheable for a few minutes or revalidated by ETag:
 
 | Endpoint | Returns |
 |---|---|
