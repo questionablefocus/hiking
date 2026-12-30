@@ -127,7 +127,7 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 
 Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`, walking time and the climb rule in `app/lib/walking-time.ts`), `workers/app.ts` is the Worker entry (it sends admin requests through the gate in `workers/admin-gate.ts`, answers basemap requests itself, in `workers/basemap-tiles.ts`, and hands everything else to React Router), `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests. Every map page (home, route, planner, saved plan) uses the same frame (`app/components/map-page-layout.ts`): exactly the screen's height, so the page itself never scrolls, only the route panel's content (`app/components/RoutePanel.tsx`, a bottom sheet on phones and a side panel on desktop).
 
-Pages: `/` (browse and search, from the browsing overview: `GET /api/overview/:file` serves its files, named by content, for browsers to keep for good), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner; `?from=<plan id>` starts from a saved plan), `/plans/:id` (a saved plan's summary), `/books` (the published route books), `/books/:slug` (a route book; drafts are 404s, and a book's old slug redirects) and `/admin` (the admin, see [Admin](#admin)). The routes API, all cacheable for a few minutes or revalidated by ETag:
+Pages: `/` (browse and search, from the browsing overview: `GET /api/overview/:file` serves its files, named by content, for browsers to keep for good), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner; `?from=<plan id>` starts from a saved plan), `/plans/:id` (a saved plan's summary), `/books` (the published route books), `/books/:slug` (a route book; drafts are 404s, and a book's old slug redirects) and `/admin` (the admin, see [Admin and Cloudflare Access](#admin-and-cloudflare-access)). The routes API, all cacheable for a few minutes or revalidated by ETag:
 
 | Endpoint | Returns |
 |---|---|
@@ -211,7 +211,7 @@ Branch protection on `main` enforces this:
 
 To change them, use Settings → Branches, or `gh api repos/questionablefocus/hiking/branches/main/protection`.
 
-### Admin
+### Admin and Cloudflare Access
 
 `/admin`, everything under it and `/api/admin/*` sit behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/). Access asks for the sign-in (a one-time code by email, for the one allowed address), then adds a signed token to each request. The Worker doesn't trust Access to have run: `workers/admin-gate.ts` checks that token on every admin request (its signature against the team's published keys, the application's audience tag, the issuer and expiry), because a request can reach the Worker without Access, through a workers.dev URL.
 - In Cloudflare: the Zero Trust team `questionablefocus` (Free plan) has a self-hosted Access application, "Hiking admin", for `hiking.questionablefocus.com` paths `admin`, `admin.data` (React Router's data requests for `/admin`) and `api/admin`. Sessions last 24 hours, sign-in is the One-time PIN login method, and an Allow policy includes only the admin's email address (kept in Cloudflare, not in the repo). Change who can sign in under Zero Trust → Access → Applications.
