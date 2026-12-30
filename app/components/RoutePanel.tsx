@@ -38,7 +38,12 @@ export function RoutePanel({
       >
         <span className="h-1.5 w-12 rounded-full bg-stone-300" />
       </button>
-      <div className="min-h-0 flex-1 overflow-y-auto print:overflow-visible">{children}</div>
+      {/* The sheet's only scroll container. Positioned, so absolutely positioned content such as visually hidden
+          radio buttons scrolls inside it rather than overflowing the page, and focusing them scrolls the sheet, not
+          the page. */}
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain print:overflow-visible">
+        {children}
+      </div>
     </section>
   );
 }

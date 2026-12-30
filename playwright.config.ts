@@ -22,6 +22,12 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
+    {
+      // Safari on iPhone lays out and scrolls differently, so the mobile layout is checked in WebKit too.
+      name: "mobile-webkit",
+      testMatch: "mobile-layout.spec.ts",
+      use: { ...devices["iPhone 15"], launchOptions: {} },
+    },
   ],
   webServer: {
     // .dev.vars supplies Cloudflare's always-pass Turnstile test keys (see .dev.vars.example) unless one exists already.

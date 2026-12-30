@@ -111,7 +111,7 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 | `pnpm format` / `pnpm format:check` | Format with [oxfmt](https://oxc.rs/docs/guide/usage/formatter) |
 | `pnpm typecheck` | Generate Worker and route types, then type-check |
 | `pnpm test` | Build, then run the Worker tests (Vitest with `@cloudflare/vitest-plugin`) against the built Worker |
-| `pnpm e2e` | Playwright tests, mobile and desktop, against a production build. Run `pnpm exec playwright install chromium` once first. |
+| `pnpm e2e` | Playwright tests, mobile and desktop, against a production build. The mobile layout tests (`e2e/mobile-layout.spec.ts`) also run in WebKit, as an iPhone. Run `pnpm exec playwright install chromium webkit` once first. |
 | `pnpm preview` | Build and serve the production build locally |
 | `pnpm db:migrate:local` | Apply D1 migrations to the local databases (also `db:migrate:preview` and `db:migrate:production`, which CI runs) |
 | `pnpm db:seed:local` | Load the seed data into local D1 and R2: the routes (`fixtures/seed/routes/`: the 9 pilot routes with their stages and variants) and the places within 5 km of the South Downs Way and the West Highland Way (`fixtures/seed/places/`). Unless a basemap is already loaded, it also loads a tiny Protomaps basemap (`fixtures/basemap/`: three tiles near Ditchling Beacon), so `?basemap=protomaps` works in the Playwright tests. For the real one, run `node scripts/basemap/refresh-basemap.ts local` (3.2 GB). Run it once after `db:migrate:local` so `pnpm dev` has data to show (the Worker tests and Playwright seed themselves). `db:seed:preview` loads the same routes into the PR preview resources, by hand. The import workflows normally keep those up to date. Never production. |
@@ -172,7 +172,7 @@ Table definitions are in [docs/schema.md](docs/schema.md).
 | **Worker tests** | The app (`app/`, `workers/`, `public/`, `migrations/`, `fixtures/`, `scripts/`, `package.json`, `pnpm-lock.yaml`, `.nvmrc`, `.dev.vars.example`, the Vite, React Router, TypeScript and Wrangler config), `test/`, `vitest.config.ts`, or CI itself (`ci.yml`, `.github/actions/`) |
 | **End-to-end tests** | The app, `e2e/`, `playwright.config.ts`, or CI itself |
 
-A docs-only PR runs none of them. The Playwright browser and the pnpm store are cached between runs.
+A docs-only PR runs none of them. The Playwright browsers and the pnpm store are cached between runs.
 
 **PR previews, on request.** Add the **`preview`** label to a PR (`gh pr edit <number> --add-label preview`) to get a preview. The PR preview workflow (`.github/workflows/preview.yml`) then:
 1. applies D1 migrations to the preview databases
@@ -181,7 +181,7 @@ A docs-only PR runs none of them. The Playwright browser and the pnpm store are 
 
 Every later push to the PR redeploys it while the label is on. Removing the label, or closing or merging the PR, deletes the preview and says so in the same comment. The preview deploys without waiting for CI's checks. Forked and Dependabot PRs never get a preview, because they don't get the deploy token.
 
-**Merging to `main`.** CI doesn't repeat the checks, because the PR ran them. It compares the merge with the commit production runs (from `/api/health`). If anything that can change production differs, CI applies D1 migrations to the production databases, deploys to https://hiking.questionablefocus.com and checks that `/api/health` reports the new commit. Docs, `pipelines/`, `data-spike/`, the tests (`test/`, `e2e/` and their config) and the other workflows don't count, so a merge that only touches those deploys nothing. Comparing with production rather than the previous commit means a merge whose own run was skipped or failed still gets deployed by the next one. When `pnpm-lock.yaml` changes, CI also caches the Playwright browser on `main`, because PR runs can only restore caches from `main` or their own branch.
+**Merging to `main`.** CI doesn't repeat the checks, because the PR ran them. It compares the merge with the commit production runs (from `/api/health`). If anything that can change production differs, CI applies D1 migrations to the production databases, deploys to https://hiking.questionablefocus.com and checks that `/api/health` reports the new commit. Docs, `pipelines/`, `data-spike/`, the tests (`test/`, `e2e/` and their config) and the other workflows don't count, so a merge that only touches those deploys nothing. Comparing with production rather than the previous commit means a merge whose own run was skipped or failed still gets deployed by the next one. When `pnpm-lock.yaml` changes, CI also caches the Playwright browsers on `main`, because PR runs can only restore caches from `main` or their own branch.
 
 PR runs are cancelled when a newer commit arrives. A production deploy that has started always finishes. If several merges land while one is deploying, only the newest waits to deploy next, and it includes the others' changes.
 
