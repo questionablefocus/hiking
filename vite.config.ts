@@ -19,7 +19,8 @@ function commitShaBeingBuilt(): string {
 /**
  * React's `react-dom/server` entry for workerd loads its edge renderer and, unused, its legacy browser renderer
  * (191 KB) with CommonJS `require`, which can't be tree-shaken. React Router only calls `renderToReadableStream`, so
- * production builds take it from the edge renderer alone, and a cold isolate has less to parse.
+ * production builds take it from the edge renderer alone, and a cold isolate has less to parse (checked with React
+ * 19.3). So in production builds `renderToString` and `renderToStaticMarkup` don't exist (they'd be undefined).
  */
 const EDGE_RENDERER_ONLY = {
   find: /^react-dom\/server$/,
@@ -28,13 +29,13 @@ const EDGE_RENDERER_ONLY = {
   ),
 };
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, mode }) => ({
   define: {
     "import.meta.env.APP_COMMIT_SHA": JSON.stringify(commitShaBeingBuilt()),
   },
   plugins: [cloudflare({ viteEnvironment: { name: "ssr" } }), tailwindcss(), reactRouter()],
   resolve: {
     tsconfigPaths: true,
-    alias: command === "build" ? [EDGE_RENDERER_ONLY] : [],
+    alias: command === "build" && mode === "production" ? [EDGE_RENDERER_ONLY] : [],
   },
 }));

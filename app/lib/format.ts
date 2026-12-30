@@ -4,25 +4,11 @@ import { isMultiDay, recommendedDays } from "./walking-time";
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 
-/**
- * Number formats by decimal places, made once: each `toLocaleString` with options builds a new Intl.NumberFormat,
- * which was the costliest thing in rendering a list of routes on the server.
- */
-const numberFormats = new Map<number, Intl.NumberFormat>();
-
-function formatNumber(value: number, fractionDigits: number): string {
-  let format = numberFormats.get(fractionDigits);
-  if (!format) {
-    format = new Intl.NumberFormat("en-GB", {
-      maximumFractionDigits: fractionDigits,
-      minimumFractionDigits: fractionDigits,
-    });
-    numberFormats.set(fractionDigits, format);
-  }
-  return format.format(value);
-}
-
-const roundNumberFormat = new Intl.NumberFormat("en-GB");
+// Made once: each toLocaleString with options builds a new Intl.NumberFormat, the costliest part of server-rendering
+// a list of routes.
+const WHOLE_NUMBER = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+const ONE_DECIMAL_PLACE = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const UP_TO_THREE_DECIMAL_PLACES = new Intl.NumberFormat("en-GB");
 
 export function distanceInUnits(metres: number, units: DistanceUnits): number {
   return metres / DISTANCE_UNITS[units].metresPerUnit;
@@ -35,12 +21,12 @@ export function heightInUnits(metres: number, units: DistanceUnits): number {
 /** "163.6 km" or "101.6 mi". Whole numbers from 1,000 up. */
 export function formatDistance(metres: number, units: DistanceUnits): string {
   const distance = distanceInUnits(metres, units);
-  return `${formatNumber(distance, distance >= 1000 ? 0 : 1)} ${DISTANCE_UNITS[units].abbreviation}`;
+  return `${(distance >= 1000 ? WHOLE_NUMBER : ONE_DECIMAL_PLACE).format(distance)} ${DISTANCE_UNITS[units].abbreviation}`;
 }
 
 /** "3,929 m" or "12,890 ft". */
 export function formatHeight(metres: number, units: DistanceUnits): string {
-  return `${formatNumber(heightInUnits(metres, units), 0)} ${DISTANCE_UNITS[units].heightAbbreviation}`;
+  return `${WHOLE_NUMBER.format(heightInUnits(metres, units))} ${DISTANCE_UNITS[units].heightAbbreviation}`;
 }
 
 /** "45 min", "3 h 20 min" or, from 10 hours up, "36 h". */
@@ -79,5 +65,5 @@ export function formatShortDistance(metres: number, units: DistanceUnits): strin
 /** A distance chosen from a few round values: "1 km", "2 km", "5 km", or "0.6 mi", "1.2 mi", "3.1 mi". */
 export function formatRoundDistance(metres: number, units: DistanceUnits): string {
   const distance = Math.round(distanceInUnits(metres, units) * 10) / 10;
-  return `${roundNumberFormat.format(distance)} ${DISTANCE_UNITS[units].abbreviation}`;
+  return `${UP_TO_THREE_DECIMAL_PLACES.format(distance)} ${DISTANCE_UNITS[units].abbreviation}`;
 }
