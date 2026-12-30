@@ -2,7 +2,14 @@
 
 import json
 
-from hiking_routes.overview import OverviewKeys, OverviewPointer, build_overview, next_pointer, walking_seconds
+from hiking_routes.overview import (
+    OverviewKeys,
+    OverviewPointer,
+    build_overview,
+    next_pointer,
+    part_name,
+    walking_seconds,
+)
 
 from .seed_data import SEED_ROWS, seed_object, seed_objects
 
@@ -26,6 +33,22 @@ def test_the_overview_lists_each_main_route_with_what_the_home_page_filters_by()
     assert south_downs_way["roundtrip"] is False
     assert len(south_downs_way["bbox"]) == 4
     assert round(south_downs_way["walkingSeconds"] / 3600, 1) == 35.8
+
+
+def test_each_main_route_lists_the_names_of_its_parts_so_a_search_for_a_section_finds_it():
+    overview = build_overview(SEED_ROWS, seed_objects())
+    summaries = {summary["slug"]: summary for summary in json.loads(overview.routes.body)}
+
+    west_highland_way = summaries["west-highland-way"]["partNames"]
+    assert west_highland_way[:2] == ["Milngavie to Drymen", "Drymen to Rowardennan"]  # stages first, in order
+    assert "High Route to Fort William" in west_highland_way  # then variants
+    assert summaries["hadrians-wall-path"]["partNames"] == []
+
+
+def test_a_part_is_named_without_its_main_routes_name_in_front():
+    assert part_name("Capital Ring (Section 03)", "Capital Ring") == "Section 03"
+    assert part_name("1066 Country Walk - Hastings Link", "1066 Country Walk") == "Hastings Link"
+    assert part_name("Pembrokeshire Coast Path", "Wales Coast Path") == "Pembrokeshire Coast Path"
 
 
 def test_each_line_is_simplified_to_about_50_m_and_rounded_to_4_decimal_places():

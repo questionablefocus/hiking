@@ -14,6 +14,7 @@ neither. Formats are documented in docs/schema.md ("The browsing overview").
 import hashlib
 import json
 import math
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -24,6 +25,7 @@ CURRENT_OVERVIEW_KEY = "overview/current.json"
 LINE_TOLERANCE_M = 50.0
 LINE_COORDINATE_DECIMALS = 4  # about 10 m
 HASH_LENGTH = 12
+GENERATED_PART_NAME = re.compile(r"(stage|variant) \d+")
 SECONDS_PER_HOUR = 3600
 
 
@@ -109,8 +111,9 @@ def build_overview(
     whichever run writes them."""
     main_routes = [row for row in rows if row.kind == "route"]
     kept = kept or OverviewEntries([], [])
+    parts = part_names_by_route(rows)
     summaries = kept.summaries + [
-        route_summary(row, json.loads(objects_by_key[row.profile_key])) for row in main_routes
+        route_summary(row, json.loads(objects_by_key[row.profile_key]), parts.get(row.id, [])) for row in main_routes
     ]
     lines = kept.lines + [overview_line(row, json.loads(objects_by_key[row.geometry_key])) for row in main_routes]
     summaries.sort(key=lambda summary: summary["slug"])
@@ -123,9 +126,9 @@ def build_overview(
     )
 
 
-def route_summary(row: RouteRow, profile: dict) -> dict:
-    """What the home page lists and filters by: the same fields as the app's RouteSummary, plus network and
-    countries."""
+def route_summary(row: RouteRow, profile: dict, part_names: list[str] | None = None) -> dict:
+    """What the home page lists and filters by: the same fields as the app's RouteSummary, plus network,
+    countries and the names of its parts, so a search for a section finds its route."""
     return {
         "slug": row.slug,
         "name": row.name,
@@ -138,7 +141,37 @@ def route_summary(row: RouteRow, profile: dict) -> dict:
         "roundtrip": row.roundtrip == 1,
         "bbox": [row.min_lon, row.min_lat, row.max_lon, row.max_lat],
         "walkingSeconds": round(walking_seconds(profile)),
+        "partNames": part_names or [],
     }
+
+
+def part_names_by_route(rows: list[RouteRow]) -> dict[str, list[str]]:
+    """For name search: the names of each main route's stages, sections and variants, stages first in walking
+    order, without the main route's name in front ("Section 03", "Hastings Link"). Names the import made up for
+    unnamed rows ("variant 17910237") are left out."""
+    by_id = {row.id: row for row in rows}
+    parts: dict[str, list[str]] = {}
+    for row in sorted(
+        (row for row in rows if row.kind != "route"), key=lambda row: (row.kind != "stage", row.position or 0, row.id)
+    ):
+        main = row
+        while main.parent_id in by_id:
+            main = by_id[main.parent_id]
+        name = part_name(row.name, main.name)
+        names = parts.setdefault(main.id, [])
+        if not GENERATED_PART_NAME.fullmatch(name) and name not in names:
+            names.append(name)
+    return parts
+
+
+def part_name(name: str, main_name: str) -> str:
+    """A part's name without its main route's name in front: "Capital Ring (Section 03)" → "Section 03"."""
+    if not name.casefold().startswith(main_name.casefold()):
+        return name
+    rest = name[len(main_name) :].strip()
+    if rest.startswith("(") and rest.endswith(")") and rest.count("(") == 1:
+        rest = rest[1:-1]
+    return rest.lstrip("-\u2013\u2014:,/ ").strip() or name
 
 
 def walking_seconds(profile: dict) -> float:
