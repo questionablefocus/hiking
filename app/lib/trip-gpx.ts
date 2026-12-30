@@ -46,7 +46,7 @@ function starredWaypoint(label: string, place: StarredPlace): string {
   const details = [category, `${Math.round(place.distanceOffRouteM)} m from the route`, place.phone].filter(Boolean);
   return waypoint(
     [place.lon, place.lat],
-    `${label}: ${placeName(place)}`,
+    `${label}: ${placeName(place, "km")}`,
     details.join(", "),
     isWebLink(place.website) ? place.website : place.osmUrl,
     place.category === "campsite" ? "Campground" : "Lodging",

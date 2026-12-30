@@ -36,6 +36,7 @@ function starred(id: string, kmAlongRoute: number): StarredPlace {
   return {
     id,
     name: id,
+    unnamedLabel: null,
     category: "campsite",
     lat: 50.9,
     lon: -0.5,

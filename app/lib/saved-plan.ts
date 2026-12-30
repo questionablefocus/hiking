@@ -33,6 +33,8 @@ export const MOST_PLAN_REQUEST_BYTES = 192 * 1024;
 const LONGEST_ROUTE_KM = 20_000;
 /** OpenStreetMap's longest tag value, for names and phone numbers. */
 const LONGEST_TAG_VALUE = 255;
+/** An unnamed place's label: two tag values (who runs it and its street or town) and a few words. */
+const LONGEST_UNNAMED_LABEL = 2 * LONGEST_TAG_VALUE + 50;
 /** Day ends may differ this much from where they should be, from rounding. */
 const KM_SLACK = 0.01;
 const PLACE_ID = /^osm:(node|way|relation):\d{1,20}$/;
@@ -130,6 +132,9 @@ export function parseStarredPlace(value: unknown, name: string): StarredPlace {
   return {
     id: text(place.id, `${name} id`, 64, PLACE_ID),
     name: textOrNull(place.name, `${name} name`, LONGEST_TAG_VALUE),
+    // Plans saved before unnamed places had labels don't have one.
+    unnamedLabel:
+      place.unnamedLabel === undefined ? null : textOrNull(place.unnamedLabel, `${name} label`, LONGEST_UNNAMED_LABEL),
     category: oneOf(place.category, `${name} category`, PLACE_CATEGORIES as readonly PlaceCategory[]),
     lat: number(place.lat, `${name} lat`, -90, 90),
     lon: number(place.lon, `${name} lon`, -180, 180),

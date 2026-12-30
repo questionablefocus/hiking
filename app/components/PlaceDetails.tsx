@@ -45,7 +45,7 @@ export function PlaceSummary({ place, units }: { place: StarredPlace; units: Dis
     <>
       <span className="flex items-center gap-2 font-semibold text-stone-900">
         <CategoryDot colour={PLACE_CATEGORY_COLOURS[place.category]} />
-        {placeName(place)}
+        {placeName(place, units)}
       </span>
       <span className="block text-stone-700">
         {`${PLACE_CATEGORY_LABELS[place.category]} · ${formatDistance(place.kmAlongRoute * 1000, units)} along · ${formatShortDistance(place.distanceOffRouteM, units)} off the route`}

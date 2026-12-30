@@ -102,12 +102,18 @@ test("useful stops can be switched on alongside places to stay", async ({ page }
   await expect(placesList(page)).toContainText("Drinking water ·");
 });
 
-test("a place with no name is called an unnamed place of its kind, not by its kind alone", async ({ page }) => {
+test("a place with no name is called by its kind and where it is along the route, not by its kind alone", async ({
+  page,
+}) => {
   await openSouthDownsWay(page);
 
   await switchOn(page, "Water");
 
-  await expect(placesList(page).getByText("Unnamed water point").first()).toBeVisible();
+  await expect(
+    placesList(page)
+      .getByText(/^Water point at km \d+\.\d$/)
+      .first(),
+  ).toBeVisible();
   await expect(placesList(page).getByText(/^Drinking water$/)).toHaveCount(0);
 });
 

@@ -14,6 +14,11 @@ const THREE_KM_OFF_THE_DOWNS = fixturePlace({
   lon: -0.2666,
 });
 
+/** A campsite for one test, where THREE_KM_OFF_THE_DOWNS is. */
+function campsiteOffTheDowns(id: string, fields: Record<string, string | null>) {
+  return fixturePlace({ ...THREE_KM_OFF_THE_DOWNS, id, ...fields });
+}
+
 async function placesAlong(slug: string, query = "") {
   const response = await exports.default.fetch(`https://hiking.test/api/routes/${slug}/places?${query}`);
   const body = await response.json<{ places: PlaceAlongRoute[]; radiusM: number; error?: string }>();
@@ -94,6 +99,29 @@ describe("GET /api/routes/:slug/places", () => {
     const { places } = await placesAlong("south-downs-way", "categories=campsite");
 
     expect(places.find((place) => place.id === "osm:node:5071454400")?.attributes).toEqual({ tents: "yes" });
+  });
+
+  it("labels an unnamed place by who runs it and where it is, when its OSM tags say", async () => {
+    await insertPlaces([
+      campsiteOffTheDowns("osm:node:900011", {
+        name: null,
+        attributes: JSON.stringify({ operator: "National Trust", "addr:street": "Mill Lane" }),
+      }),
+      campsiteOffTheDowns("osm:node:900012", { name: null, attributes: JSON.stringify({ "addr:city": "Steyning" }) }),
+      campsiteOffTheDowns("osm:node:900013", { name: null, attributes: JSON.stringify({ fee: "yes" }) }),
+      campsiteOffTheDowns("osm:node:900014", {
+        name: "Named Farm",
+        attributes: JSON.stringify({ operator: "A Farmer" }),
+      }),
+    ]);
+
+    const { places } = await placesAlong("south-downs-way", "categories=campsite&radius=4500");
+    const labelOf = (id: string) => places.find((place) => place.id === id)?.unnamedLabel;
+
+    expect(labelOf("osm:node:900011")).toBe("National Trust campsite on Mill Lane");
+    expect(labelOf("osm:node:900012")).toBe("Campsite in Steyning");
+    expect(labelOf("osm:node:900013")).toBeNull();
+    expect(labelOf("osm:node:900014")).toBeNull();
   });
 
   it("works its answer out again once the places are re-imported", async () => {

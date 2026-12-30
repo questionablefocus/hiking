@@ -98,6 +98,24 @@ test("places near each night are looked up only once a kind is switched on, arou
   for (const url of placesRequests) expect(new URL(url).searchParams.get("near")).toMatch(/^\d+(\.5)?$/);
 });
 
+test("unnamed places are told apart by where they are, near each night, when starred and in the saved summary", async ({
+  page,
+}) => {
+  await openPlanner(page);
+  await page.getByRole("group", { name: "Distance units" }).getByText("mi", { exact: true }).click();
+  await settings(page).getByRole("button", { name: "Water" }).click();
+  const unnamedStars = itinerary(page).getByRole("button", { name: /^Star Water point at mile \d+\.\d$/ });
+  await expect(unnamedStars.first()).toBeVisible({ timeout: 20_000 });
+  const label = (await unnamedStars.first().getAttribute("aria-label"))!.replace(/^Star /, "");
+  await expect(itinerary(page).getByText(/^Drinking water$/)).toHaveCount(0);
+
+  await unnamedStars.first().click();
+  await page.getByRole("button", { name: "Save and share this plan" }).click();
+
+  await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });
+  await expect(itinerary(page).getByRole("list", { name: /^Options for night \d$/ })).toContainText(label);
+});
+
 test("a starred place stays with the plan when the days change, under other starred places", async ({ page }) => {
   await openPlanner(page);
   await settings(page).getByRole("button", { name: "Campsites" }).click();

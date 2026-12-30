@@ -48,7 +48,7 @@ function tripDescription(days: DayStats[], starred: StarredPlace[]): string {
   const { distanceM, walkingSeconds } = tripTotalsOf(days);
   const facts = `${formatDistance(distanceM, "km")} in ${days.length} days, about ${formatWalkingTime(walkingSeconds)} of walking.`;
   if (starred.length === 0) return facts;
-  const named = starred.slice(0, PLACES_NAMED_IN_DESCRIPTION).map(placeName);
+  const named = starred.slice(0, PLACES_NAMED_IN_DESCRIPTION).map((place) => placeName(place, "km"));
   const more = starred.length - named.length;
   return `${facts} Places to consider: ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;
 }

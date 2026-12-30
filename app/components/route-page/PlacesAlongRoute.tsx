@@ -59,7 +59,7 @@ function PlaceListItem({
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2 font-semibold text-stone-900">
             <CategoryDot colour={PLACE_CATEGORY_COLOURS[place.category]} />
-            {placeName(place)}
+            {placeName(place, units)}
           </span>
           <span className="block text-sm text-stone-700">
             {`${categoryLabel} · ${formatShortDistance(place.distanceOffRouteM, units)} off the route`}
