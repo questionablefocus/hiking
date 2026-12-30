@@ -11,6 +11,7 @@ import {
   type RouteGeometry,
   type RouteKind,
   type ParentLink,
+  type Position,
   type RouteLink,
   type RouteSummary,
 } from "./route-data";
@@ -150,6 +151,17 @@ export function readRouteProfile(profileKey: string): Promise<ElevationProfile |
   return readJsonObject<ElevationProfile>(profileKey);
 }
 
+/** A stretch of a long route's line, every point with its distance along the route (docs/schema.md). */
+export interface AlongRouteSection {
+  from_m: number;
+  to_m: number;
+  pieces: { points: Position[]; along_m: number[] }[];
+}
+
+export function readAlongRouteSection(key: string): Promise<AlongRouteSection | null> {
+  return readJsonObject<AlongRouteSection>(key);
+}
+
 function routeSummaryFrom(row: RouteSummaryRow, walkingSeconds: number | null): RouteSummary {
   return {
     slug: row.slug,
@@ -281,12 +293,14 @@ export interface RouteFiles {
   countries: string[];
   geometryKey: string;
   profileKey: string;
+  /** Walking distance in metres. */
+  distanceM: number;
 }
 
 /** Where a route's geometry and elevation profile are stored in R2, and which countries it passes through. */
 export async function findRouteFiles(slug: string): Promise<RouteFiles | null> {
   const row = await env.CORE_DB.prepare(
-    `SELECT id, slug, name, countries, geometry_key AS geometryKey, profile_key AS profileKey
+    `SELECT id, slug, name, countries, geometry_key AS geometryKey, profile_key AS profileKey, distance_m AS distanceM
      FROM routes WHERE slug = ?`,
   )
     .bind(slug)
