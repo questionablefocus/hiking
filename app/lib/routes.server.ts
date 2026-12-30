@@ -32,7 +32,7 @@ export interface RouteFilters {
   limit?: number;
 }
 
-interface RouteSummaryRow {
+export interface RouteSummaryRow {
   id: string;
   slug: string;
   kind: RouteKind;
@@ -71,7 +71,8 @@ interface RouteDetailRow extends RouteSummaryRow {
   source_updated_at: string | null;
 }
 
-const SUMMARY_COLUMNS = [
+/** The columns a route summary is made from, for joining `routes` into other queries. */
+export const ROUTE_SUMMARY_COLUMNS = [
   "id",
   "slug",
   "kind",
@@ -130,7 +131,7 @@ function routeListQuery(filters: RouteFilters): { sql: string; values: (string |
 
   values.push(filters.limit ?? DEFAULT_ROUTE_LIST_LIMIT);
   return {
-    sql: `SELECT ${SUMMARY_COLUMNS} FROM ${from} WHERE ${conditions.join(" AND ")} ORDER BY ${orderBy} LIMIT ?`,
+    sql: `SELECT ${ROUTE_SUMMARY_COLUMNS} FROM ${from} WHERE ${conditions.join(" AND ")} ORDER BY ${orderBy} LIMIT ?`,
     values,
   };
 }
@@ -161,7 +162,7 @@ function routeSummaryFrom(row: RouteSummaryRow, walkingSeconds: number | null): 
 }
 
 /** Summaries of these routes, with their walking times looked up together. */
-async function routeSummariesFrom(rows: RouteSummaryRow[]): Promise<RouteSummary[]> {
+export async function routeSummariesFrom(rows: RouteSummaryRow[]): Promise<RouteSummary[]> {
   const walkingTimes = await overviewWalkingTimes();
   return rows.map((row) => routeSummaryFrom(row, walkingTimes?.get(row.id) ?? null));
 }
@@ -198,7 +199,7 @@ async function findParentLink(parentId: string | null): Promise<ParentLink | nul
 /** A route's stages (in walking order) and then its variants. */
 async function listChildRouteRows(parentId: string): Promise<RouteSummaryRow[]> {
   const { results } = await env.CORE_DB.prepare(
-    `SELECT ${SUMMARY_COLUMNS} FROM routes WHERE parent_id = ? ORDER BY kind = 'variant', position, name`,
+    `SELECT ${ROUTE_SUMMARY_COLUMNS} FROM routes WHERE parent_id = ? ORDER BY kind = 'variant', position, name`,
   )
     .bind(parentId)
     .all<RouteSummaryRow>();
@@ -208,7 +209,7 @@ async function listChildRouteRows(parentId: string): Promise<RouteSummaryRow[]> 
 /** The sections inside a route's stages (stages of its stages), in walking order. */
 async function listSectionRows(routeId: string): Promise<(RouteSummaryRow & { parent_id: string })[]> {
   const { results } = await env.CORE_DB.prepare(
-    `SELECT ${SUMMARY_COLUMNS}, routes.parent_id FROM routes
+    `SELECT ${ROUTE_SUMMARY_COLUMNS}, routes.parent_id FROM routes
      WHERE routes.parent_id IN (SELECT id FROM routes WHERE parent_id = ? AND kind = 'stage') AND routes.kind = 'stage'
      ORDER BY routes.parent_id, routes.position, routes.name`,
   )
