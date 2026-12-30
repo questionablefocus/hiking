@@ -173,7 +173,7 @@ jobs:
         run: |
           written=0
           for database in hiking-places-gb hiking-core; do
-            rows=$(pnpm exec wrangler d1 info "$database" --json | jq -r '.rows_written_24h // 0')
+            rows=$(pnpm --silent exec wrangler d1 info "$database" --json | jq -r '.rows_written_24h // 0')
             echo "$database: $rows rows written in the last 24 hours"
             written=$((written + rows))
           done
