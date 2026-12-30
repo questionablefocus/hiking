@@ -118,14 +118,14 @@ On the site, every map's attribution shows "© OpenStreetMap", the basemap's cre
 ### Prerequisites
 
 - Node 24 (see `.nvmrc`) and pnpm 10 (`corepack enable` picks up the version in `package.json`).
-- A GitHub token that can read the org's packages, for the shared sign-in's client (`@questionablefocus/auth-client`, a private package on GitHub Packages; `.npmrc` points pnpm at it). Once: `gh auth refresh -h github.com -s read:packages`. Then, in each shell that installs: `export NODE_AUTH_TOKEN=$(gh auth token)`. CI uses the workflow's own token (`.github/actions/setup`), so every job that installs needs `packages: read`.
+- A GitHub token that can read the org's packages, for the shared sign-in's client (`@questionablefocus/auth-client`, a private package on GitHub Packages; `.npmrc` points pnpm at it). Once: `gh auth refresh -h github.com -s read:packages`. Then pass a fresh token to each install, inline, as `gh` tokens can expire: `NODE_AUTH_TOKEN=$(gh auth token) pnpm install` (and the same for `pnpm add`). CI uses the workflow's own token (`.github/actions/setup`), so every job that installs needs `packages: read`.
 - For deploys and remote database commands only: access to the **Questionable Focus** Cloudflare account, then `pnpm exec wrangler login`. Local development and tests need no Cloudflare login.
 
 ### Commands
 
 | Command | What it does |
 |---|---|
-| `pnpm install` | Install dependencies |
+| `NODE_AUTH_TOKEN=$(gh auth token) pnpm install` | Install dependencies (the token reaches the shared sign-in's client on GitHub Packages; see Prerequisites) |
 | `pnpm dev` | Dev server with hot reload, running in the Workers runtime (local D1, R2 and cache) |
 | `pnpm lint` / `pnpm lint:fix` | Lint with [oxlint](https://oxc.rs/docs/guide/usage/linter) |
 | `pnpm format` / `pnpm format:check` | Format with [oxfmt](https://oxc.rs/docs/guide/usage/formatter) |
