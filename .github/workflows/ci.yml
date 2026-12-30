@@ -55,6 +55,7 @@ jobs:
               - migrations/**
               - fixtures/**
               - scripts/**
+              - config/**
               - package.json
               - pnpm-lock.yaml
               - .nvmrc
