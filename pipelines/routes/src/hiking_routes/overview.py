@@ -172,12 +172,11 @@ class WalkingTime:
     seconds: int
     thru_hike_time_factor: float = 1.0
 
-    def fields(self) -> dict:
+    def overview_fields(self) -> dict:
         """walkingSeconds, plus thruHikeTimeFactor only where it isn't 1, so other routes' files don't change."""
-        fields: dict = {"walkingSeconds": self.seconds}
-        if self.thru_hike_time_factor != 1.0:
-            fields["thruHikeTimeFactor"] = self.thru_hike_time_factor
-        return fields
+        if self.thru_hike_time_factor == 1.0:
+            return {"walkingSeconds": self.seconds}
+        return {"walkingSeconds": self.seconds, "thruHikeTimeFactor": self.thru_hike_time_factor}
 
 
 def route_summary(row: RouteRow, walking_time: WalkingTime, part_names: list[str] | None = None) -> dict:
@@ -195,7 +194,7 @@ def route_summary(row: RouteRow, walking_time: WalkingTime, part_names: list[str
         "descentM": row.descent_m,
         "roundtrip": row.roundtrip == 1,
         "bbox": [row.min_lon, row.min_lat, row.max_lon, row.max_lat],
-        **walking_time.fields(),
+        **walking_time.overview_fields(),
         "partNames": part_names or [],
     }
 
@@ -232,7 +231,7 @@ def part_name(name: str, main_name: str) -> str:
 def walking_time_entry(row: RouteRow, walking_time: WalkingTime) -> dict:
     """A row's walking time (any kind of row, so route pages and lists show their stages' times too), with its
     countries, so a run over some countries can keep the others'."""
-    return {"id": row.id, "countries": json.loads(row.countries), **walking_time.fields()}
+    return {"id": row.id, "countries": json.loads(row.countries), **walking_time.overview_fields()}
 
 
 def walking_seconds(profile: dict) -> float:
