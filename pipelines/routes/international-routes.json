@@ -1,5 +1,5 @@
 {
-  "$comment": "The D5 routes abroad: the Caminos to Santiago and the Tour du Mont Blanc (PLAN D5, data-spike/d5/FINDINGS.md), for `routes-import --config international-routes.json`. Same format as pilot-routes.json, plus two per-route overrides: cut_at_ends cuts the stitched line at the configured start and end (for relations that run on past the official ends), and continues_along names the slug of a configured route this one continues along to that route's end. A loop starts at its configured start. A run owns the routes passing through its extracts' countries, so it never touches the UK's. Regional extracts keep downloads to 2.9 GB. Excluded: the Francés and Inglés 'alternatives' relations, each bundling many unconnected alternatives. The coastal Camino Portugués is left out until OSM fixes its mis-tagged relation 6100606 and its 23.5 km hole.",
+  "$comment": "The D5 routes abroad: the Caminos to Santiago and the Tour du Mont Blanc (PLAN D5, data-spike/d5/FINDINGS.md), for `routes-import --config international-routes.json`. Same format as pilot-routes.json, plus per-route overrides: display_name is a common English name the app shows instead of OSM's (whose name it keeps as local_name, searched too); cut_at_ends cuts the stitched line at the configured start and end (for relations that run on past the official ends), and continues_along names the slug of a configured route this one continues along to that route's end. A loop starts at its configured start. A run owns the routes passing through its extracts' countries, so it never touches the UK's. Regional extracts keep downloads to 2.9 GB. Excluded: the Francés and Inglés 'alternatives' relations, each bundling many unconnected alternatives. The coastal Camino Portugués is left out until OSM fixes its mis-tagged relation 6100606 and its 23.5 km hole.",
   "extracts": [
     {
       "country": "pt",
@@ -79,6 +79,7 @@
     {
       "slug": "camino-frances",
       "name": "Camino Francés",
+      "display_name": "Camino Francés",
       "relation_id": 2163573,
       "variant_relation_ids": [],
       "start": {
@@ -95,6 +96,7 @@
     {
       "slug": "camino-del-norte",
       "name": "Camino del Norte",
+      "display_name": "Camino del Norte",
       "relation_id": 19001007,
       "variant_relation_ids": [],
       "start": {
@@ -113,6 +115,7 @@
     {
       "slug": "camino-primitivo",
       "name": "Camino Primitivo",
+      "display_name": "Camino Primitivo",
       "relation_id": 19298101,
       "variant_relation_ids": [4147228],
       "start": {
@@ -130,6 +133,7 @@
     {
       "slug": "camino-ingles",
       "name": "Camino Inglés",
+      "display_name": "Camino Inglés",
       "relation_id": 1102966,
       "variant_relation_ids": [],
       "start": {
@@ -146,6 +150,7 @@
     {
       "slug": "fisterra-muxia",
       "name": "Camino de Finisterre y Muxía",
+      "display_name": "Fisterra–Muxía",
       "relation_id": 385098,
       "variant_relation_ids": [],
       "start": {
@@ -162,6 +167,7 @@
     {
       "slug": "camino-portugues",
       "name": "Camino Portugués",
+      "display_name": "Camino Portugués",
       "relation_id": 12786090,
       "variant_relation_ids": [],
       "start": {
@@ -179,6 +185,7 @@
     {
       "slug": "tour-du-mont-blanc",
       "name": "Tour du Mont Blanc",
+      "display_name": "Tour du Mont Blanc",
       "relation_id": 124456,
       "variant_relation_ids": [],
       "start": {

@@ -27,6 +27,7 @@ class ConfiguredRoute:
     variant_relation_ids: list[int]
     start: NamedPoint
     end: NamedPoint
+    display_name: str | None = None  # a common English name to show instead of OSM's, e.g. "Camino Francés"
     cut_at_ends: bool = False  # the relation runs on past the official ends: cut its line at start and end
     continues_along: str | None = None  # the slug of a configured route this one continues along to its end
 
@@ -101,6 +102,7 @@ def load_run_config(path: Path) -> RunConfig:
                 variant_relation_ids=route["variant_relation_ids"],
                 start=NamedPoint(**route["start"]),
                 end=NamedPoint(**route["end"]),
+                display_name=route.get("display_name"),
                 cut_at_ends=route.get("cut_at_ends", False),
                 continues_along=route.get("continues_along"),
             )

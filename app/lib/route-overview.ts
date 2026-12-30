@@ -19,6 +19,8 @@ import type { RouteFilters } from "./routes.server";
 export interface OverviewRoute {
   slug: string;
   name: string;
+  /** OSM's name in the local language, when the route shows another one. Overviews from before it have none. */
+  localName?: string | null;
   ref: string | null;
   network: string | null;
   countries: string[];
@@ -59,9 +61,9 @@ function wordsOf(text: string): string[] {
   return searchable(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
-/** Whether every word typed starts a word of the route's name or ref (the D1 name search's rule). */
-function matchesName(route: Pick<OverviewRoute, "name" | "ref">, nameQuery: string): boolean {
-  const routeWords = wordsOf(`${route.name} ${route.ref ?? ""}`);
+/** Whether every word typed starts a word of the route's name, local name or ref (the D1 name search's rule). */
+function matchesName(route: Pick<OverviewRoute, "name" | "localName" | "ref">, nameQuery: string): boolean {
+  const routeWords = wordsOf(`${route.name} ${route.localName ?? ""} ${route.ref ?? ""}`);
   return wordsOf(nameQuery).every((typed) => routeWords.some((word) => word.startsWith(typed)));
 }
 

@@ -27,7 +27,8 @@ class RouteRow:
     source: str
     source_ref: str
     countries: str  # JSON array
-    name: str
+    name: str  # what the app shows: the config's display name, OSM's name:en or its name (importer.display_name)
+    local_name: str | None  # OSM's name when it differs from name, e.g. "Camiño Francés"; searched too
     ref: str | None
     network: str | None
     operator: str | None
@@ -76,6 +77,7 @@ def build_route_row(
     *,
     slug: str,
     name: str,
+    local_name: str | None,
     parent_relation_id: int | None,
     profile: ElevationProfile,
     countries: list[str],
@@ -97,6 +99,7 @@ def build_route_row(
         source_ref=f"relation/{relation_id}",
         countries=json.dumps(countries),
         name=name,
+        local_name=local_name,
         ref=tags.get("ref"),
         network=tags.get("network"),
         operator=tags.get("operator"),

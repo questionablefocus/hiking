@@ -106,3 +106,45 @@ def test_an_unnamed_variant_is_named_from_where_it_runs(tmp_path, sampler):
     rows = rows_by_slug(osm, tmp_path, sampler, [configured_route()])
 
     assert rows["test-way-onton-miono"].name == "Test Way: Ontón \u2013 Miono"
+
+
+def test_a_route_shows_its_configured_display_name_and_keeps_its_osm_name_as_its_local_name(tmp_path, sampler):
+    osm = osm_for_test_way()
+    osm.relations[1][1]["name"] = "Camiño de Proba"
+    route = replace(configured_route(), display_name="Camino de Prueba")
+
+    rows = rows_by_slug(osm, tmp_path, sampler, [route])
+
+    assert (rows["test-way"].name, rows["test-way"].local_name) == ("Camino de Prueba", "Camiño de Proba")
+    assert (rows["test-way-west"].name, rows["test-way-west"].local_name) == ("Test Way (West)", None)
+
+
+def test_without_a_display_name_a_route_shows_its_english_name(tmp_path, sampler):
+    osm = osm_for_test_way()
+    osm.relations[1][1].update({"name": "Llwybr Prawf", "name:en": "Test Way"})
+
+    rows = rows_by_slug(osm, tmp_path, sampler, [configured_route()])
+
+    assert (rows["test-way"].name, rows["test-way"].local_name) == ("Test Way", "Llwybr Prawf")
+
+
+def test_a_lone_stage_that_is_the_whole_route_is_not_a_stage(tmp_path, sampler):
+    osm = osm_for_test_way()
+    osm.relation(5, [("w", 10, ""), ("w", 11, "")], type="route", name="Test Way (Main)")
+    osm.relations[1] = ([("r", 5, ""), ("r", 4, "alternative")], osm.relations[1][1])
+
+    rows = rows_by_slug(osm, tmp_path, sampler, [configured_route()])
+
+    assert sorted(rows) == ["test-way", "test-way-high-route"]
+
+
+def test_stages_are_cut_at_the_routes_official_ends_too(tmp_path, sampler):
+    route = replace(configured_route(), start=NamedPoint("Official start", 0.002, LAT), cut_at_ends=True)
+    osm = osm_for_test_way()
+    osm.path_along(10, 500, [0.000, 0.001, 0.002, 0.003, 0.004, 0.005])
+
+    rows = rows_by_slug(osm, tmp_path, sampler, [route])
+
+    assert rows["test-way-west"].min_lon == pytest.approx(0.002)
+    assert rows["test-way-west"].distance_m == pytest.approx(3 * METRES_PER_0_001_DEGREES, rel=0.02)
+    assert rows["test-way-east"].max_lon == pytest.approx(0.010)  # nowhere near an official end: whole

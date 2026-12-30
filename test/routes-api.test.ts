@@ -46,6 +46,20 @@ describe("GET /api/routes", () => {
     expect((await listRoutes("q=SWCP")).slugs).toEqual(["south-west-coast-path"]);
   });
 
+  it("finds a route by its local name as well as the name it shows", async () => {
+    await insertRoutes([
+      fixtureRoute({
+        id: "osm:relation:2163573",
+        slug: "camino-frances",
+        name: "Camino Francés",
+        local_name: "Camiño Francés",
+      }),
+    ]);
+
+    expect((await listRoutes("q=camiño")).slugs).toContain("camino-frances");
+    expect((await listRoutes("q=camino frances")).slugs).toContain("camino-frances");
+  });
+
   it("finds nothing for a name no route has", async () => {
     expect((await listRoutes("q=pacific crest")).slugs).toEqual([]);
   });

@@ -35,6 +35,22 @@ async function attributeOf(html: string, selector: string, attribute: string): P
 }
 
 describe("route page", () => {
+  it("shows the route's common name, with OSM's name in the local language under it", async () => {
+    await insertRoutes([
+      fixtureRoute({
+        id: "osm:relation:2163573",
+        slug: "camino-frances",
+        name: "Camino Francés",
+        local_name: "Camiño Francés",
+      }),
+    ]);
+
+    const { html } = await fetchRoutePage("camino-frances");
+
+    expect(await textOf(html, "h2")).toBe("Camino Francés");
+    expect(await textOf(html, "header")).toContain("Camiño Francés");
+  });
+
   it("is server-rendered with the route's stats", async () => {
     const { response, html } = await fetchRoutePage("south-downs-way");
 

@@ -57,6 +57,7 @@ The first measured run (before this design) wrote 10,290 rows to re-load 1,143 u
 
 - A relation listed by another with a main role is that route's **stage**, unless its network is a *different* one of `iwn`/`nwn`/`rwn`: the West Highland Way is a main member of the International Appalachian Trail (`iwn`) but stays a national route of its own. Children with other networks (`lwn` sections, untagged parts) are stages.
 - A relation listed with any other role (e.g. `alternative`) is a **variant**.
+- A route whose only stage is the whole route (within 1% of its length) has no stage rows: the Tour du Mont Blanc's relation holds just its "Itinéraire principal", which would repeat it.
 - When several routes list the same relation, the first claims it (configured routes first, then by ascending relation ID), so every relation is at most one row. Nested parts of a stage stay inside it.
 - Stages and variants are numbered by where they start along their route. A loop's line can start anywhere on it, so a loop's are numbered round it from the start of its first-listed stage (for a configured loop, the stage nearest its configured start).
 - A route without a configured start is walked from the outer end of its first main member way (the end not shared with the next way), since OSM member order usually starts at one end. The `from`/`to` tags are place names, which would need geocoding.
@@ -95,7 +96,8 @@ Each run writes `quality-report.md` to the work folder (and, in GitHub Actions, 
 **The routes abroad** ([`international-routes.json`](./international-routes.json), PLAN D5) are the Caminos to Santiago and the Tour du Mont Blanc, from 12 regional extracts (2.9 GB). Where OSM's relation doesn't match the official walk, a configured route can say:
 
 - `"cut_at_ends": true`: the relation runs on past the official ends, so its line is cut at the points nearest `start` and `end`. The Camino del Norte's relation starts in Bayonne, 42 km before Irún, and the central Camino Portugués's 115 km south of Porto.
-- `"continues_along": "<slug>"`: the route ends where it joins another configured route, and walkers carry on along it to its end. The Norte and the Primitivo join the Camino Francés at Arzúa and Melide and continue to Santiago. The route's line, distance and profile include the stretch; its stages don't.
+- `"display_name"`: a common English name the app shows instead of OSM's ("Camino Francés" for OSM's Galician "Camiño Francés"). Without one a route shows OSM's `name:en`, else its `name`. OSM's `name`, when different, is kept as `local_name`: a subtitle on the route page, and searched.
+- `"continues_along": "<slug>"`: the route ends where it joins another configured route, and walkers carry on along it to its end. The Norte and the Primitivo join the Camino Francés at Arzúa and Melide and continue to Santiago. The route's line, distance and profile include the stretch; its stages don't. With `cut_at_ends`, stages and variants that pass within 500 m of an end are cut there too (the Norte's first stage starts at Irún, like the route).
 - A loop (one piece whose ends meet) always starts at its configured `start`, as the Tour du Mont Blanc does at Les Houches.
 - `exclude` also leaves a relation out of its route's stages and variants: the Francés and Inglés "alternatives" relations each bundle many unconnected alternatives.
 

@@ -156,6 +156,25 @@ def test_route_names_and_refs_are_searchable(tmp_path, sampler, database):
     assert len(search("test")) == 4
 
 
+def test_a_route_is_found_by_its_display_name_and_by_its_local_name(tmp_path, sampler, database):
+    osm = rename_relation(osm_for_test_way(), ROUTE_ID, "Camiño de Proba")
+    osm.relations[ROUTE_ID][1]["name:en"] = "Test Way"
+    run_import(osm, tmp_path, sampler, database)
+
+    def search(query):
+        return [
+            row["slug"]
+            for row in database.execute(
+                "SELECT routes.slug FROM routes_fts JOIN routes ON routes.rowid = routes_fts.rowid "
+                "WHERE routes_fts MATCH ? AND routes.kind = 'route'",
+                (query,),
+            )
+        ]
+
+    assert search("proba") == ["test-way"]
+    assert search("test way") == ["test-way"]
+
+
 def test_each_successful_load_is_recorded_with_the_extract_it_came_from(tmp_path, sampler, database):
     run_import(osm_for_test_way(), tmp_path, sampler, database)
     run_import(osm_for_test_way(), tmp_path, sampler, database, imported_at="2027-01-04T12:00:00Z")
