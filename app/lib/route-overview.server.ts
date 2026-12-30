@@ -88,9 +88,20 @@ function parsedOncePerFile<T>(parse: (json: unknown) => T): (file: string) => Pr
 /** The routes file: about 130 KB of JSON. Read-only, as it's shared by every request in the isolate. */
 const overviewRoutesIn = parsedOncePerFile((json) => json as readonly OverviewRoute[]);
 
+/** A row's walking time, and how much longer its route takes a thru-hiker where that isn't 1. */
+export interface OverviewWalkingTime {
+  walkingSeconds: number;
+  thruHikeTimeFactor?: number;
+}
+
 const walkingTimesIn = parsedOncePerFile(
   (json) =>
-    new Map((json as { id: string; walkingSeconds: number }[]).map((entry) => [entry.id, entry.walkingSeconds])),
+    new Map(
+      (json as (OverviewWalkingTime & { id: string })[]).map(({ id, walkingSeconds, thruHikeTimeFactor }) => [
+        id,
+        { walkingSeconds, thruHikeTimeFactor },
+      ]),
+    ),
 );
 
 /**
@@ -110,7 +121,7 @@ export async function loadCurrentOverview(): Promise<{
  * Every route's walking time (stages and variants too), by route id, as the routes import worked them out from
  * their profiles. Null before an overview with walking times exists, when routes show no time.
  */
-export async function overviewWalkingTimes(): Promise<Map<string, number> | null> {
+export async function overviewWalkingTimes(): Promise<Map<string, OverviewWalkingTime> | null> {
   const file = (await currentOverviewFiles())?.walkingTimes;
   return file ? walkingTimesIn(file) : null;
 }

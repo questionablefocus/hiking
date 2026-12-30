@@ -1,5 +1,5 @@
 import { DISTANCE_UNITS, type DistanceUnits } from "./distance-units";
-import { isMultiDay, recommendedDays } from "./walking-time";
+import { isMultiDay, isThruHike, recommendedDays, thruHikeOf } from "./walking-time";
 
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
@@ -49,8 +49,20 @@ export function formatDate(isoTime: string): string {
   });
 }
 
-/** "7 days" for a route that takes more than a day's walking, otherwise its walking time, e.g. "about 4 h". */
-export function formatWalkingEffort(walkingSeconds: number): string {
+/** "about 5 months" or "about 5½ months", to the nearest half month. */
+export function formatMonths(months: number): string {
+  const halves = Math.max(1, Math.round(months * 2));
+  const whole = Math.floor(halves / 2);
+  const amount = halves % 2 === 0 ? `${whole}` : whole === 0 ? "½" : `${whole}½`;
+  return `about ${amount} ${halves === 2 ? "month" : "months"}`;
+}
+
+/**
+ * "about 5 months" for a thru-hike (isThruHike), "7 days" for a route that takes more than a day's walking, otherwise
+ * its walking time, e.g. "about 4 h". `thruHikeTimeFactor` is the route's, from the overview (1 for most routes).
+ */
+export function formatWalkingEffort(walkingSeconds: number, thruHikeTimeFactor = 1): string {
+  if (isThruHike(walkingSeconds)) return formatMonths(thruHikeOf(walkingSeconds, thruHikeTimeFactor).months);
   return isMultiDay(walkingSeconds)
     ? `${recommendedDays(walkingSeconds)} days`
     : `about ${formatWalkingTime(walkingSeconds)}`;

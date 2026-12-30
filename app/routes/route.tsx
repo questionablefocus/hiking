@@ -14,7 +14,7 @@ import { StageList } from "~/components/route-page/StageList";
 import { RouteList, type WalkingEstimate } from "~/components/RouteList";
 import { RoutePanel } from "~/components/RoutePanel";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
-import { formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
+import { formatDistance, formatHeight, formatMonths, formatWalkingTime } from "~/lib/format";
 import { latestImportRunForRoute } from "~/lib/import-runs.server";
 import { difficultyLabel, surfaceLabel } from "~/lib/osm-tag-labels";
 import type { ParentLink, RouteDetail, RouteSummary } from "~/lib/route-data";
@@ -23,7 +23,7 @@ import { findRouteBySlug } from "~/lib/routes.server";
 import { usePlacesAlongRoute } from "~/lib/use-places-along-route";
 import { useRouteLines } from "~/lib/use-route-lines";
 import { type RouteProfile, useRouteProfile } from "~/lib/use-route-profile";
-import { isMultiDay, recommendedDays } from "~/lib/walking-time";
+import { isMultiDay, isThruHike, recommendedDays, thruHikeOf } from "~/lib/walking-time";
 
 import type { Route } from "./+types/route";
 
@@ -49,8 +49,11 @@ export function headers({ loaderHeaders }: Route.HeadersArgs): Headers {
   return loaderHeaders;
 }
 
-function walkingSummary(walkingSeconds: number): string {
+function walkingSummary(walkingSeconds: number, thruHikeTimeFactor?: number): string {
   const hours = `about ${formatWalkingTime(walkingSeconds)} of walking`;
+  if (isThruHike(walkingSeconds)) {
+    return `${formatMonths(thruHikeOf(walkingSeconds, thruHikeTimeFactor).months)} as a thru-hike (${hours})`;
+  }
   return isMultiDay(walkingSeconds) ? `${recommendedDays(walkingSeconds)} days (${hours})` : hours;
 }
 
@@ -60,7 +63,7 @@ function shareDescription(route: RouteDetail): string {
   const facts = [
     `${formatDistance(route.distanceM, "km")} ${routeType}`,
     route.ascentM === null ? null : `${formatHeight(route.ascentM, "km")} of ascent`,
-    route.walkingSeconds === null ? null : walkingSummary(route.walkingSeconds),
+    route.walkingSeconds === null ? null : walkingSummary(route.walkingSeconds, route.thruHikeTimeFactor),
   ].filter((fact) => fact !== null);
   return `${route.name}: ${facts.join(", ")}. Map, elevation profile, stages and GPX download.`;
 }

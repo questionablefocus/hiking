@@ -72,6 +72,40 @@ export function isMultiDay(walkingSeconds: number): boolean {
   return recommendedDays(walkingSeconds) > 1;
 }
 
+/**
+ * Routes needing more walking days than this at the daily walking budget are thru-hikes (the US long trails), shown
+ * in months: walked at a thru-hiker's pace, with rest days.
+ */
+const THRU_HIKE_FROM_DAYS = 40;
+/**
+ * A thru-hiker's walking hours a day, with a rest day after every WALKING_DAYS_PER_REST_DAY: calibrated so the
+ * Pacific Crest Trail comes out at about 5 months, as most thru-hikers take (data-spike/d6/FINDINGS.md §5.2).
+ */
+const THRU_HIKE_WALKING_HOURS = 7.5;
+const WALKING_DAYS_PER_REST_DAY = 7;
+const DAYS_PER_MONTH = 365.25 / 12;
+
+export interface ThruHike {
+  walkingDays: number;
+  restDays: number;
+  months: number;
+}
+
+/** Whether a route is a thru-hike: too long to plan around the daily walking budget. */
+export function isThruHike(walkingSeconds: number): boolean {
+  return recommendedDays(walkingSeconds) > THRU_HIKE_FROM_DAYS;
+}
+
+/**
+ * How long a thru-hike takes. `timeFactor` is how much longer than Tobler's time the route takes a thru-hiker (the
+ * routes import's thru_hike_time_factor: 1.25 for the Appalachian Trail's rocky tread, otherwise 1).
+ */
+export function thruHikeOf(walkingSeconds: number, timeFactor = 1): ThruHike {
+  const walkingDays = Math.ceil((walkingSeconds * timeFactor) / SECONDS_PER_HOUR / THRU_HIKE_WALKING_HOURS);
+  const restDays = Math.floor(walkingDays / WALKING_DAYS_PER_REST_DAY);
+  return { walkingDays, restDays, months: (walkingDays + restDays) / DAYS_PER_MONTH };
+}
+
 export interface Climb {
   ascentM: number;
   descentM: number;
