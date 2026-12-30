@@ -1,0 +1,26 @@
+import type { Session } from "@questionablefocus/auth-client";
+import { useRouteLoaderData } from "react-router";
+
+import type { loader as rootLoader } from "../root";
+
+/** Who's signed in, as the header shows them. */
+export interface SignedInPerson {
+  /** Their name, or their email address if the account has no name. */
+  name: string;
+  picture: string | null;
+}
+
+/** Whether signing in is offered at all (it isn't where it's not set up), and who's signed in. */
+export type Account = { canSignIn: false } | { canSignIn: true; signedIn: SignedInPerson | null };
+
+/** The account, from the root loader. Pages rendered without it (error pages) show no sign-in. */
+export function useAccount(): Account {
+  return useRouteLoaderData<typeof rootLoader>("root")?.account ?? { canSignIn: false };
+}
+
+/** The account for the header. Signed-out pages show the same for everyone, so the edge cache can keep them. */
+export function accountOf(session: Session | null, canSignIn: boolean): Account {
+  if (!canSignIn) return { canSignIn: false };
+  if (!session) return { canSignIn: true, signedIn: null };
+  return { canSignIn: true, signedIn: { name: session.name ?? session.email, picture: session.picture } };
+}

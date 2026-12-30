@@ -1,11 +1,17 @@
 import { currentDataVersion } from "../app/lib/data-version.server";
+import { carriesSessionCookie } from "../app/lib/session-cookie";
 import { isAdminRequest } from "./admin-gate";
 
 /**
  * Rendered pages kept in the edge cache (the Cache API, per data centre), so a repeat visit to a page skips server
- * rendering, and on a newly started isolate even loading the app. Only anonymous GET page requests: every page renders
- * from its URL and the Worker's settings alone (distance units live in the browser, the basemap choice in the URL),
- * so one visitor's page is everyone's.
+ * rendering, and on a newly started isolate even loading the app. Only anonymous GET page requests: a signed-out page
+ * renders from its URL and the Worker's settings alone (distance units live in the browser, the basemap choice in the
+ * URL), so one visitor's page is everyone's.
+ *
+ * A request carrying a session cookie never reads or fills the cache, whether or not the session turns out to be good:
+ * its page may be personal (the account menu, "My plans"), and within 15 minutes of a check a signed-in page sets no
+ * cookie, so the response alone can't tell. Signed-out visitors, who carry no session cookie, are served as before.
+ * What browsers may keep follows the same rule (`forBrowsers`).
  *
  * A page is kept under its URL, the deployed version and the data version (data-version.server.ts), so a deploy, an
  * import or a basemap refresh never serves an older page: it misses and renders afresh. Off in development, where
@@ -18,6 +24,10 @@ const CACHE_KEY_ORIGIN = "https://hiking.questionablefocus.com/_internal-pages";
 const PAGE_TTL_SECONDS = 24 * 60 * 60;
 /** Not pages: the API, map tiles, React Router's manifest and its client-side data requests. */
 const NOT_PAGES = /^\/(api|tiles)\/|^\/__manifest|\.data$/;
+/** The API serves the same data whoever asks, so browsers can keep it whoever is signed in. */
+const API_PATH = /^\/api\//;
+/** A signed-in person's pages are theirs alone: browsers keep no copy, so none outlives a sign-out. */
+const SIGNED_IN_CACHE_CONTROL = "private, no-store";
 /**
  * The page's own Cache-Control, for browsers, kept aside while the cached copy carries the edge cache's (the Cache API
  * expires entries by Cache-Control).
@@ -30,7 +40,8 @@ function isCacheablePageRequest(request: Request, env: Env): boolean {
     env.PAGE_CACHE === "on" &&
     request.method === "GET" &&
     !NOT_PAGES.test(new URL(request.url).pathname) &&
-    !isAdminRequest(request)
+    !isAdminRequest(request) &&
+    !carriesSessionCookie(request)
   );
 }
 
@@ -76,10 +87,32 @@ function asServed(cached: Response): Response {
 }
 
 /**
+ * A page or its data as sent to browsers: for a signed-in person, never kept; for anyone else, varying on the cookies,
+ * so once someone signs in the browser asks again rather than showing the signed-out copy it kept. Set on the way out
+ * only, so the edge cache's copies are untouched.
+ */
+function forBrowsers(request: Request, response: Response): Response {
+  if (API_PATH.test(new URL(request.url).pathname)) return response;
+  const sent = new Response(response.body, response);
+  if (carriesSessionCookie(request)) sent.headers.set("Cache-Control", SIGNED_IN_CACHE_CONTROL);
+  else sent.headers.append("Vary", "Cookie");
+  return sent;
+}
+
+/**
  * Serves a page: from the edge cache if it's there, or rendered (and kept, if it can be, once it's sent). If the
  * cache or the data version can't be read (a D1 or R2 failure), the page is simply rendered, as without the cache.
  */
 export async function servePage(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  render: (request: Request) => Promise<Response>,
+): Promise<Response> {
+  return forBrowsers(request, await servePageFromTheCache(request, env, ctx, render));
+}
+
+async function servePageFromTheCache(
   request: Request,
   env: Env,
   ctx: ExecutionContext,

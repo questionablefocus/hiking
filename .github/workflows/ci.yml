@@ -12,6 +12,7 @@ concurrency:
 
 permissions:
   contents: read
+  packages: read # the shared sign-in client, from GitHub Packages (.github/actions/setup)
 
 env:
   PRODUCTION_URL: https://hiking.questionablefocus.com

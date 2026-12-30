@@ -421,7 +421,7 @@ The user's choice for the next country: the big US long-distance trails, startin
 - [x] Opening a route shows **just the route**: no place pins and no places lookup.
 - [x] The user switches on the types of place they want (campsites, hostels, B&Bs, …, useful stops). Only the types switched on are fetched, one category per request, and cached.
 - [x] Measure D1 `rows_read` per user action (D1 returns it in each query's `meta`), and keep a budget for it in tests.
-- [ ] *Deferred until accounts:* remember the user's preferred place types, so they don't have to choose them again.
+- [ ] *Deferred until accounts (A9c):* remember the user's preferred place types, so they don't have to choose them again.
 
 **A4. Multi-day planner v1** ✅ *(PRs #63, #65, #67, #71; saving and sharing in #69)*
 - [x] Direction, plus start and end points.
@@ -478,8 +478,18 @@ The user decides; the app shows the options.
 - [ ] Places near a night on very long routes: the lookup parses the whole route on a cache miss (~8 ms+ on the PCT). Read only the stretch around the night (D6 worker).
 - [ ] CI: add `config/**` to the CI path filters (needs a token with the `workflow` scope).
 
+**A9. Accounts** *(the shared Questionable Focus sign-in at `auth.questionablefocus.com`)*
+Signing in is optional: everything works anonymously, as before.
+- [x] **A9a Sign-in:** the client, `/auth/sign-in`, `/auth/callback` and `/auth/sign-out`, the header's "Sign in" and account menu ("Sign out", "Sign out of all apps"), and the page cache skipped for signed-in requests. Off in production until go-live, and on PR previews.
+- [ ] **A9b "My plans":** a plan saved while signed in belongs to the account (`session.accountId`), and "My plans" lists them. Share links keep working for anyone. Anonymous plans can't be claimed; a signed-in person opening someone else's plan can "Save a copy to My plans".
+- [ ] **A9c Remembered place types** (A3.1): the place types a signed-in person switches on are remembered per account, on any device.
+- [ ] **Go-live**, once the auth service's production goes live (its roadmap A5). The steps:
+  1. Make the client secret and set it as `HIKING_CLIENT_SECRET` on both Workers, production only, as the auth repo's `docs/integrating-an-app.md` (step 2) shows. Previews get no secret.
+  2. In a hiking PR: set production's `AUTH_ISSUER` in `wrangler.jsonc` to `https://auth.questionablefocus.com` (previews stay empty) and add `HIKING_CLIENT_SECRET` to `secrets.required`. Then remove `HIKING_CLIENT_SECRET` from `app/env.d.ts` (`wrangler types` declares it), and `LOCAL_HIKING_CLIENT_SECRET` can go: `.dev.vars` sets `HIKING_CLIENT_SECRET` itself, as a declared secret. Update the deployed-config test in `test/sign-in.test.ts`.
+  3. Merge only after step 1: a required secret that isn't set fails the deploy. The deploy is a new version, so the page cache starts afresh and every signed-out page gets its "Sign in".
+  4. Check on production: sign in from a route page, come back to it, sign out, and "Sign out of all apps".
+
 ### Later
-- **Accounts:** saved plans and "My plans", plus remembered place-type preferences (A3.1). **Waits for the shared Questionable Focus sign-in** that the user is building in a separate repo, at `auth.questionablefocus.com`; this app will use it rather than its own provider.
 - **Places filtering:** richer filters (price, facilities, opening times).
 - **Wild-camping guidance** per area.
 - **Map performance:** a route overlay as PMTiles once GeoJSON gets too heavy. Hillshade and terrain.
@@ -575,6 +585,8 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | **Attribution consolidated:** maps show "© OpenStreetMap", the basemap credit and a "Sources and licences" link; pages without a map get one short footer line; the full notices (Copernicus, ODbL, data dump offer) live on `/data`. GPX files keep their notices. | 2026-12-30 |
 | Q7 (revised) | **No local routes.** The focus is major named multi-day routes; D4 is removed. | 2026-12-30 |
 | — | **Accounts wait for the shared Questionable Focus sign-in** at `auth.questionablefocus.com`, which the user is building in a separate repo. | 2026-12-30 |
+| — | **Accounts (A9) use the shared Questionable Focus sign-in, and signing in is optional.** Signed in, you get "My plans" and remembered place types; anonymous plans and share links work as before. Data is keyed on the account ID only, never on email. Admin stays on Cloudflare Access. Production shows no sign-in until the auth service goes live, and PR previews never point at a fake sign-in. | 2026-12-30 |
+| — | **The page cache skips any request carrying the session cookie** (reading and keeping), and signed-in pages are `private, no-store`, so a personal page is never cached or served to anyone else. Signed-out visitors carry no session cookie, so their cache hit rate is unchanged. Pages also say `Vary: Cookie`, so browsers don't reuse a signed-out copy after signing in. | 2026-12-30 |
 | — | **Next countries: the USA's long trails**, starting with the Pacific Crest Trail (D6). | 2026-12-30 |
 | Q37 | **US trails: PCT, AT, CDT and JMT.** The JMT is its own route; named CDT alternates are variants. | 2026-12-30 |
 | — | **US places come from trail corridors**, not whole states: 5 km for places to stay, shelters and water, 20 km for resupply, in the first load. | 2026-12-30 |

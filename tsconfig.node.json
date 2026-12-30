@@ -5,6 +5,8 @@
     "vitest.config.ts",
     "playwright.config.ts",
     "e2e/**/*.ts",
+    "test/fake-issuer-app.ts",
+    "test/fake-issuer-setup.ts",
     "scripts/**/*.ts",
     "app/lib/basemap-build.ts",
     "app/lib/route-data.ts",

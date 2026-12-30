@@ -50,6 +50,7 @@ concurrency:
 
 permissions:
   contents: read
+  packages: read # the shared sign-in client, from GitHub Packages (.github/actions/setup)
 
 jobs:
   checks:

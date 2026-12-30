@@ -1,9 +1,24 @@
 import { Link } from "react-router";
 
-/** An inline link in running text. React Router's Link renders external and mailto URLs as plain links. */
-export function TextLink({ href, children }: { href: string; children: React.ReactNode }) {
+/**
+ * An inline link in running text. React Router's Link renders external and mailto URLs as plain links. With
+ * `reloadDocument`, it's always a whole-page load, as links to routes that aren't pages (signing in) must be.
+ */
+export function TextLink({
+  href,
+  reloadDocument,
+  children,
+}: {
+  href: string;
+  reloadDocument?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <Link to={href} className="font-medium text-accent-700 underline underline-offset-2 hover:text-accent-800">
+    <Link
+      to={href}
+      reloadDocument={reloadDocument}
+      className="font-medium text-accent-700 underline underline-offset-2 hover:text-accent-800"
+    >
       {children}
     </Link>
   );

@@ -1,0 +1,77 @@
+import { useLocation } from "react-router";
+
+import { type SignedInPerson, useAccount } from "~/lib/account";
+
+const MENU_ITEM_CLASS_NAME =
+  "flex min-h-11 w-full items-center px-4 text-left text-sm font-semibold text-stone-800 hover:bg-stone-100";
+
+/**
+ * The page to come back to after signing in or out: this one, unless it's part of signing in (a sign-in that didn't
+ * finish), which would only fail again.
+ */
+function useReturnPath(): string {
+  const { pathname, search } = useLocation();
+  return pathname.startsWith("/auth/") ? "/" : `${pathname}${search}`;
+}
+
+function Avatar({ person }: { person: SignedInPerson }) {
+  if (person.picture) {
+    return <img src={person.picture} alt="" referrerPolicy="no-referrer" className="size-8 rounded-full" />;
+  }
+  return (
+    <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-accent-700 text-white">
+      {person.name.charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
+/** A form that signs out of hiking (and, with `everywhere`, then of every Questionable Focus app). */
+function SignOutButton({ everywhere, children }: { everywhere?: boolean; children: string }) {
+  const returnTo = useReturnPath();
+  return (
+    <form method="post" action="/auth/sign-out">
+      <input type="hidden" name="return_to" value={returnTo} />
+      {everywhere && <input type="hidden" name="everywhere" value="yes" />}
+      <button type="submit" className={MENU_ITEM_CLASS_NAME}>
+        {children}
+      </button>
+    </form>
+  );
+}
+
+function SignedInMenu({ person }: { person: SignedInPerson }) {
+  return (
+    <details className="relative">
+      <summary
+        aria-label={`Account: ${person.name}`}
+        className="flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center rounded-full [&::-webkit-details-marker]:hidden"
+      >
+        <Avatar person={person} />
+      </summary>
+      <div className="absolute right-0 z-30 mt-1 w-56 rounded-lg border border-stone-200 bg-white py-1 shadow-lg">
+        <p className="truncate px-4 py-2 text-sm text-stone-700">{person.name}</p>
+        <SignOutButton>Sign out</SignOutButton>
+        <SignOutButton everywhere>Sign out of all apps</SignOutButton>
+      </div>
+    </details>
+  );
+}
+
+/**
+ * "Sign in" for a signed-out person, or the signed-in person's picture with their account menu. Nothing where signing
+ * in isn't set up. Signing in and out are whole-page requests, so the page is rendered afresh for whoever is now there.
+ */
+export function AccountMenu() {
+  const account = useAccount();
+  const returnTo = useReturnPath();
+  if (!account.canSignIn) return null;
+  if (account.signedIn) return <SignedInMenu person={account.signedIn} />;
+  return (
+    <a
+      href={`/auth/sign-in?return_to=${encodeURIComponent(returnTo)}`}
+      className="flex min-h-11 items-center px-1 text-sm font-semibold text-accent-700 hover:text-accent-800"
+    >
+      Sign in
+    </a>
+  );
+}

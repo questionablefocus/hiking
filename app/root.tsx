@@ -1,14 +1,41 @@
 import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
+import { accountOf } from "~/lib/account";
+import { authClient, withSessionCookies } from "~/lib/auth.server";
 import { requestedBasemap } from "~/lib/basemap.server";
+import { sessionContext } from "~/lib/session-context";
 
 import type { Route } from "./+types/root";
 
 import "./app.css";
 
-export function loader({ request }: Route.LoaderArgs) {
-  return { basemap: requestedBasemap(request) };
+/**
+ * Reading the API: the same for everyone, so it needs no session. Skipping the check keeps the frequent, often
+ * cancelled data requests from refreshing the session, whose new cookie could be lost with them.
+ */
+function isApiRead(request: Request): boolean {
+  return (request.method === "GET" || request.method === "HEAD") && new URL(request.url).pathname.startsWith("/api/");
+}
+
+/**
+ * Reads who's signed in, for loaders and actions, and gives the response the session cookies the check refreshed or
+ * cleared (they must reach the browser, or the person is signed out at the next check). What browsers and the edge
+ * cache may keep of a signed-in person's pages is the page cache's business (workers/page-cache.ts).
+ */
+export const middleware: Route.MiddlewareFunction[] = [
+  async ({ request, context }, next) => {
+    const auth = isApiRead(request) ? null : await authClient();
+    const check = await auth?.getSession(request);
+    context.set(sessionContext, check?.session ?? null);
+    const response = await next();
+    return check ? withSessionCookies(response, check) : response;
+  },
+];
+
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const canSignIn = (await authClient()) !== null;
+  return { basemap: requestedBasemap(request), account: accountOf(context.get(sessionContext), canSignIn) };
 }
 
 /** Never reloaded on navigation, so a `?basemap=` choice lasts the whole visit, not just its first page. */

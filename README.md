@@ -54,11 +54,16 @@ Items marked *(built)* are live. The rest are planned.
 - *(built)* A preview of any book, draft or not, exactly as its public page shows it, map and all (`/admin/books/:id/preview`), saying how many of its routes are left out.
 - Three books are published: England's National Trails, the Caminos to Santiago, and London's Capital Ring and LOOP. They started as drafts seeded from `scripts/route-books/starter-books.sql`, applied once to production.
 
+### Accounts
+- *(built, off in production until the shared sign-in goes live)* Optional sign-in with a Questionable Focus account, the same one as the other Questionable Focus apps, through the shared sign-in at `auth.questionablefocus.com`. Everything works without signing in. The header shows "Sign in" to a signed-out visitor, and a signed-in person's picture (or initial) with a menu: "Sign out" (of hiking) and "Sign out of all apps". Signing in or out comes back to the page it started from. Where sign-in isn't set up (production until go-live, and PR previews), no sign-in is offered.
+- "My plans": plans saved while signed in belong to the account. Planned (PLAN A9).
+- Remembered place types: the types of place a signed-in person switches on are remembered on any device. Planned (PLAN A9).
+
 ### Admin
 - *(built)* A private admin at `/admin` for the site's one admin, behind Cloudflare Access (sign-in with a one-time code sent by email). It holds the route books editor (`/admin/books`).
 
 ### Planned later
-- Accounts and saved plans.
+- "My plans" and remembered place types (see Accounts).
 
 ### Not in scope
 - Drawing custom routes. The app only covers named, official routes.
@@ -74,8 +79,9 @@ Everything runs on Cloudflare:
 | Routes, plans, route books | D1: one global `core` database |
 | Places to stay and other points of interest | D1: one database per country |
 | Route geometry, elevation profiles, the browsing overview, map tiles (PMTiles) | R2 |
+| Signing in | The shared Questionable Focus sign-in (`auth.questionablefocus.com`, its own repo), through its client, `@questionablefocus/auth-client` (`app/lib/auth.server.ts`). The session is an encrypted `__Host-hiking_session` cookie, checked with the auth service every 15 minutes, so no table and no database read per request |
 | Admin (`/admin`, `/api/admin`): the route books editor | Cloudflare Access (one-time code by email) in front, and the Worker checks Access's token on every admin request (`workers/admin-gate.ts`) |
-| Response caching | The Cache API (free on the Workers Free plan, unlike KV writes), including rendered pages: each page is kept under its URL, the deployed version and the data version (the latest import runs, the count of route book changes and the overview and basemap pointers; `workers/page-cache.ts`), so a repeat visit skips rendering and any import or book edit shows within a minute |
+| Response caching | The Cache API (free on the Workers Free plan, unlike KV writes), including rendered pages: each page is kept under its URL, the deployed version and the data version (the latest import runs, the count of route book changes and the overview and basemap pointers; `workers/page-cache.ts`), so a repeat visit skips rendering and any import or book edit shows within a minute. Only signed-out pages: a request carrying the session cookie never reads or fills it, and a signed-in person's pages are `private, no-store` |
 
 Data import jobs run on a schedule in GitHub Actions to start with. They may move to Cloudflare Containers and Workflows later.
 
@@ -112,13 +118,14 @@ On the site, every map's attribution shows "© OpenStreetMap", the basemap's cre
 ### Prerequisites
 
 - Node 24 (see `.nvmrc`) and pnpm 10 (`corepack enable` picks up the version in `package.json`).
+- A GitHub token that can read the org's packages, for the shared sign-in's client (`@questionablefocus/auth-client`, a private package on GitHub Packages; `.npmrc` points pnpm at it). Once: `gh auth refresh -h github.com -s read:packages`. Then pass a fresh token to each install, inline, as `gh` tokens can expire: `NODE_AUTH_TOKEN=$(gh auth token) pnpm install` (and the same for `pnpm add`). CI uses the workflow's own token (`.github/actions/setup`), so every job that installs needs `packages: read`.
 - For deploys and remote database commands only: access to the **Questionable Focus** Cloudflare account, then `pnpm exec wrangler login`. Local development and tests need no Cloudflare login.
 
 ### Commands
 
 | Command | What it does |
 |---|---|
-| `pnpm install` | Install dependencies |
+| `NODE_AUTH_TOKEN=$(gh auth token) pnpm install` | Install dependencies (the token reaches the shared sign-in's client on GitHub Packages; see Prerequisites) |
 | `pnpm dev` | Dev server with hot reload, running in the Workers runtime (local D1, R2 and cache) |
 | `pnpm lint` / `pnpm lint:fix` | Lint with [oxlint](https://oxc.rs/docs/guide/usage/linter) |
 | `pnpm format` / `pnpm format:check` | Format with [oxfmt](https://oxc.rs/docs/guide/usage/formatter) |
@@ -132,7 +139,7 @@ On the site, every map's attribution shows "© OpenStreetMap", the basemap's cre
 
 Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`, walking time and the climb rule in `app/lib/walking-time.ts`), `workers/app.ts` is the Worker entry (it sends admin requests through the gate in `workers/admin-gate.ts`, answers basemap requests itself, in `workers/basemap-tiles.ts`, and hands everything else to React Router), `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests. Every map page (home, route, planner, saved plan, route book and its admin preview) uses the same frame (`app/components/map-page-layout.ts`): exactly the screen's height, so the page itself never scrolls, only the route panel's content (`app/components/RoutePanel.tsx`, a bottom sheet on phones and a side panel on desktop).
 
-Pages: `/` (browse and search, from the browsing overview: `GET /api/overview/:file` serves its files, named by content, for browsers to keep for good), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner; `?from=<plan id>` starts from a saved plan), `/plans/:id` (a saved plan's summary), `/books` (the published route books), `/books/:slug` (a route book, with a map of its routes; drafts are 404s, and a book's old slug redirects), `/admin` (the admin, see [Admin and Cloudflare Access](#admin-and-cloudflare-access)) and `/admin/books` (the route books editor: `/admin/books/:id` edits a book, `/admin/books/:id/preview` shows it as its public page would, map and all). The routes API, all cacheable for a few minutes or revalidated by ETag:
+Pages: `/` (browse and search, from the browsing overview: `GET /api/overview/:file` serves its files, named by content, for browsers to keep for good), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner; `?from=<plan id>` starts from a saved plan), `/plans/:id` (a saved plan's summary), `/books` (the published route books), `/books/:slug` (a route book, with a map of its routes; drafts are 404s, and a book's old slug redirects), `/auth/sign-in?return_to=<path>`, `/auth/callback` and `/auth/sign-out` (signing in and out, see [Signing in](#signing-in)), `/admin` (the admin, see [Admin and Cloudflare Access](#admin-and-cloudflare-access)) and `/admin/books` (the route books editor: `/admin/books/:id` edits a book, `/admin/books/:id/preview` shows it as its public page would, map and all). The routes API, all cacheable for a few minutes or revalidated by ETag:
 
 | Endpoint | Returns |
 |---|---|
@@ -247,6 +254,16 @@ Saving a trip plan is protected by [Cloudflare Turnstile](https://developers.clo
 - The site key is public, in `TURNSTILE_SITE_KEY` in `wrangler.jsonc`.
 - The secret is `TURNSTILE_SECRET_KEY`. It's a Worker secret for production (`wrangler secret put TURNSTILE_SECRET_KEY`) and a Preview base config secret for every PR preview (`wrangler preview base-config secret put TURNSTILE_SECRET_KEY`). It's never in the repo. To rotate it, roll the widget's secret in the dashboard and run both commands again.
 - Locally (`pnpm dev`, `pnpm preview`, Playwright), copy `.dev.vars.example` to `.dev.vars` (Playwright does this for you). It holds Cloudflare's always-pass test secret, and pages served on localhost use the matching test site key. The Worker tests stand in for Turnstile entirely (`vitest.config.ts`).
+
+### Signing in
+
+Hiking signs people in with the shared Questionable Focus sign-in, following the auth repo's `docs/integrating-an-app.md`. The client is `@questionablefocus/auth-client`, from GitHub Packages (see [Prerequisites](#prerequisites)); hiking is registered there as the app `hiking`. Dependabot doesn't follow it: check its releases when touching sign-in.
+- `app/lib/auth.server.ts` makes the client from `AUTH_ISSUER` (the auth service's origin, a variable) and `HIKING_CLIENT_SECRET` (a Worker secret, shared with the auth service). Without both (or with a wrong one, which is logged), sign-in is off: no "Sign in" in the header, and the `/auth/*` routes answer 503. The client is only imported once sign-in is set up, so until then a new isolate never loads it. That's production until go-live (`AUTH_ISSUER` is empty in `wrangler.jsonc`; the steps are in PLAN.md A9 "Go-live") and every PR preview, which can't sign in until the auth service has a preview deployment.
+- The root middleware (`app/root.tsx`) reads the session for every request but API reads (the same for everyone, so they never refresh the session), puts it in `sessionContext` (`app/lib/session-context.ts`) for loaders and actions, and adds any refreshed or cleared session cookie to every response. Data is keyed on `session.accountId` only, never on email.
+- **Page cache:** `workers/page-cache.ts` skips the edge cache, both reading and keeping, for any request carrying `__Host-hiking_session`, since a signed-in page sets no cookie within 15 minutes of a check. By the same rule, pages and their data for such a request are `Cache-Control: private, no-store` for browsers, and other pages say `Vary: Cookie`, so a browser doesn't show a signed-out copy it kept once someone signs in. Signed-out visitors carry no session cookie and are cached as before.
+- "Sign out of all apps" signs out of hiking first (otherwise hiking's session would last until its next check, up to 15 minutes), then goes on, through `/auth/sign-out-of-all-apps`, to the auth service's "Sign out of all apps?" page.
+- **Locally** (`pnpm dev`, `pnpm preview`, Playwright), `.dev.vars.example` points `AUTH_ISSUER` at a fake sign-in on `http://localhost:4181` (`node e2e/fake-issuer.ts`; Playwright starts it), which signs anyone in as "Test Person" without asking. It accepts hiking's callback on any port from 4100 to 4999, so checkouts running their tests at once (`E2E_PORT`) share it. Its client secret is `LOCAL_HIKING_CLIENT_SECRET`, used only with a localhost issuer: wrangler only reads names from `.dev.vars` that `wrangler.jsonc` declares, and `HIKING_CLIENT_SECRET` can't be declared a required secret before go-live. An older `.dev.vars` without these lines runs with sign-in off, and the sign-in end-to-end tests fail: copy the two lines in. With them, `pnpm dev` offers "Sign in", which only works while `node e2e/fake-issuer.ts` runs. Safari doesn't allow `__Host-` cookies on `http://localhost`, so sign in locally with Chrome or Firefox.
+- The Worker tests start the same fake in Node (`test/fake-issuer-setup.ts`) and play the browser through the sign-in (`test/support/accounts.ts`).
 
 ### GitHub secret
 

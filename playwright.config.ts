@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// E2E_PORT lets two checkouts run their tests at once: with the default, a second run would reuse the first's server.
-const PORT = Number(process.env.E2E_PORT ?? 4173);
+import { E2E_PORT as PORT, FAKE_ISSUER_URL } from "./e2e/support/fake-issuer-settings.ts";
+
 const isCI = Boolean(process.env.CI);
 
 export default defineConfig({
@@ -31,11 +31,19 @@ export default defineConfig({
       use: { ...devices["iPhone 15"], launchOptions: {} },
     },
   ],
-  webServer: {
-    // .dev.vars supplies Cloudflare's always-pass Turnstile test keys (see .dev.vars.example) unless one exists already.
-    command: `(test -f .dev.vars || cp .dev.vars.example .dev.vars) && pnpm db:migrate:local && pnpm db:seed:local && pnpm preview --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}/api/health`,
-    reuseExistingServer: !isCI,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      // .dev.vars supplies Cloudflare's always-pass Turnstile test keys and the fake sign-in (see .dev.vars.example)
+      // unless one exists already.
+      command: `(test -f .dev.vars || cp .dev.vars.example .dev.vars) && pnpm db:migrate:local && pnpm db:seed:local && pnpm preview --port ${PORT} --strictPort`,
+      url: `http://localhost:${PORT}/api/health`,
+      reuseExistingServer: !isCI,
+      timeout: 120_000,
+    },
+    {
+      command: "node e2e/fake-issuer.ts",
+      url: `${FAKE_ISSUER_URL}/.well-known/jwks.json`,
+      reuseExistingServer: !isCI,
+    },
+  ],
 });

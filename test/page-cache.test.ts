@@ -4,7 +4,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DATA_VERSION_CACHE_KEY } from "~/lib/data-version.server";
 import { forgetCached } from "~/lib/edge-cache.server";
 
+import { CookieJar, fetchAs, signIn } from "./support/accounts";
 import { submitAdminForm } from "./support/admin";
+import { textOf } from "./support/html";
 import { insertBook } from "./support/route-books";
 
 beforeAll(() => {
@@ -113,5 +115,40 @@ describe("pages served from the edge cache", () => {
     const notFound = await fetchPage("/routes/no-such-route");
     expect(notFound.response.status).toBe(404);
     expect(notFound.cache).toBeNull();
+  });
+});
+
+describe("pages for signed-in people", () => {
+  const ANONYMOUS = new CookieJar();
+
+  it("never serves a signed-in person a signed-out page kept in the cache", async () => {
+    await fetchPage("/books?for=everyone");
+    expect((await fetchPage("/books?for=everyone")).cache).toBe("hit");
+    const { jar } = await signIn();
+
+    const signedInPage = await fetchAs(jar, "/books?for=everyone");
+
+    expect(signedInPage.headers.get("X-Page-Cache")).toBeNull();
+    expect(await textOf(await signedInPage.text(), "header")).toContain("Test Person");
+  });
+
+  it("never keeps a signed-in person's page for anyone else, nor lets browsers keep it", async () => {
+    const { jar } = await signIn();
+    const signedInPage = await fetchAs(jar, "/books?for=one-person");
+    await signedInPage.text();
+
+    const anonymousPage = await fetchAs(ANONYMOUS, "/books?for=one-person");
+
+    expect(signedInPage.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(anonymousPage.headers.get("X-Page-Cache")).toBe("miss");
+    const header = await textOf(await anonymousPage.text(), "header");
+    expect(header).toContain("Sign in");
+    expect(header).not.toContain("Test Person");
+  });
+
+  it("tells browsers a page differs once someone signs in, so they don't show the signed-out copy they kept", async () => {
+    const page = await fetchAs(ANONYMOUS, "/books");
+
+    expect(page.headers.get("Vary")).toContain("Cookie");
   });
 });

@@ -11,6 +11,9 @@ importers:
       '@protomaps/basemaps':
         specifier: ^5.7.2
         version: 5.7.2
+      '@questionablefocus/auth-client':
+        specifier: ^0.1.0
+        version: 0.1.0
       isbot:
         specifier: ^5.2.10
         version: 5.2.10
@@ -817,6 +820,9 @@ packages:
     resolution: {integrity: sha512-K1Yk6bWdULulYg+R2QRVXx4NzJZan5YQhpejEG0c1/sXruJrfPIPZuakpf3jwAgVmjIRVQwAv+yRafDeN0aaUQ==}
     hasBin: true
 
+  '@questionablefocus/auth-client@0.1.0':
+    resolution: {integrity: sha512-ch64O4p5N5OKWEhQtqGfRlVP7HG68l7KiOtsuW8Anu/1c96IdNhqo8/W3JFFFYjL6Lwh8nfVsu5Pp0W4s5cmGQ==, tarball: https://npm.pkg.github.com/download/@questionablefocus/auth-client/0.1.0/9db3d5e550cb21518c48263d8d0f8ae65beaa7dd}
+
   '@react-router/dev@8.5.5':
     resolution: {integrity: sha512-GrTzvkX3Zyj3WA9GlrM7U+dlWJ7A0rUmntkEVtogPydVInqKiEOY0d+zD0Uo58mw8JBlcGwN3FPnsYVzFa6q7w==}
     engines: {node: '>=22.22.0'}
@@ -1526,6 +1532,9 @@ packages:
   node-releases@2.0.71:
     resolution: {integrity: sha512-cStaBkGexA4a3nKGgUOEwSMTmRkRtj6KQGFAPpa/erYWTA72Hkc63mAP1pAC+TA96cdXdGbX5mKDojzdqRR1Kg==}
     engines: {node: '>=18'}
+
+  oauth4webapi@3.8.9:
+    resolution: {integrity: sha512-gyn4jpaxyYFm1epl3mwqc1sFShLjT9eq/63JW+Nvk286Lz6FC72pVv/SyhJHxo+sQiHEcjIHs4TtFKX/+Md07A==}
 
   obug@3.0.0:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
@@ -2440,6 +2449,10 @@ snapshots:
 
   '@protomaps/basemaps@5.7.2': {}
 
+  '@questionablefocus/auth-client@0.1.0':
+    dependencies:
+      oauth4webapi: 3.8.9
+
   '@react-router/dev@8.5.5(react-router@8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@7.1.2)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0))(wrangler@4.177.0(@types/node@24.19.5)(vitest@5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0))))':
     dependencies:
       '@babel/core': 7.29.21
@@ -2990,6 +3003,8 @@ snapshots:
     optional: true
 
   node-releases@2.0.71: {}
+
+  oauth4webapi@3.8.9: {}
 
   obug@3.0.0: {}
 

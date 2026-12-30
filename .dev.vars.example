@@ -6,3 +6,8 @@ TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 # Local development only: signs this address in to /admin on localhost, standing in for Cloudflare Access
 # (workers/admin-gate.ts). It does nothing on any other host, and it's never a deployed variable.
 ADMIN_DEV_EMAIL=admin@localhost
+
+# Signing in, against the fake Questionable Focus sign-in in e2e/fake-issuer.ts (`node e2e/fake-issuer.ts`; Playwright
+# starts it), which signs anyone in as anyone. Leave both out to run with sign-in off, as production is until go-live.
+AUTH_ISSUER=http://localhost:4181
+LOCAL_HIKING_CLIENT_SECRET=hiking-secret-for-local-runs-only-0123456789

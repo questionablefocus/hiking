@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 
+import { AccountMenu } from "./AccountMenu";
 import { UnitsToggle } from "./UnitsToggle";
 
 export function AppHeader() {
@@ -12,6 +13,7 @@ export function AppHeader() {
         </Link>
       </nav>
       <UnitsToggle />
+      <AccountMenu />
     </header>
   );
 }

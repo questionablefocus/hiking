@@ -1,10 +1,9 @@
 import { exports } from "cloudflare:workers";
 
 import { signedInHeaders } from "./access-tokens";
+import { SITE } from "./site";
 
 /** Requests to the admin as the signed-in admin, through Cloudflare Access (the tests' stand-in team). */
-
-const SITE = "https://hiking.test";
 
 export async function adminPage(path: string) {
   const response = await exports.default.fetch(`${SITE}${path}`, { headers: await signedInHeaders() });

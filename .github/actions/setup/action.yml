@@ -8,5 +8,9 @@ runs:
       with:
         node-version-file: .nvmrc
         cache: pnpm
+    # The shared sign-in's client, @questionablefocus/auth-client, comes from GitHub Packages (.npmrc), which needs a
+    # token: the workflow's own, so every job that uses this action needs `packages: read`.
     - run: pnpm install --frozen-lockfile
       shell: bash
+      env:
+        NODE_AUTH_TOKEN: ${{ github.token }}
