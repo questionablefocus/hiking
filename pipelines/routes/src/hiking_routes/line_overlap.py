@@ -86,6 +86,8 @@ class LineOverlap:
             return False
         projection = self._projection_of(row_id)
         line = self._geometry(row_id, projection)
+        if line.is_empty:
+            return False
         start, end = shapely.Point(line.geoms[0].coords[0]), shapely.Point(line.geoms[-1].coords[-1])
         return start.distance(end) <= ALONGSIDE_M
 

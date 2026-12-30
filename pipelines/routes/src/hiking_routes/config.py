@@ -3,6 +3,7 @@
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from .osm_model import LonLat
 
@@ -43,7 +44,7 @@ class GroupingOverride:
     relation_id: int
     reason: str
     parent_relation_id: int | None = None
-    kind: str | None = None
+    kind: Literal["route", "stage", "variant"] | None = None
 
     def __post_init__(self):
         if self.kind not in (None, "route", "stage", "variant"):
