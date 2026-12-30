@@ -49,7 +49,7 @@ Useful tags: `name`, `ref`, `network` (`nwn` for national, `rwn` for regional, `
 | Great Glen Way | 125 km | Scotland, where wild camping is allowed |
 | Coast to Coast (Wainwright's) | ~300 km | Being upgraded to a National Trail. Tests how messy or variant tagging is handled. |
 
-Expansion after the pilot: all `nwn` + `rwn` routes in the UK, then `lwn` local routes (many more, mostly shorter day walks), then other countries.
+Expansion after the pilot: all `nwn` + `rwn` routes in the UK, then other countries' major named multi-day routes. **No `lwn` local routes** (decision 2026-12-30): the focus is major named multi-day routes.
 
 **UK cross-check sources** (for checking our geometry and distances, not as main data). Details are in [docs/data-sources.md](docs/data-sources.md).
 - England: Natural England "National Trails (England)", under the Open Government Licence (OGL). Covers 14 trails, including Offa's Dyke and the Coast to Coast.
@@ -310,12 +310,11 @@ Results are in [data-spike/FINDINGS.md](data-spike/FINDINGS.md), and the approac
 - [x] Weekly GitHub Action (Mondays 04:17 UTC), with a guard that refuses to replace the data with a much smaller set.
 - [x] Fixture-based tests (45).
 
-**D3. All UK national and regional routes**
-- [ ] Switch from the pilot ID list to all `nwn` + `rwn` hiking relations in the UK, keeping an override list for exclusions and fixes.
-- [ ] A data quality report per import (routes that failed to join, large distance mismatches).
+**D3. All UK national and regional routes** ✅ *(live with A1.1: 501 main routes)*
+- [x] Switch from the pilot ID list to all `nwn` + `rwn` hiking relations in the UK, keeping an override list for exclusions and fixes.
+- [x] A data quality report per import (routes that failed to join, large distance mismatches), on each run's summary page.
 
-**D4. UK local routes**
-- [ ] Add `lwn` routes, checking data quality, since local routes vary a lot.
+~~**D4. UK local routes**~~ *Removed (2026-12-30): no `lwn` local routes; the focus is major named multi-day routes.*
 
 **D3.1 Route families** ✅ *(PRs #107, #109, #111, #112, #114)*
 In OSM, sections, links and alternatives are often separate relations, not members of the main route. Production has 46 of them across 14 main routes, e.g. Capital Ring (Section 01–15), "1066 Country Walk - Hastings Link", "Thames Path - northern bank".
@@ -351,7 +350,7 @@ Steps:
   - how albergues and refuges are tagged in OSM, and how many there are along each route
   - places volume per country
   - what in the pipelines and app is still UK-specific
-- [ ] Routes added to `core` through the routes import, within the daily write budget. Before that, these import changes are needed:
+- [x] Routes added to `core` through the routes import, within the daily write budget. Before that, these import changes are needed:
   - scope the diff to the run's countries, so an international run can't delete UK routes
   - cut routes at their configured ends
   - start loops at their configured start (the TMB)
@@ -360,22 +359,29 @@ Steps:
   - a "continue along another route" override, so the **Norte and Primitivo continue to Santiago** along the Francés
   - cache the multiple extracts in the workflow
 - [ ] **Coastal Portugués skipped for now.** It's badly mapped in OSM: a mis-tagged relation and a 23.5 km hole. Add it once OSM is fixed.
-- [ ] **Places import:** skip the boundary clip, with a warning, when a country's boundary is incomplete (Spain, France).
-- [ ] **One shared places database** (decision 2026-12-29, replacing a database per country). D1's free plan allows 10 databases and the account already has 8.
+- [x] **Places import:** skip the boundary clip, with a warning, when a country's boundary is incomplete (Spain, France).
+- [x] **One shared places database** (decision 2026-12-29, replacing a database per country). D1's free plan allows 10 databases and the account already has 8.
   - Add a `country` column to the existing places database (`hiking-places-gb`; the name is now historical). Every country maps to that one binding.
   - Scope each import's diff to its own countries.
   - Everything comes to ~191 MB against D1's 500 MB per-database limit. Split by region when it outgrows that.
   - **Free plan:** new countries start with **places to stay plus water only** (Q35). The shops, cafés and pubs categories are most of the rows and can follow later.
   - First loads are spread over days by the write budget.
   - The total D1 storage limit (5 GB) is watched.
-- [ ] App checks:
+- [x] App checks:
   - names with accents and their slugs
   - the planner on a 780 km route
   - labels: "Hostels and albergues" (albergues are plain `tourism=hostel` in OSM), and the bothy category renamed for outside the UK
   - huts for the TMB refuges
 
-**D6. More countries later**
-- [ ] Ireland, and others as needed. Each new country gets a `places-<cc>` database, and its routes go into `core`.
+**D6. The USA's long trails** *(next; started 2026-12-30)*
+The user's choice for the next country: the big US long-distance trails, starting with the **Pacific Crest Trail**. Default set (amendable, Q37): the Triple Crown — **Pacific Crest Trail** (~4,270 km), **Appalachian Trail** (~3,520 km), **Continental Divide Trail** (~5,000 km) — plus the **John Muir Trail** as a PCT-linked route if it joins cleanly.
+- [ ] **Spike first** (local only, no production writes), as for D5:
+  - OSM relation IDs, structure and joining quality against official distances (the CDT is known to be incompletely mapped)
+  - which Geofabrik extracts are needed (US extracts are per state and large) and runner disk and time
+  - places along the trails: campsites, shelters (AT shelters, `amenity=shelter`), water, resupply towns; and how to keep the volume within the D1 budget, e.g. only places within a corridor of the trails rather than whole states
+  - what the app needs: miles as the default unit for US routes, recommended days for 4,000 km routes (thru-hike pace), the planner's 40-day limit, map and list performance for very long lines
+- [ ] Build and roll out within the budgets in 1.14, like D5.
+- Later: other US National Scenic Trails, Ireland and others as needed. All routes go into `core`, all places into the shared places database.
 
 ### App track
 **A1.1 Browsing at UK scale** ✅ *(PRs #99, #101, #108, #116, #119, #122)*
@@ -456,8 +462,14 @@ The user decides; the app shows the options.
 - [ ] The user edits and publishes the starter books.
 - [ ] A map on each book page showing the book's routes, using the map-page layout (A7).
 
+**A8. Follow-ups batch** *(started 2026-12-30)*
+- [ ] Planner: type a distance for an individual day (only dragging the day's end exists).
+- [ ] Planner: give unnamed places a better label than repeating their type.
+- [ ] Route page: hide the difficulty and surface breakdowns when mostly unrecorded.
+- [ ] Data: the London LOOP's sections become stages of the LOOP (see D3.1).
+
 ### Later
-- **Accounts:** saved plans and "My plans" (provider to decide then). Also remembered place-type preferences (A3.1).
+- **Accounts:** saved plans and "My plans", plus remembered place-type preferences (A3.1). **Waits for the shared Questionable Focus sign-in** that the user is building in a separate repo, at `auth.questionablefocus.com`; this app will use it rather than its own provider.
 - **Places filtering:** richer filters (price, facilities, opening times).
 - **Wild-camping guidance** per area.
 - **Map performance:** a route overlay as PMTiles once GeoJSON gets too heavy. Hillshade and terrain.
@@ -476,6 +488,9 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 > Answer:
 
 **Q35. Places outside the UK:** on the free plan, new countries start with places to stay plus water only, because shops, cafés and pubs are most of the rows. OK?
+> Answer:
+
+**Q37. Which US trails?** Default: the Triple Crown (PCT, AT, CDT), plus the John Muir Trail if it joins cleanly. Others later: the Arizona Trail, Colorado Trail, Pacific Northwest Trail, Long Trail, Ice Age, North Country and Florida Trails.
 > Answer:
 
 ---
@@ -548,3 +563,6 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | **A6 route books:** `/admin` behind Cloudflare Access with the user as the only admin, signing in by emailed one-time code. Starter books are seeded as drafts. No cover images for now. | 2026-12-30 |
 | Q36 | **Route book pages get a map** of the book's routes, drawn from the overview route lines, with the map-page layout. | 2026-12-30 |
 | — | **Attribution consolidated:** maps show "© OpenStreetMap", the basemap credit and a "Sources and licences" link; pages without a map get one short footer line; the full notices (Copernicus, ODbL, data dump offer) live on `/data`. GPX files keep their notices. | 2026-12-30 |
+| Q7 (revised) | **No local routes.** The focus is major named multi-day routes; D4 is removed. | 2026-12-30 |
+| — | **Accounts wait for the shared Questionable Focus sign-in** at `auth.questionablefocus.com`, which the user is building in a separate repo. | 2026-12-30 |
+| — | **Next countries: the USA's long trails**, starting with the Pacific Crest Trail (D6). | 2026-12-30 |
