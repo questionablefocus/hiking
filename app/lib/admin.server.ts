@@ -1,6 +1,8 @@
 import { createContext, data, RouterContextProvider } from "react-router";
 
-import type { SignedInAdmin } from "../../workers/admin-gate";
+export interface SignedInAdmin {
+  email: string;
+}
 
 /** The admin the Worker's gate signed in (workers/admin-gate.ts). Only admin requests that passed the gate carry one. */
 const signedInAdminContext = createContext<SignedInAdmin | null>(null);

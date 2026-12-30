@@ -38,11 +38,9 @@ async function fetchSigningKeys(teamDomain: string): Promise<SigningKeys> {
   const response = await fetch(`https://${teamDomain}/cdn-cgi/access/certs`);
   if (!response.ok) throw new Error(`Access signing keys: HTTP ${response.status}`);
   const { keys } = await response.json<{ keys?: PublishedKey[] }>();
-  const rsaKeys = (keys ?? []).filter((key) => key.kty === "RSA" && key.kid);
+  const rsaKeys = (keys ?? []).filter((key): key is PublishedKey & { kid: string } => key.kty === "RSA" && !!key.kid);
   const imported = await Promise.all(
-    rsaKeys.map(
-      async (key) => [key.kid!, await crypto.subtle.importKey("jwk", key, RS256, false, ["verify"])] as const,
-    ),
+    rsaKeys.map(async (key) => [key.kid, await crypto.subtle.importKey("jwk", key, RS256, false, ["verify"])] as const),
   );
   const byKeyId = new Map(imported);
   return { byKeyId, fetchedAt: Date.now() };

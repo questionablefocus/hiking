@@ -1,6 +1,7 @@
 import type { RequestHandler, RouterContextProvider } from "react-router";
 
-import { isAdminRequest, serveAdminRequest, type SignedInAdmin } from "./admin-gate";
+import type { SignedInAdmin } from "../app/lib/admin.server";
+import { isAdminRequest, serveAdminRequest } from "./admin-gate";
 import { handleBasemapRequest } from "./basemap-tiles";
 import { servePage } from "./page-cache";
 

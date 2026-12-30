@@ -1,4 +1,5 @@
-import { type AccessApplication, type AccessIdentity, verifyAccessToken } from "./access-jwt";
+import type { SignedInAdmin } from "../app/lib/admin.server";
+import { type AccessApplication, verifyAccessToken } from "./access-jwt";
 
 /**
  * The gate in front of the admin (`/admin`, `/admin/*`, its `.data` requests and `/api/admin/*`). Cloudflare Access
@@ -15,9 +16,7 @@ const ACCESS_TOKEN_HEADER = "Cf-Access-Jwt-Assertion";
 /** Only a Worker running on this machine answers these; no deployed Worker can be reached by them. */
 const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-export const ADMIN_CACHE_CONTROL = "private, no-store";
-
-export type SignedInAdmin = AccessIdentity;
+const ADMIN_CACHE_CONTROL = "private, no-store";
 
 type AdminCheck = { admin: SignedInAdmin } | { refusedWith: 403 | 404 };
 

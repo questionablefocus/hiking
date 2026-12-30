@@ -8,10 +8,6 @@ export function meta(): Route.MetaDescriptors {
   return [{ title: "Admin · Hiking" }, { name: "robots", content: "noindex, nofollow" }];
 }
 
-export function headers(): HeadersInit {
-  return { "Cache-Control": "private, no-store" };
-}
-
 export function loader({ context }: Route.LoaderArgs) {
   return { email: requireAdmin(context).email };
 }
