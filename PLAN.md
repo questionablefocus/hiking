@@ -373,16 +373,19 @@ Steps:
   - labels: "Hostels and albergues" (albergues are plain `tourism=hostel` in OSM), and the bothy category renamed for outside the UK
   - huts for the TMB refuges
 
-**D6. The USA's long trails** *(next; started 2026-12-30)*
+**D6. The USA's long trails** *(live 2026-12-30; follow-ups in progress)*
 The user's choice for the next country: the big US long-distance trails, starting with the **Pacific Crest Trail**. Default set (amendable, Q37): the Triple Crown — **Pacific Crest Trail** (~4,270 km), **Appalachian Trail** (~3,520 km), **Continental Divide Trail** (~5,000 km) — plus the **John Muir Trail** as a PCT-linked route if it joins cleanly.
 - [x] **Spike** *(PR #149, `data-spike/d6/FINDINGS.md`)*: all four trails join into one line with no gaps (PCT −1.3%, CDT −0.8%, JMT −0.9%, AT −4.0% against official figures). A 5 km places corridor is about 4.7k rows; the first load is about 22k rows over 2–3 days.
-- [ ] Build and roll out within the budgets in 1.14, like D5:
-  - routes: PCT, AT, CDT and JMT (its own route); 16 named CDT alternates as variants; the Columbus Route left out (83 km gap)
-  - places: a 5 km trail corridor for places to stay, a new Shelters category and water, plus a 20 km corridor for resupply (shops, post offices), all in the first load. The corridor is only an import filter; places store no route IDs.
-  - a partial index for US rows in the shared places database, so lookups along US trails don't read the European rows
-  - thru-hike length (beyond 40 planner days) shown in months, with a slower allowance for the AT (about 5–6 months)
-  - no planner day limit: a whole-trail plan must work (see A8)
+- [x] **Built and live** *(PRs #153, #155, #156, #158–#160, #162, #163, #166, #168, #171, #176–#178)*:
+  - routes: the PCT (4,210 km, about 5 months), the AT (3,395 km, about 5½ months, pace factor 1.25), the CDT (4,833 km, 16 named alternates as variants) and the JMT as its own route. The Columbus Route is left out (83 km gap). Weekly import on Wednesdays.
+  - places: a 5 km corridor for places to stay, Shelters and water, and 20 km for shops and post offices (9,260 places). The corridor is only an import filter; places store no route IDs. A partial index keeps US lookups off the European rows (a whole-PCT water lookup reads 1,372 rows, not 12k+).
+  - long rows are also written as 50 km sections, so a lookup near a night reads only 1–2 of them (under 1 ms CPU)
   - km stays the default unit everywhere
+- [ ] Load the remaining 4,261 US places (the scheduled job, within the daily budget).
+- [ ] Long routes (over ~1,000 km): the route page looks places up a stretch at a time, never the whole route (a whole-PCT lookup took ~220 ms CPU).
+- [ ] Resupply: shops and post offices shown up to 20 km from the trail, with their distance off it.
+- [ ] Slugs: dashes become hyphens ("A–B" → "a-b"); old slugs redirect.
+- [ ] Planner: offer Shelters and Post offices on US routes.
 - Later: other US National Scenic Trails, Ireland and others as needed. All routes go into `core`, all places into the shared places database.
 
 ### App track
@@ -597,3 +600,5 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | **US place lookups use a partial index** in the shared places database, not a separate database. | 2026-12-30 |
 | — | **Short routes hidden:** main routes under 8 km are left out of browsing and search (the focus is multi-day routes). Their pages stay reachable by link. | 2026-12-30 |
 | — | **No planner day limit** (replaces the 40 walking days from planner v2): a whole PCT, AT or CDT plan must work. | 2026-12-30 |
+| — | **Very long routes are looked up a stretch at a time**: no whole-route places lookups on routes over ~1,000 km (CPU limit). | 2026-12-30 |
+| — | **Resupply is shown up to 20 km** from the trail, the corridor it's loaded for; other place kinds stay at 5 km. | 2026-12-30 |
