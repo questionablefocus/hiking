@@ -12,6 +12,7 @@ export default [
   route("api/routes/:slug/profile", "routes/api.route-profile.ts"),
   route("api/routes/:slug/gpx", "routes/api.route-gpx.ts"),
   route("api/routes/:slug/places", "routes/api.route-places.ts"),
+  route("api/overview/:file", "routes/api.overview-file.ts"),
   route("api/plans", "routes/api.plans.ts"),
   route("plans/:id", "routes/saved-plan.tsx"),
 ] satisfies RouteConfig;

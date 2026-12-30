@@ -1,4 +1,4 @@
-import type { BoundingBox, RouteKind } from "./route-data";
+import { type BoundingBox, NETWORK_FILTERS, type NetworkFilter, type RouteKind } from "./route-data";
 import type { RouteFilters } from "./routes.server";
 
 const ROUTE_KINDS: RouteKind[] = ["route", "stage", "variant"];
@@ -40,6 +40,12 @@ function parseKind(value: string | null): RouteKind {
   throw new InvalidRouteFilter(`kind must be one of ${ROUTE_KINDS.join(", ")}`);
 }
 
+function parseNetwork(value: string | null): NetworkFilter | undefined {
+  if (value === null || value === "") return undefined;
+  if (NETWORK_FILTERS.includes(value as NetworkFilter)) return value as NetworkFilter;
+  throw new InvalidRouteFilter(`network must be one of ${NETWORK_FILTERS.join(", ")}`);
+}
+
 function parseLimit(value: string | null): number | undefined {
   const limit = parseNonNegativeNumber("limit", value);
   if (limit === undefined) return undefined;
@@ -53,7 +59,8 @@ function kilometresToMetres(kilometres: number | undefined): number | undefined 
 }
 
 /**
- * Reads `GET /api/routes` query parameters: bbox, q, minKm, maxKm, maxAscent (metres), loop, kind and limit.
+ * Reads `GET /api/routes` query parameters: bbox, q, minKm, maxKm, maxAscent (metres), loop, network (national or
+ * regional), kind and limit.
  * Throws InvalidRouteFilter with a message for the caller if one is malformed.
  */
 export function routeFiltersFromSearchParams(params: URLSearchParams): RouteFilters {
@@ -64,6 +71,7 @@ export function routeFiltersFromSearchParams(params: URLSearchParams): RouteFilt
     maxDistanceM: kilometresToMetres(parseNonNegativeNumber("maxKm", params.get("maxKm"))),
     maxAscentM: parseNonNegativeNumber("maxAscent", params.get("maxAscent")),
     roundtrip: parseLoop(params.get("loop")),
+    network: parseNetwork(params.get("network")),
     kind: parseKind(params.get("kind")),
     limit: parseLimit(params.get("limit")),
   };

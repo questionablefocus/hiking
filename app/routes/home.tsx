@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { useLoaderData, useNavigate, useNavigation, useSearchParams } from "react-router";
+import {
+  type ShouldRevalidateFunctionArgs,
+  useLoaderData,
+  useNavigate,
+  useNavigation,
+  useSearchParams,
+} from "react-router";
 
 import { AppHeader } from "~/components/AppHeader";
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
@@ -8,11 +14,10 @@ import { HikingMap } from "~/components/HikingMap";
 import { RouteList } from "~/components/RouteList";
 import { RoutePanel } from "~/components/RoutePanel";
 import { RouteSearchForm } from "~/components/RouteSearchForm";
-import { type BoundingBox, DEFAULT_ROUTE_LIST_LIMIT } from "~/lib/route-data";
-import { InvalidRouteFilter, routeFiltersFromSearchParams } from "~/lib/route-filters";
-import { listRoutes, type RouteFilters } from "~/lib/routes.server";
-import { useRouteLines } from "~/lib/use-route-lines";
-import { routesInViewQuery, useRoutesInView } from "~/lib/use-routes-in-view";
+import type { BoundingBox } from "~/lib/route-data";
+import { browseCriteriaFrom, browseRoutes, ROUTES_PER_PAGE, routeSummaryOf } from "~/lib/route-overview";
+import { loadCurrentOverview } from "~/lib/route-overview.server";
+import { hasLoadedOverviewRoutes, type ResultsScope, useOverviewBrowsing } from "~/lib/use-overview-browsing";
 
 import type { Route } from "./+types/home";
 
@@ -26,28 +31,26 @@ export function meta(): Route.MetaDescriptors {
   ];
 }
 
-/** Filters from the query string. Malformed ones are ignored rather than failing the page. */
-function filtersFrom(searchParams: URLSearchParams): RouteFilters {
-  try {
-    return routeFiltersFromSearchParams(searchParams);
-  } catch (error) {
-    if (error instanceof InvalidRouteFilter) return {};
-    throw error;
-  }
-}
-
 /**
- * Main routes matching the search and filters in the query string, anywhere. Once the map has loaded, the page
- * narrows the list to the map view (useRoutesInView), unless it's showing a name search: a search covers
- * everywhere, so a route can be found without first finding it on the map.
+ * The first page of main routes matching the search and filters, anywhere, from the browsing overview (no D1
+ * reads). Once its JavaScript has loaded, the page browses every route in the browser (useOverviewBrowsing). No
+ * overview files means the routes import hasn't written an overview yet: the page says so instead of failing.
  */
 export async function loader({ request }: Route.LoaderArgs) {
-  const filters = filtersFrom(new URL(request.url).searchParams);
-  const routes = await listRoutes({ ...filters, kind: "route", bbox: undefined });
-  return { routes, isNameSearch: Boolean(filters.nameQuery) };
+  const overview = await loadCurrentOverview();
+  const matching = overview ? browseRoutes(overview.routes, browseCriteriaFrom(new URL(request.url).searchParams)) : [];
+  return {
+    overviewFiles: overview?.files ?? null,
+    firstPage: matching.slice(0, ROUTES_PER_PAGE).map(routeSummaryOf),
+    matchingCount: matching.length,
+  };
 }
 
-type ResultsScope = "search" | "view" | "everywhere";
+/** Once every route has arrived, a change of search or filters is worked out in the browser, with no request. */
+export function shouldRevalidate({ currentUrl, nextUrl, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
+  const isSearchChange = currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search;
+  return isSearchChange && hasLoadedOverviewRoutes() ? false : defaultShouldRevalidate;
+}
 
 const RESULTS_SCOPE_TEXT: Record<ResultsScope, { where: string; ifNone: string }> = {
   search: { where: " matching your search", ifNone: "No routes match your search. Try another name or other filters." },
@@ -57,23 +60,42 @@ const RESULTS_SCOPE_TEXT: Record<ResultsScope, { where: string; ifNone: string }
 
 function ResultsSummary({ count, scope }: { count: number; scope: ResultsScope }) {
   const { where, ifNone } = RESULTS_SCOPE_TEXT[scope];
-  const howMany = count >= DEFAULT_ROUTE_LIST_LIMIT ? `The first ${count}` : String(count);
   return (
     <output aria-live="polite" className="block px-4 pb-2 text-sm text-stone-700">
-      {count === 0 ? ifNone : `${howMany} ${count === 1 ? "route" : "routes"}${where}`}
+      {count === 0 ? ifNone : `${count} ${count === 1 ? "route" : "routes"}${where}`}
     </output>
   );
 }
 
+function NoOverviewYet() {
+  return (
+    <p className="mx-4 mb-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+      The routes aren't ready to browse yet: they're added after the next routes import. Please try again later.
+    </p>
+  );
+}
+
+function ShowMoreButton({ remaining, onShowMore }: { remaining: number; onShowMore: () => void }) {
+  return (
+    <div className="px-4 py-3">
+      <button
+        type="button"
+        onClick={onShowMore}
+        className="flex min-h-11 w-full items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100"
+      >
+        {`Show ${Math.min(ROUTES_PER_PAGE, remaining)} more of ${remaining}`}
+      </button>
+    </div>
+  );
+}
+
 export default function Home() {
-  const { routes: matchingRoutes, isNameSearch } = useLoaderData<typeof loader>();
+  const serverRendered = useLoaderData<typeof loader>();
   const [searchParams] = useSearchParams();
   const [mapView, setMapView] = useState<BoundingBox | null>(null);
-  const inView = useRoutesInView(mapView && !isNameSearch ? routesInViewQuery(searchParams, mapView) : null);
-  const routes = (!isNameSearch && inView.routes) || matchingRoutes;
-  const isLoading = useNavigation().state === "loading" || inView.isLoading;
+  const browsing = useOverviewBrowsing(serverRendered, searchParams, mapView);
+  const isLoading = useNavigation().state === "loading";
   const navigate = useNavigate();
-  const routeLines = useRouteLines(routes);
 
   return (
     <div className="flex h-dvh flex-col">
@@ -82,11 +104,15 @@ export default function Home() {
         <RoutePanel>
           <RouteSearchForm />
           <div aria-busy={isLoading} className={isLoading ? "opacity-60 transition-opacity" : undefined}>
-            <ResultsSummary
-              count={routes.length}
-              scope={isNameSearch ? "search" : inView.routes ? "view" : "everywhere"}
-            />
-            <RouteList routes={routes} />
+            {serverRendered.overviewFiles ? (
+              <ResultsSummary count={browsing.totalCount} scope={browsing.scope} />
+            ) : (
+              <NoOverviewYet />
+            )}
+            <RouteList routes={browsing.routes} />
+            {browsing.showMore && (
+              <ShowMoreButton remaining={browsing.totalCount - browsing.routes.length} onShowMore={browsing.showMore} />
+            )}
           </div>
           <div className="px-4 py-3">
             <ElevationCredit />
@@ -95,7 +121,7 @@ export default function Home() {
         </RoutePanel>
         <main className="relative min-w-0 flex-1">
           <HikingMap
-            routeLines={routeLines}
+            routeLines={browsing.lines}
             onViewChange={setMapView}
             onRouteSelect={(slug) => navigate(`/routes/${slug}`)}
           />

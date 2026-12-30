@@ -2,6 +2,16 @@
 
 export type RouteKind = "route" | "stage" | "variant";
 
+/** OSM `network` codes of international and national trails; every other route is regional. */
+export const NATIONAL_NETWORK_CODES = ["iwn", "nwn"] as const;
+export const NETWORK_FILTERS = ["national", "regional"] as const;
+/** National covers international trails too; regional is everything else (including routes with no network). */
+export type NetworkFilter = (typeof NETWORK_FILTERS)[number];
+
+export function isNationalNetwork(network: string | null): boolean {
+  return (NATIONAL_NETWORK_CODES as readonly (string | null)[]).includes(network);
+}
+
 /** How many routes a list returns unless asked for fewer or more. */
 export const DEFAULT_ROUTE_LIST_LIMIT = 50;
 
@@ -64,8 +74,11 @@ export interface RouteGeometry {
   geometry: { type: "MultiLineString"; coordinates: Position[][] };
 }
 
-/** Route lines for the map, each tagged with the route it belongs to. */
+/**
+ * Route lines for the map, each tagged with the route it belongs to. `regional` lines (when browsing every route)
+ * are drawn lighter; a line without it is drawn bold.
+ */
 export interface RouteLines {
   type: "FeatureCollection";
-  features: (RouteGeometry & { properties: RouteLink })[];
+  features: (RouteGeometry & { properties: { slug: string; regional?: boolean } })[];
 }

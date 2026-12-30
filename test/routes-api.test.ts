@@ -18,6 +18,11 @@ async function fetchRoute(slug: string) {
   return { response, body: await response.json<{ route: RouteDetail; error?: string }>() };
 }
 
+async function listedSlugs(query: string): Promise<string[]> {
+  const response = await exports.default.fetch(`https://hiking.test/api/routes${query}`);
+  return (await response.json<{ routes: { slug: string }[] }>()).routes.map((route) => route.slug).toSorted();
+}
+
 describe("GET /api/routes", () => {
   it("finds the South Downs Way by name, with its distance, ascent and walking time", async () => {
     const { response, body } = await listRoutes("q=south downs");
@@ -90,6 +95,15 @@ describe("GET /api/routes", () => {
       expect(body.error).toBeTruthy();
     },
   );
+  it("narrows routes to national or regional trails, which between them are all the routes", async () => {
+    const national = await listedSlugs("?network=national");
+    const regional = await listedSlugs("?network=regional");
+
+    expect(national).toContain("south-downs-way");
+    expect(regional).not.toContain("south-downs-way");
+    expect([...national, ...regional].toSorted()).toEqual(await listedSlugs(""));
+    expect((await exports.default.fetch("https://hiking.test/api/routes?network=sideways")).status).toBe(400);
+  });
 });
 
 describe("GET /api/routes/:slug", () => {

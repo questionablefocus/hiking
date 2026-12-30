@@ -23,9 +23,7 @@ async function loadRouteLines(routes: RouteSummary[]): Promise<RouteLines> {
   return {
     type: "FeatureCollection",
     features: geometries.flatMap((geometry, index) =>
-      geometry.status === "fulfilled"
-        ? [{ ...geometry.value, properties: { slug: routes[index].slug, name: routes[index].name } }]
-        : [],
+      geometry.status === "fulfilled" ? [{ ...geometry.value, properties: { slug: routes[index].slug } }] : [],
     ),
   };
 }

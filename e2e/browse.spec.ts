@@ -27,10 +27,11 @@ test("searching by name lists the route with its distance, ascent and recommende
   await expect(routeList(page)).toContainText("163.6 km · 3,929 m ascent · 7 days");
 });
 
-test("the map shows the routes in view as lines, and the list follows the map", async ({ page }) => {
+test("the map shows every route as a line, and the list follows the map", async ({ page }) => {
   await page.goto("/");
   await waitForRouteLinesOnMap(page);
   await expect(page.getByText("9 routes in this area")).toBeVisible();
+  await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "9");
 
   const zoomIn = page.getByRole("button", { name: "Zoom in" });
   await zoomIn.click();
@@ -38,7 +39,53 @@ test("the map shows the routes in view as lines, and the list follows the map", 
   await zoomIn.click();
 
   await expect(page.getByText(/^[1-8] routes? in this area$/)).toBeVisible();
-  await expect(page.getByTestId("map")).not.toHaveAttribute("data-route-lines", "9");
+  await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "9");
+});
+
+test("moving the map or changing a filter asks the server for nothing: every route and its line arrive once", async ({
+  page,
+}) => {
+  const serverRequests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/") || path.endsWith(".data")) serverRequests.push(path);
+  });
+  await page.goto("/");
+  await waitForRouteLinesOnMap(page);
+  await expect(page.getByText("9 routes in this area")).toBeVisible();
+
+  const zoomIn = page.getByRole("button", { name: "Zoom in" });
+  await zoomIn.click();
+  await zoomIn.click();
+  await expect(page.getByText(/^[1-8] routes? in this area$/)).toBeVisible();
+  await openFilters(page);
+  await page.getByRole("group", { name: "Route type" }).getByText("Linear", { exact: true }).click();
+  await expect(page).toHaveURL(/loop=false/);
+
+  expect(serverRequests.toSorted()).toEqual([
+    expect.stringMatching(/^\/api\/overview\/route-lines-[0-9a-f]{12}\.geojson$/),
+    expect.stringMatching(/^\/api\/overview\/routes-[0-9a-f]{12}\.json$/),
+  ]);
+});
+
+test("a name search narrows the map to the routes it finds", async ({ page }) => {
+  await page.goto("/");
+  await waitForRouteLinesOnMap(page);
+  await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "9");
+
+  await page.getByRole("searchbox", { name: "Search routes by name" }).fill("south downs");
+
+  await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "1");
+});
+
+test("the trails filter shows national or regional routes", async ({ page }) => {
+  await page.goto("/");
+  await openFilters(page);
+
+  await page.getByRole("group", { name: "Trails" }).getByText("Regional", { exact: true }).click();
+
+  await expect(page).toHaveURL(/network=regional/);
+  await expect(page.getByText(/^No routes (in this area|match these filters)/)).toBeVisible();
 });
 
 test("filters narrow the list by distance, ascent and route type", async ({ page }) => {

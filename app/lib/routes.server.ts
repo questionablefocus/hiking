@@ -4,6 +4,8 @@ import { readCachedText, writeCachedText } from "./edge-cache.server";
 import {
   type BoundingBox,
   DEFAULT_ROUTE_LIST_LIMIT,
+  NATIONAL_NETWORK_CODES,
+  type NetworkFilter,
   type LengthShare,
   type RouteDetail,
   type RouteGeometry,
@@ -23,6 +25,8 @@ export interface RouteFilters {
   maxDistanceM?: number;
   maxAscentM?: number;
   roundtrip?: boolean;
+  /** National and international trails, or the rest. */
+  network?: NetworkFilter;
   kind?: RouteKind;
   limit?: number;
 }
@@ -115,6 +119,11 @@ function routeListQuery(filters: RouteFilters): { sql: string; values: (string |
   if (filters.maxDistanceM !== undefined) addCondition("routes.distance_m <= ?", filters.maxDistanceM);
   if (filters.maxAscentM !== undefined) addCondition("routes.ascent_m <= ?", filters.maxAscentM);
   if (filters.roundtrip !== undefined) addCondition("routes.roundtrip = ?", filters.roundtrip ? 1 : 0);
+  const nationalCodes = NATIONAL_NETWORK_CODES.map(() => "?").join(", ");
+  if (filters.network === "national") addCondition(`routes.network IN (${nationalCodes})`, ...NATIONAL_NETWORK_CODES);
+  if (filters.network === "regional") {
+    addCondition(`(routes.network IS NULL OR routes.network NOT IN (${nationalCodes}))`, ...NATIONAL_NETWORK_CODES);
+  }
 
   const searchExpression = filters.nameQuery ? nameSearchExpression(filters.nameQuery) : null;
   if (searchExpression) addCondition("routes_fts MATCH ?", searchExpression);
