@@ -16,7 +16,7 @@ import { RouteList } from "~/components/RouteList";
 import { RoutePanel } from "~/components/RoutePanel";
 import { RouteSearchForm } from "~/components/RouteSearchForm";
 import type { BoundingBox } from "~/lib/route-data";
-import { browseCriteriaFrom, browseRoutes, ROUTES_PER_PAGE, routeSummaryOf } from "~/lib/route-overview";
+import { browseCriteriaFrom, browseRoutes, listedRoutesOf, ROUTES_PER_PAGE } from "~/lib/route-overview";
 import { loadCurrentOverview } from "~/lib/route-overview.server";
 import { hasLoadedOverviewRoutes, type ResultsScope, useOverviewBrowsing } from "~/lib/use-overview-browsing";
 
@@ -39,10 +39,12 @@ export function meta(): Route.MetaDescriptors {
  */
 export async function loader({ request }: Route.LoaderArgs) {
   const overview = await loadCurrentOverview();
-  const matching = overview ? browseRoutes(overview.routes, browseCriteriaFrom(new URL(request.url).searchParams)) : [];
+  const criteria = browseCriteriaFrom(new URL(request.url).searchParams);
+  const matching = overview ? browseRoutes(overview.routes, criteria) : [];
+  const firstPage = matching.slice(0, ROUTES_PER_PAGE);
   return {
     overviewFiles: overview?.files ?? null,
-    firstPage: matching.slice(0, ROUTES_PER_PAGE).map(routeSummaryOf),
+    firstPage: listedRoutesOf(firstPage, criteria.nameQuery),
     matchingCount: matching.length,
   };
 }

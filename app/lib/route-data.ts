@@ -86,6 +86,9 @@ export interface RouteGeometry {
   geometry: { type: "MultiLineString"; coordinates: Position[][] };
 }
 
+/** A route in a list, with the part a name search found it by, if it was one of its parts. */
+export type ListedRoute = RouteSummary & { matchedPart?: string };
+
 /**
  * Route lines for the map, each tagged with the route it belongs to. `regional` lines (when browsing every route)
  * are drawn lighter; a line without it is drawn bold.

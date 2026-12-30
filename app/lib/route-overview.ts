@@ -3,6 +3,7 @@ import {
   DEFAULT_ROUTE_LIST_LIMIT,
   isNationalNetwork,
   type RouteGeometry,
+  type ListedRoute,
   type RouteLines,
   type RouteSummary,
 } from "./route-data";
@@ -30,6 +31,11 @@ export interface OverviewRoute {
   roundtrip: boolean;
   bbox: BoundingBox;
   walkingSeconds: number | null;
+  /**
+   * Its stages', sections' and variants' names, without the route's name in front ("Section 03"), stages first.
+   * Missing from an entry another country's run wrote before part names were in the overview.
+   */
+  partNames?: string[];
 }
 
 /** The current overview's browsing files, as named in overview/current.json (keys without "overview/"). */
@@ -61,10 +67,57 @@ function wordsOf(text: string): string[] {
   return searchable(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
-/** Whether every word typed starts a word of the route's name, local name or ref (the D1 name search's rule). */
-function matchesName(route: Pick<OverviewRoute, "name" | "localName" | "ref">, nameQuery: string): boolean {
-  const routeWords = wordsOf(`${route.name} ${route.localName ?? ""} ${route.ref ?? ""}`);
-  return wordsOf(nameQuery).every((typed) => routeWords.some((word) => word.startsWith(typed)));
+/** A route's words for name search, worked out once per route: its name, local name and ref's, and each part's. */
+interface SearchWords {
+  own: string[];
+  parts: { name: string; words: string[] }[];
+}
+
+const searchWordsByRoute = new WeakMap<OverviewRoute, SearchWords>();
+
+function searchWordsOf(route: OverviewRoute): SearchWords {
+  let words = searchWordsByRoute.get(route);
+  if (!words) {
+    words = {
+      own: wordsOf(`${route.name} ${route.localName ?? ""} ${route.ref ?? ""}`),
+      parts: (route.partNames ?? []).map((name) => ({ name, words: wordsOf(name) })),
+    };
+    searchWordsByRoute.set(route, words);
+  }
+  return words;
+}
+
+/** A typed word this long or longer can find a route by one of its parts; shorter ones ("to", "s") would match most. */
+const SHORTEST_PART_SEARCH_WORD = 3;
+
+function startsSome(words: string[], typed: string): boolean {
+  return words.some((word) => word.startsWith(typed));
+}
+
+/**
+ * How a route matches the typed words (each must start a word): by its name, local name or ref (`{}`), or by them
+ * and one of its
+ * parts' names, if a typed word of 3 letters or more is in that part (`{ part }`: "pennine edale" or just "edale"
+ * finds the Pennine Way by its stage "Edale to Crowden"). Null if it doesn't match.
+ */
+function nameMatchOf(route: OverviewRoute, typedWords: string[]): { part?: string } | null {
+  const { own, parts } = searchWordsOf(route);
+  if (typedWords.every((typed) => startsSome(own, typed))) return {};
+  const part = parts.find(
+    ({ words }) =>
+      typedWords.every((typed) => startsSome(own, typed) || startsSome(words, typed)) &&
+      typedWords.some((typed) => typed.length >= SHORTEST_PART_SEARCH_WORD && startsSome(words, typed)),
+  );
+  return part ? { part: part.name } : null;
+}
+
+/** Overview routes as the route list shows them, noting the part a name search found each by. */
+export function listedRoutesOf(routes: OverviewRoute[], nameQuery: string | undefined): ListedRoute[] {
+  const typedWords = nameQuery ? wordsOf(nameQuery) : [];
+  return routes.map((route) => {
+    const matchedPart = typedWords.length > 0 ? nameMatchOf(route, typedWords)?.part : undefined;
+    return matchedPart ? { ...routeSummaryOf(route), matchedPart } : routeSummaryOf(route);
+  });
 }
 
 function overlaps([west, south, east, north]: BoundingBox, [viewWest, viewSouth, viewEast, viewNorth]: BoundingBox) {
@@ -93,10 +146,10 @@ export function routesInView(routes: OverviewRoute[], view: BoundingBox): Overvi
   return routes.filter((route) => overlaps(route.bbox, view));
 }
 
-function matches(route: OverviewRoute, criteria: BrowseCriteria): boolean {
-  const { bbox, nameQuery, minDistanceM, maxDistanceM, maxAscentM, roundtrip, network } = criteria;
+function matches(route: OverviewRoute, criteria: BrowseCriteria, typedWords: string[]): boolean {
+  const { bbox, minDistanceM, maxDistanceM, maxAscentM, roundtrip, network } = criteria;
   if (bbox && !overlaps(route.bbox, bbox)) return false;
-  if (nameQuery && !matchesName(route, nameQuery)) return false;
+  if (typedWords.length > 0 && !nameMatchOf(route, typedWords)) return false;
   if (minDistanceM !== undefined && route.distanceM < minDistanceM) return false;
   if (maxDistanceM !== undefined && route.distanceM > maxDistanceM) return false;
   if (maxAscentM !== undefined && (route.ascentM === null || route.ascentM > maxAscentM)) return false;
@@ -109,8 +162,9 @@ const byName = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
 /** The routes matching the criteria: national and international trails first, then by name. */
 export function browseRoutes(routes: OverviewRoute[], criteria: BrowseCriteria): OverviewRoute[] {
+  const typedWords = criteria.nameQuery ? wordsOf(criteria.nameQuery) : [];
   return routes
-    .filter((route) => matches(route, criteria))
+    .filter((route) => matches(route, criteria, typedWords))
     .toSorted(
       (a, b) =>
         Number(isNationalNetwork(b.network)) - Number(isNationalNetwork(a.network)) || byName.compare(a.name, b.name),
