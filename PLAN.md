@@ -454,6 +454,7 @@ The user decides; the app shows the options.
 - [x] Editing a book refreshes cached pages: a trigger-maintained change counter is part of the page cache's data version.
 - [x] Starter drafts seeded: England's National Trails (15 routes; the Pennine Bridleway isn't in OSM as a walking route), the Caminos to Santiago (6), London's Capital Ring and LOOP (2).
 - [ ] The user edits and publishes the starter books.
+- [ ] A map on each book page showing the book's routes, using the map-page layout (A7).
 
 ### Later
 - **Accounts:** saved plans and "My plans" (provider to decide then). Also remembered place-type preferences (A3.1).
@@ -475,9 +476,6 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 > Answer:
 
 **Q35. Places outside the UK:** on the free plan, new countries start with places to stay plus water only, because shops, cafés and pubs are most of the rows. OK?
-> Answer:
-
-**Q36. A map on route book pages?** Book pages are ordinary scrolling pages for now. A map of the book's routes would reuse the overview route lines (no extra D1 reads) and make them map pages.
 > Answer:
 
 ---
@@ -548,3 +546,4 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | Merged duplicate stages use the clean slug; the old one redirects. D5 titles use English common names, with the local OSM name as a subtitle. | 2026-12-30 |
 | — | **Pages are cached at the edge**, keyed on URL, deployed version and data version; pages carry no per-user state. Cold uncached renders stay over 10 ms CPU, accepted while every request succeeds; pre-rendering to R2 waits until CPU-limit errors appear. | 2026-12-30 |
 | — | **A6 route books:** `/admin` behind Cloudflare Access with the user as the only admin, signing in by emailed one-time code. Starter books are seeded as drafts. No cover images for now. | 2026-12-30 |
+| Q36 | **Route book pages get a map** of the book's routes, drawn from the overview route lines, with the map-page layout. | 2026-12-30 |
