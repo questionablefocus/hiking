@@ -166,3 +166,21 @@ describe("GET /api/routes/:slug/places", () => {
     expect((await placesAlong("no-such-route")).response.status).toBe(404);
   });
 });
+
+describe("resupply further off the route", () => {
+  it("shops and post offices can be looked up as far as 20 km away", async () => {
+    const response = await exports.default.fetch(
+      "https://hiking.test/api/routes/south-downs-way/places?radius=20000&categories=shop,post_office",
+    );
+
+    expect(response.status).toBe(200);
+  });
+
+  it("other kinds of place only as far as 5 km", async () => {
+    const response = await exports.default.fetch(
+      "https://hiking.test/api/routes/south-downs-way/places?radius=20000&categories=shop,campsite",
+    );
+
+    expect(response.status).toBe(400);
+  });
+});
