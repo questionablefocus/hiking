@@ -13,12 +13,12 @@ from .country_extract import (
     filter_to_places_and_boundary,
     region_source,
 )
-from .d1 import PlacesDatabase, Target, places_database
+from .d1 import Target, places_database
 from .diff import PlacesDiff
 from .extract import extract_places
 from .load import DEFAULT_MAX_ROWS_WRITTEN, LoadReport, load_places
 from .place import Place
-from .schedule import LATEST_RUN_SQL, why_due
+from .schedule import latest_run_of, why_due
 from .sql import ImportRun
 
 
@@ -29,7 +29,7 @@ def main(argv: list[str] | None = None) -> None:
     database = places_database(arguments.target)
     source = run_source(countries)
     if arguments.only_if_due:
-        reason = why_due(_latest_run(database), source, now=started_at)
+        reason = why_due(latest_run_of(database, source), now=started_at)
         if reason is None:
             print("The places are caught up and the weekly import isn't due yet: nothing to do.")
             return
@@ -84,11 +84,6 @@ def extract_countries(countries: list[Country], *, delete_extracts: bool = False
     known_timestamps = [timestamp for timestamp in timestamps if timestamp]
     oldest = min(known_timestamps) if len(known_timestamps) == len(timestamps) else None
     return sorted(places_by_id.values(), key=lambda place: place.id), oldest
-
-
-def _latest_run(database: PlacesDatabase) -> dict | None:
-    rows = database.query(LATEST_RUN_SQL)
-    return rows[0] if rows else None
 
 
 def print_summary(places: list[Place], report: LoadReport) -> None:

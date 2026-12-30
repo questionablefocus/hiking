@@ -72,9 +72,9 @@ def stored_values(place: Place) -> dict[str, SqlValue]:
 def select_places_page_sql(countries: Iterable[str], after_id: str | None, page_size: int) -> str:
     """One page of the live places of these countries, in id order, without imported_at (which the diff ignores)."""
     columns = ", ".join(PLACE_DATA_COLUMNS)
-    conditions = [f"country IN ({', '.join(_literal(country) for country in sorted(countries))})"]
+    conditions = [f"country IN ({', '.join(sql_literal(country) for country in sorted(countries))})"]
     if after_id is not None:
-        conditions.append(f"id > {_literal(after_id)}")
+        conditions.append(f"id > {sql_literal(after_id)}")
     return f"SELECT {columns} FROM places WHERE {' AND '.join(conditions)} ORDER BY id LIMIT {page_size}"
 
 
@@ -94,7 +94,7 @@ def change_scripts(deletes: list[str], upserts: list[Place], run: ImportRun, out
 def _delete_statements(ids: list[str]) -> Iterator[str]:
     prefix, suffix = "DELETE FROM places WHERE id IN (", ");"
     room = MAX_STATEMENT_BYTES - _utf8_length(prefix + suffix)
-    for batch in _batches_by_size((_literal(id) for id in ids), room, separator_bytes=2):
+    for batch in _batches_by_size((sql_literal(id) for id in ids), room, separator_bytes=2):
         yield prefix + ", ".join(batch) + suffix
 
 
@@ -102,7 +102,7 @@ def _upsert_statements(places: list[Place], imported_at: str) -> Iterator[str]:
     prefix = f"INSERT INTO places ({', '.join(PLACE_COLUMNS)}) VALUES\n"
     updates = ", ".join(f"{column} = excluded.{column}" for column in PLACE_COLUMNS if column != "id")
     suffix = f"\nON CONFLICT (id) DO UPDATE SET {updates};"
-    rows = (_row_literal(stored_values(place) | {"imported_at": imported_at}) for place in places)
+    rows = (_rowsql_literal(stored_values(place) | {"imported_at": imported_at}) for place in places)
     room = MAX_STATEMENT_BYTES - _utf8_length(prefix + suffix)
     for batch in _batches_by_size(rows, room, separator_bytes=2):
         yield prefix + ",\n".join(batch) + suffix
@@ -112,9 +112,9 @@ def _record_run_statement(run: ImportRun, outcome: RunOutcome) -> str:
     return (
         "INSERT INTO import_runs "
         "(dataset, source, source_timestamp, started_at, finished_at, row_count, status, pending_changes) "
-        f"VALUES ({_literal(DATASET)}, {_literal(run.source)}, {_literal(run.source_timestamp)}, "
-        f"{_literal(run.started_at)}, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), "
-        f"{outcome.row_count}, {_literal(outcome.status)}, {outcome.pending_changes});"
+        f"VALUES ({sql_literal(DATASET)}, {sql_literal(run.source)}, {sql_literal(run.source_timestamp)}, "
+        f"{sql_literal(run.started_at)}, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), "
+        f"{outcome.row_count}, {sql_literal(outcome.status)}, {outcome.pending_changes});"
     )
 
 
@@ -133,8 +133,8 @@ def _batches_by_size(items: Iterable[str], max_bytes: int, separator_bytes: int)
         yield batch
 
 
-def _row_literal(values: dict[str, SqlValue]) -> str:
-    return "(" + ", ".join(_literal(values[column]) for column in PLACE_COLUMNS) + ")"
+def _rowsql_literal(values: dict[str, SqlValue]) -> str:
+    return "(" + ", ".join(sql_literal(values[column]) for column in PLACE_COLUMNS) + ")"
 
 
 def _storable(value: SqlValue) -> SqlValue:
@@ -142,7 +142,7 @@ def _storable(value: SqlValue) -> SqlValue:
     return value.replace("\x00", "") if isinstance(value, str) else value
 
 
-def _literal(value: SqlValue) -> str:
+def sql_literal(value: SqlValue) -> str:
     if value is None:
         return "NULL"
     if isinstance(value, float):

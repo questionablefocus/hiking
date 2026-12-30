@@ -15,9 +15,16 @@ on:
     # a first load is catching up (the last run stopped at its 40,000-row budget), then weekly once it has.
     # Geofabrik builds its extracts each evening. Only what changed is written.
     # Preview is never imported on a schedule: it shares the account's D1 limits with production.
+    # Two jobs, each on its own schedule (a run of the same extracts decides whether it's due): the UK and Europe,
+    # and the places along the US long trails. They never run at once: they share one concurrency group.
     - cron: "17 4 * * *"
   workflow_dispatch:
     inputs:
+      countries:
+        description: Which import to run
+        type: choice
+        options: [uk-and-europe, us-trails, both]
+        default: uk-and-europe
       target:
         description: Places database to import into
         type: choice
@@ -66,8 +73,8 @@ jobs:
       - run: uv run pytest
 
   import:
-    name: Import places (${{ inputs.target || 'production' }})
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Import places (${{ inputs.target || 'production' }}, UK and Europe)
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.countries != 'us-trails')
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -125,3 +132,43 @@ jobs:
         with:
           path: ${{ env.EXTRACT_CACHE_PATH }}
           key: places-osm-united-kingdom-${{ steps.extract.outputs.md5 }}
+
+  # The places along the US long trails (PLAN D6): 22 state extracts (6.3 GB), each downloaded, cut down to the
+  # trails' corridor and deleted in turn, so the runner never holds more than one. Nothing is cached: they change
+  # daily, and 6.3 GB would crowd the repository's 10 GB cache.
+  import-us:
+    name: Import places (${{ inputs.target || 'production' }}, US trails)
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.countries != 'uk-and-europe')
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: places-import-${{ inputs.target || 'production' }}
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TARGET: ${{ inputs.target || 'production' }}
+      DRY_RUN: ${{ inputs.dry_run || false }}
+      # Half the places budget a day while the UK and Europe's first load still catches up alongside it.
+      MAX_ROWS_WRITTEN: ${{ github.event_name == 'workflow_dispatch' && inputs.max_rows_written || 20000 }}
+      ALLOW_SHRINK: ${{ inputs.allow_shrink || false }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/require-cloudflare-token
+      - uses: ./.github/actions/setup
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          working-directory: pipelines/places
+          enable-cache: true
+      - name: Install osmium-tool
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+      - name: Import
+        working-directory: pipelines/places
+        run: |
+          arguments=(--country us --target "$TARGET" --max-rows-written "$MAX_ROWS_WRITTEN" --delete-extracts)
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then arguments+=(--only-if-due); fi
+          if [ "$DRY_RUN" = "true" ]; then arguments+=(--dry-run); fi
+          if [ "$ALLOW_SHRINK" = "true" ]; then arguments+=(--allow-shrink); fi
+          uv run places-import "${arguments[@]}"
