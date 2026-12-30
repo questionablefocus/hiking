@@ -74,13 +74,20 @@ export interface PlacesQuery {
   categories: PlaceCategory[];
   /** Only places within NEAR_POINT_WINDOW_M of this km mark along the route (a night's stop), if given. */
   nearKm?: number;
+  /** Only places along this stretch of the route, from and to km marks along it (at most MAX_PLACES_STRETCH_KM). */
+  stretchKm?: [number, number];
 }
 
-/** The stretch of the route a query covers, in metres along it: all of it, or a window around a point. */
-function alongRangeOf({ nearKm }: PlacesQuery): [number, number] {
-  return nearKm === undefined
-    ? [0, Infinity]
-    : [nearKm * 1000 - NEAR_POINT_WINDOW_M, nearKm * 1000 + NEAR_POINT_WINDOW_M];
+/** Whether a query covers the whole route, rather than a window around a point or a stretch of it. */
+export function isWholeRouteQuery({ nearKm, stretchKm }: PlacesQuery): boolean {
+  return nearKm === undefined && stretchKm === undefined;
+}
+
+/** The stretch of the route a query covers, in metres along it: all of it, a window around a point, or a stretch. */
+function alongRangeOf({ nearKm, stretchKm }: PlacesQuery): [number, number] {
+  if (nearKm !== undefined) return [nearKm * 1000 - NEAR_POINT_WINDOW_M, nearKm * 1000 + NEAR_POINT_WINDOW_M];
+  if (stretchKm !== undefined) return [stretchKm[0] * 1000, stretchKm[1] * 1000];
+  return [0, Infinity];
 }
 
 /** What the bounding-box queries return: just enough to measure each place against the route. */
@@ -124,7 +131,7 @@ const SECTION_LENGTH_M = 50_000;
 
 /** The chunks of the route a lookup needs: from the sections covering its stretch when it has them, else all. */
 async function loadRouteChunks(route: RouteFiles, query: PlacesQuery): Promise<RouteChunk[] | null> {
-  if (query.nearKm !== undefined && route.distanceM > LONG_ROUTE_M) {
+  if (!isWholeRouteQuery(query) && route.distanceM > LONG_ROUTE_M) {
     const chunks = await loadSectionChunks(route, alongRangeOf(query));
     if (chunks) return chunks;
   }
@@ -292,7 +299,8 @@ async function queryPlacesAlongRoute(
  * Changes whenever either dataset is re-imported, so cached answers never outlive their data. Partial imports count:
  * while a new country's places load over several days, each day's run adds some.
  */
-async function cacheKeyFor(route: RouteFiles, { radiusM, categories, nearKm }: PlacesQuery): Promise<string> {
+async function cacheKeyFor(route: RouteFiles, query: PlacesQuery): Promise<string> {
+  const { radiusM, categories } = query;
   const [routesImport, placesImport] = await Promise.all([latestImportChange("routes"), latestImportChange("places")]);
   return [
     "places-along-route/v4",
@@ -301,8 +309,14 @@ async function cacheKeyFor(route: RouteFiles, { radiusM, categories, nearKm }: P
     placesImport ?? "no-places-import",
     radiusM,
     categories.toSorted().join(","),
-    nearKm === undefined ? "whole-route" : `near-${nearKm}`,
+    stretchKeyOf(query),
   ].join("/");
+}
+
+function stretchKeyOf({ nearKm, stretchKm }: PlacesQuery): string {
+  if (nearKm !== undefined) return `near-${nearKm}`;
+  if (stretchKm !== undefined) return `stretch-${stretchKm[0]}-${stretchKm[1]}`;
+  return "whole-route";
 }
 
 /**
@@ -333,7 +347,7 @@ export async function placesAlongRouteJson(route: RouteFiles, query: PlacesQuery
  */
 function logPlacesLookup(
   route: RouteFiles,
-  { radiusM, categories, nearKm }: PlacesQuery,
+  { radiusM, categories, nearKm, stretchKm }: PlacesQuery,
   outcome: { cache: "hit" | "miss"; rowsRead: number; places?: number },
 ) {
   console.log(
@@ -343,6 +357,7 @@ function logPlacesLookup(
       radiusM,
       categories: categories.join(","),
       nearKm: nearKm ?? null,
+      stretchKm: stretchKm ?? null,
       ...outcome,
     }),
   );

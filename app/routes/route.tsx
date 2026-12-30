@@ -17,6 +17,7 @@ import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { formatDistance, formatHeight, formatMonths, formatWalkingTime } from "~/lib/format";
 import { latestImportRunForRoute } from "~/lib/import-runs.server";
 import { difficultyLabel, surfaceLabel } from "~/lib/osm-tag-labels";
+import { placesStretchesOf } from "~/lib/places-stretches";
 import type { ParentLink, RouteDetail, RouteSummary } from "~/lib/route-data";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { findRouteBySlug } from "~/lib/routes.server";
@@ -181,7 +182,10 @@ export default function RoutePage() {
   const highlightAt = (distanceM: number | null) =>
     setHighlight(distanceM === null ? null : { slug: route.slug, distanceM });
   const locator = routeProfile?.locator ?? null;
-  const placesAlongRoute = usePlacesAlongRoute(route.slug);
+  const placesStretches = useMemo(() => placesStretchesOf(route), [route]);
+  const [placesStretchKey, setPlacesStretchKey] = useState(placesStretches?.[0].key ?? null);
+  const placesStretch = placesStretches?.find((stretch) => stretch.key === placesStretchKey) ?? null;
+  const placesAlongRoute = usePlacesAlongRoute(route.slug, placesStretch);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
 
   return (
@@ -212,6 +216,9 @@ export default function RoutePage() {
             <PlacesAlongRouteSection
               state={placesAlongRoute}
               countries={route.countries}
+              stretches={placesStretches}
+              stretch={placesStretch}
+              onStretchChange={setPlacesStretchKey}
               selectedPlaceId={selectedPlaceId}
               onSelectPlace={setSelectedPlaceId}
             />

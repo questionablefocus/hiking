@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { type DistanceUnits, DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
 import { distanceInUnits, formatRoundDistance, formatShortDistance } from "~/lib/format";
 import { PLACE_CATEGORY_COLOURS, PLACE_CATEGORY_LABELS, type PlaceAlongRoute, placeName } from "~/lib/place-data";
+import type { PlacesStretch } from "~/lib/places-stretches";
 import type { PlacesAlongRoute as PlacesState } from "~/lib/use-places-along-route";
 import { isWebLink } from "~/lib/web-links";
 
@@ -129,10 +130,11 @@ function PlacesList({
   );
 }
 
-function placesSummary(state: PlacesState, units: DistanceUnits): string {
-  const within = `within ${formatRoundDistance(state.radiusM, units)} of the route`;
-  if (state.places === null) return "Choose the kinds of place you'd like to see along the route.";
-  if (state.isLoading && state.places.length === 0) return "Finding places along the route…";
+function placesSummary(state: PlacesState, units: DistanceUnits, stretch: PlacesStretch | null): string {
+  const along = stretch ? `along ${stretch.label}` : "along the route";
+  const within = `within ${formatRoundDistance(state.radiusM, units)} of the route${stretch ? ` ${along}` : ""}`;
+  if (state.places === null) return `Choose the kinds of place you'd like to see ${along}.`;
+  if (state.isLoading && state.places.length === 0) return `Finding places ${along}…`;
   const count = state.places.length;
   if (count === 0) return `Nothing ${within}. Try a wider distance or other kinds of place.`;
   return `${count} ${count === 1 ? "place" : "places"} ${within}, in the order you reach them`;
@@ -142,15 +144,53 @@ function placesSummary(state: PlacesState, units: DistanceUnits): string {
  * Places near the route, of the kinds someone switches on (none to start with, so opening a route looks nothing up),
  * listed by how far along the route they are. Picking one in the list marks it on the map, and the other way round.
  */
+/**
+ * Which stretch of a very long route to see places along (placesStretchesOf): the US long trails are only looked up
+ * a stretch at a time. Km marks in the list are along the chosen stage.
+ */
+function StretchChoice({
+  stretches,
+  stretch,
+  onChange,
+}: {
+  stretches: readonly PlacesStretch[];
+  stretch: PlacesStretch;
+  onChange: (key: string) => void;
+}) {
+  return (
+    <label className="block text-sm font-medium text-stone-800">
+      Stretch
+      <select
+        value={stretch.key}
+        onChange={(event) => onChange(event.target.value)}
+        className="mt-1 block min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 text-base"
+      >
+        {stretches.map(({ key, label }) => (
+          <option key={key} value={key}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function PlacesAlongRouteSection({
   state,
   countries,
+  stretches,
+  stretch,
+  onStretchChange,
   selectedPlaceId,
   onSelectPlace,
 }: {
   state: PlacesState;
   /** The route's countries, which decide the kinds of place it can have. */
   countries: readonly string[];
+  /** For a route too long to look up whole, its stretches and the one chosen; otherwise null. */
+  stretches: readonly PlacesStretch[] | null;
+  stretch: PlacesStretch | null;
+  onStretchChange: (key: string) => void;
   selectedPlaceId: string | null;
   onSelectPlace: (placeId: string) => void;
 }) {
@@ -159,9 +199,10 @@ export function PlacesAlongRouteSection({
   return (
     <section aria-label="Places along the route" className="space-y-3">
       <h3 className="font-semibold text-stone-900">Places along the route</h3>
+      {stretches && stretch && <StretchChoice stretches={stretches} stretch={stretch} onChange={onStretchChange} />}
       <PlaceFilters state={state} units={units} countries={countries} />
       <output aria-live="polite" className={`block text-sm text-stone-700 ${state.isLoading ? "opacity-60" : ""}`}>
-        {placesSummary(state, units)}
+        {placesSummary(state, units, stretch)}
       </output>
       {state.places && state.places.length > 0 && (
         <PlacesList
