@@ -17,4 +17,5 @@ export default [
   route("plans/:id", "routes/saved-plan.tsx"),
   route("books", "routes/books.tsx"),
   route("books/:slug", "routes/book.tsx"),
+  route("admin", "routes/admin.tsx"),
 ] satisfies RouteConfig;

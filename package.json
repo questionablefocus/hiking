@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "react-router dev",
     "build": "react-router build",
-    "preview": "pnpm build && vite preview",
+    "preview": "pnpm build && (test ! -f .dev.vars || cp .dev.vars build/server/.dev.vars) && vite preview",
     "typegen": "wrangler types && react-router typegen",
     "typecheck": "pnpm typegen && tsc -b",
     "lint": "oxlint --deny-warnings",

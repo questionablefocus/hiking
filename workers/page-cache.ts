@@ -1,4 +1,5 @@
 import { currentDataVersion } from "../app/lib/data-version.server";
+import { isAdminRequest } from "./admin-gate";
 
 /**
  * Rendered pages kept in the edge cache (the Cache API, per data centre), so a repeat visit to a page skips server
@@ -28,7 +29,8 @@ function isCacheablePageRequest(request: Request, env: Env): boolean {
     !import.meta.env.DEV &&
     env.PAGE_CACHE === "on" &&
     request.method === "GET" &&
-    !NOT_PAGES.test(new URL(request.url).pathname)
+    !NOT_PAGES.test(new URL(request.url).pathname) &&
+    !isAdminRequest(request)
   );
 }
 

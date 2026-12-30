@@ -2,3 +2,7 @@
 # Copy to .dev.vars (gitignored); Playwright does this for you. On localhost the pages use the matching test site
 # key (app/lib/turnstile.server.ts). Production and PR previews use real keys: see README "Turnstile".
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+
+# Local development only: signs this address in to /admin on localhost, standing in for Cloudflare Access
+# (workers/admin-gate.ts). It does nothing on any other host, and it's never a deployed variable.
+ADMIN_DEV_EMAIL=admin@localhost

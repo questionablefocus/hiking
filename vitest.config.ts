@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import path from "node:path";
 
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
@@ -7,8 +8,26 @@ const TURNSTILE_SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0
 /** The Turnstile token the stand-in for Cloudflare's siteverify accepts (test/saved-plans.test.ts). Any other token fails. */
 const TURNSTILE_TOKEN_THAT_PASSES = "a-human";
 
-/** Stands in for Cloudflare's Turnstile siteverify, so tests never call out. Other requests go through. */
+/** A stand-in Cloudflare Access team for the admin tests (test/admin-access.test.ts), with a key pair made per run. */
+const TEST_ACCESS_TEAM_DOMAIN = "hiking-test.cloudflareaccess.com";
+const TEST_ACCESS_SIGNING_KEY_ID = "test-signing-key";
+const testAccessKeyPair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const testAccessSigningKeys = {
+  keys: [
+    {
+      ...testAccessKeyPair.publicKey.export({ format: "jwk" }),
+      kid: TEST_ACCESS_SIGNING_KEY_ID,
+      alg: "RS256",
+      use: "sig",
+    },
+  ],
+};
+
+/** Stands in for Cloudflare's Turnstile siteverify and the test Access team's keys, so tests never call out. */
 async function outboundFetch(request: Request): Promise<Response> {
+  if (request.url === `https://${TEST_ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs`) {
+    return Response.json(testAccessSigningKeys);
+  }
   if (request.url !== TURNSTILE_SITEVERIFY_URL) return fetch(request);
   const form = await request.formData();
   const success =
@@ -30,6 +49,12 @@ export default defineConfig({
           TURNSTILE_SECRET_KEY: "test-turnstile-secret",
           // Most tests change data and fetch pages again; test/page-cache.test.ts turns it on for itself.
           PAGE_CACHE: "off",
+          ACCESS_TEAM_DOMAIN: TEST_ACCESS_TEAM_DOMAIN,
+          ACCESS_AUD: "test-access-application",
+          // A local .dev.vars may set it; the admin tests turn it on for themselves.
+          ADMIN_DEV_EMAIL: "",
+          TEST_ACCESS_SIGNING_KEY: JSON.stringify(testAccessKeyPair.privateKey.export({ format: "jwk" })),
+          TEST_ACCESS_SIGNING_KEY_ID,
         },
         outboundService: outboundFetch,
       },
