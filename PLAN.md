@@ -375,12 +375,14 @@ Steps:
 
 **D6. The USA's long trails** *(next; started 2026-12-30)*
 The user's choice for the next country: the big US long-distance trails, starting with the **Pacific Crest Trail**. Default set (amendable, Q37): the Triple Crown — **Pacific Crest Trail** (~4,270 km), **Appalachian Trail** (~3,520 km), **Continental Divide Trail** (~5,000 km) — plus the **John Muir Trail** as a PCT-linked route if it joins cleanly.
-- [ ] **Spike first** (local only, no production writes), as for D5:
-  - OSM relation IDs, structure and joining quality against official distances (the CDT is known to be incompletely mapped)
-  - which Geofabrik extracts are needed (US extracts are per state and large) and runner disk and time
-  - places along the trails: campsites, shelters (AT shelters, `amenity=shelter`), water, resupply towns; and how to keep the volume within the D1 budget, e.g. only places within a corridor of the trails rather than whole states
-  - what the app needs: miles as the default unit for US routes, recommended days for 4,000 km routes (thru-hike pace), the planner's 40-day limit, map and list performance for very long lines
-- [ ] Build and roll out within the budgets in 1.14, like D5.
+- [x] **Spike** *(PR #149, `data-spike/d6/FINDINGS.md`)*: all four trails join into one line with no gaps (PCT −1.3%, CDT −0.8%, JMT −0.9%, AT −4.0% against official figures). A 5 km places corridor is about 4.7k rows; the first load is about 22k rows over 2–3 days.
+- [ ] Build and roll out within the budgets in 1.14, like D5:
+  - routes: PCT, AT, CDT and JMT (its own route); 16 named CDT alternates as variants; the Columbus Route left out (83 km gap)
+  - places: a 5 km trail corridor for places to stay, a new Shelters category and water, plus a 20 km corridor for resupply (shops, post offices), all in the first load. The corridor is only an import filter; places store no route IDs.
+  - a partial index for US rows in the shared places database, so lookups along US trails don't read the European rows
+  - thru-hike length (beyond 40 planner days) shown in months, with a slower allowance for the AT (about 5–6 months)
+  - the planner keeps its 40-day limit; thru-trails are planned a section at a time ("Plan this section")
+  - km stays the default unit everywhere
 - Later: other US National Scenic Trails, Ireland and others as needed. All routes go into `core`, all places into the shared places database.
 
 ### App track
@@ -495,7 +497,7 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 > Answer:
 
 **Q37. Which US trails?** Default: the Triple Crown (PCT, AT, CDT), plus the John Muir Trail if it joins cleanly. Others later: the Arizona Trail, Colorado Trail, Pacific Northwest Trail, Long Trail, Ice Age, North Country and Florida Trails.
-> Answer:
+> Answer: all four (PCT, AT, CDT, JMT), with the JMT as its own route. See the decisions log.
 
 ---
 
@@ -570,3 +572,8 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | Q7 (revised) | **No local routes.** The focus is major named multi-day routes; D4 is removed. | 2026-12-30 |
 | — | **Accounts wait for the shared Questionable Focus sign-in** at `auth.questionablefocus.com`, which the user is building in a separate repo. | 2026-12-30 |
 | — | **Next countries: the USA's long trails**, starting with the Pacific Crest Trail (D6). | 2026-12-30 |
+| Q37 | **US trails: PCT, AT, CDT and JMT.** The JMT is its own route; named CDT alternates are variants. | 2026-12-30 |
+| — | **US places come from trail corridors**, not whole states: 5 km for places to stay, shelters and water, 20 km for resupply, in the first load. | 2026-12-30 |
+| — | **Thru-hike length** is shown in months for routes beyond 40 planner days, with a slower allowance for the AT. The planner plans thru-trails a section at a time. | 2026-12-30 |
+| — | **Km stays the default unit everywhere**, including US routes; visitors can switch to miles. | 2026-12-30 |
+| — | **US place lookups use a partial index** in the shared places database, not a separate database. | 2026-12-30 |
