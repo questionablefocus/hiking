@@ -55,7 +55,9 @@ def main() -> None:
     work_dir = arguments.cache_dir / "work" / "routes-import"
     files = write_run_files(output, work_dir)
     print(f"Quality report: {files.quality_report}")
-    run = RunToPublish(output.rows, output.objects, files.objects_root, output.provenance, config.countries)
+    run = RunToPublish(
+        output.rows, output.objects, files.objects_root, output.provenance, config.countries, output.merged_into
+    )
     batch = publish(
         TARGETS[arguments.target], run, work_dir, max_rows_written=arguments.max_rows_written, dry_run=arguments.dry_run
     )

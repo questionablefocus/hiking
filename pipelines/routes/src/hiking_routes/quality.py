@@ -26,6 +26,7 @@ class QualityInputs:
     rows: list[RouteRow]
     excluded: list[Exclusion]
     unnamed_relation_ids: set[int]  # rows whose name isn't their own OSM name
+    grouping_report: str = ""  # route_grouping.py's sections
 
 
 def quality_report(inputs: QualityInputs) -> str:
@@ -49,14 +50,22 @@ def quality_report(inputs: QualityInputs) -> str:
             "Named from the ref, or from the route they belong to.",
             [row for row in rows if _relation_id(row) in inputs.unnamed_relation_ids],
         ),
+        inputs.grouping_report,
     ]
     return "\n\n".join(section for section in sections if section) + "\n"
 
 
 def _counts_table(rows: list[RouteRow]) -> str:
-    """Rows by the network of the route they belong to (a stage's own network tag is often lwn or missing)."""
+    """Rows by the network of the main route they belong to (a stage's own network tag is often lwn or missing)."""
     route_networks = {row.id: row.network or "none" for row in rows if row.kind == "route"}
-    counts = Counter((route_networks.get(row.parent_id or row.id, "none"), row.kind) for row in rows)
+    parents = {row.id: row.parent_id for row in rows}
+
+    def main_route_id(row_id: str) -> str:  # through a stage a row is nested in (route_grouping.py)
+        while parents.get(row_id):
+            row_id = parents[row_id]
+        return row_id
+
+    counts = Counter((route_networks.get(main_route_id(row.id), "none"), row.kind) for row in rows)
     networks = sorted({network for network, _ in counts})
     header = "| Route network | " + " | ".join(f"{kind}s" for kind in KINDS) + " | All |"
     lines = [header, "|---|---|---|---|---|"]
@@ -74,7 +83,7 @@ def _excluded_section(excluded: list[Exclusion]) -> str:
     if not excluded:
         return "\n".join([*lines, "None."])
     lines += ["| Relation | Reason |", "|---|---|"]
-    lines += [f"| {_osm_link(exclusion.relation_id, exclusion.name)} | {exclusion.reason} |" for exclusion in excluded]
+    lines += [f"| {osm_link(exclusion.relation_id, exclusion.name)} | {exclusion.reason} |" for exclusion in excluded]
     return "\n".join(lines)
 
 
@@ -93,7 +102,7 @@ def _rows_section(title: str, description: str, rows: Iterable[RouteRow]) -> str
     for row in rows:
         official = f"{row.distance_official_m / 1000:.1f}" if row.distance_official_m else ""
         lines.append(
-            f"| {_osm_link(_relation_id(row), row.name)} (`{row.slug}`) | {row.kind} | {row.network or ''} "
+            f"| {osm_link(_relation_id(row), row.name)} (`{row.slug}`) | {row.kind} | {row.network or ''} "
             f"| {row.distance_m / 1000:.1f} | {row.piece_count} | {_metres(row.max_gap_m)} | {official} |"
         )
     return "\n".join(lines)
@@ -112,7 +121,7 @@ def _relation_id(row: RouteRow) -> int:
     return int(row.id.rsplit(":", 1)[-1])
 
 
-def _osm_link(relation_id: int, name: str | None = None) -> str:
+def osm_link(relation_id: int, name: str | None = None) -> str:
     label = (name or f"relation {relation_id}").replace("|", "/")
     return f"[{label}](https://www.openstreetmap.org/relation/{relation_id})"
 

@@ -1,5 +1,5 @@
 {
-  "$comment": "Config for `routes-import --config pilot-routes.json`. A run imports every hiking/foot route relation in the extracts whose network is in discover.networks; exclude lists relations to leave out ({relation_id, reason}); routes lists overrides for specific routes (the 9 pilots), which are imported even with --configured-only. extracts are the Geofabrik extracts the relations are cut from (several are merged, so a route can cross from one into the next): each one's URL, its ISO 3166-1 alpha-2 country code (a row's countries are those of the extracts its ways are in), and the source name recorded in import_runs. Per route: slug is the public URL slug, relation_id the top-level OSM relation (a superroute when the route is split into stages; its direct stage sub-relations become stage rows), variant_relation_ids official alternatives that the relation doesn't list itself (variant relations it does list are found automatically), and start/end the official ends as lon/lat, used to orient the line in the walking direction. name is a fallback for when the relation has no name tag.",
+  "$comment": "Config for `routes-import --config pilot-routes.json`. A run imports every hiking/foot route relation in the extracts whose network is in discover.networks; exclude lists relations to leave out ({relation_id, reason}); group_overrides corrects the grouping of name-matched sections and links under their main route ({relation_id, reason} plus parent_relation_id to force a parent, or kind \"route\" to keep it on its own, \"stage\" or \"variant\" to force a kind; see README); routes lists overrides for specific routes (the 9 pilots), which are imported even with --configured-only. extracts are the Geofabrik extracts the relations are cut from (several are merged, so a route can cross from one into the next): each one's URL, its ISO 3166-1 alpha-2 country code (a row's countries are those of the extracts its ways are in), and the source name recorded in import_runs. Per route: slug is the public URL slug, relation_id the top-level OSM relation (a superroute when the route is split into stages; its direct stage sub-relations become stage rows), variant_relation_ids official alternatives that the relation doesn't list itself (variant relations it does list are found automatically), and start/end the official ends as lon/lat, used to orient the line in the walking direction. name is a fallback for when the relation has no name tag.",
   "extracts": [
     {
       "country": "gb",
@@ -9,6 +9,7 @@
   ],
   "discover": { "networks": ["iwn", "nwn", "rwn"] },
   "exclude": [],
+  "group_overrides": [],
   "routes": [
     {
       "slug": "west-highland-way",

@@ -27,12 +27,13 @@ def configured_route(variant_relation_ids=(), relation_id=ROUTE_ID, slug="test-w
     )
 
 
-def run_config(routes=(), discover_networks=("iwn", "nwn", "rwn"), exclusions=()) -> RunConfig:
+def run_config(routes=(), discover_networks=("iwn", "nwn", "rwn"), exclusions=(), group_overrides=()) -> RunConfig:
     return RunConfig(
         extracts=[Extract("gb", "test:extract", url="unused")],
         routes=list(routes),
         discover_networks=list(discover_networks),
         exclusions=list(exclusions),
+        group_overrides=list(group_overrides),
     )
 
 
