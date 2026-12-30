@@ -39,6 +39,9 @@ class ConfiguredRoute:
     # How much longer than Tobler's time the route takes a thru-hiker, for the app's thru-hike estimate: rocks and
     # roots on the Appalachian Trail slow walkers in a way a slope-only function can't see.
     thru_hike_time_factor: float = 1.0
+    # The trail organisation's published length, for routes whose relation has no distance tag (the PCT and the AT).
+    # It's shown beside our measured distance, and wins over a distance tag.
+    official_distance_m: int | None = None
 
     def __post_init__(self):
         if self.stages_in_member_order and self.cut_at_ends:
@@ -121,6 +124,7 @@ def load_run_config(path: Path) -> RunConfig:
                 stages_in_member_order=route.get("stages_in_member_order", False),
                 part_names={int(relation_id): name for relation_id, name in route.get("part_names", {}).items()},
                 thru_hike_time_factor=route.get("thru_hike_time_factor", 1.0),
+                official_distance_m=route.get("official_distance_m"),
             )
             for route in config["routes"]
         ],

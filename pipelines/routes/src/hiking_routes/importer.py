@@ -127,6 +127,7 @@ def measure_families(
         member.relation.id for family in families for member in family.members if not member.relation.tags.get("name")
     }
     for family in families:
+        configured = family.plan.configured
         for member in family.members:
             profile = build_profile([piece.coords for piece in member.line.pieces], sampler)
             if profile.filled_samples:
@@ -140,9 +141,10 @@ def measure_families(
                 profile=profile,
                 countries=countries_of(member.ways, countries_by_way),
                 imported_at=provenance.started_at,
+                official_distance_m=configured.official_distance_m if configured and member.kind == "route" else None,
             )
             output.rows.append(row)
-            time_factor = family.plan.configured.thru_hike_time_factor if family.plan.configured else 1.0
+            time_factor = configured.thru_hike_time_factor if configured else 1.0
             output.objects += route_objects(row, member.line, profile, time_factor)
         _print_summary(family, output.rows)
     return output

@@ -18,18 +18,20 @@ on:
     # Weekly imports into production, one config a day so they never share a day's write budget:
     # - Mondays 05:17 UTC, the UK (pilot-routes.json), an hour after the places import, so it can reuse the UK
     #   extract that run cached;
-    # - Tuesdays 05:17 UTC, the routes abroad (international-routes.json: the Caminos and the Tour du Mont Blanc).
+    # - Tuesdays 05:17 UTC, the routes abroad (international-routes.json: the Caminos and the Tour du Mont Blanc);
+    # - Wednesdays 05:17 UTC, the USA's long trails (us-trails.json: the PCT, AT, CDT and JMT).
     # Each run writes at most max_rows_written D1 rows; changes beyond that wait for the next run. A run owns only
     # the routes in its config's countries. A run with nothing to change only reads. Preview is never imported
     # on a schedule.
     - cron: "17 5 * * 1"
     - cron: "17 5 * * 2"
+    - cron: "17 5 * * 3"
   workflow_dispatch:
     inputs:
       config:
         description: Which routes to import
         type: choice
-        options: [pilot-routes.json, international-routes.json]
+        options: [pilot-routes.json, international-routes.json, us-trails.json]
         default: pilot-routes.json
       target:
         description: Where to import the routes
@@ -80,7 +82,7 @@ jobs:
       - run: uv run pytest
 
   import:
-    name: Import routes (${{ inputs.target || 'production' }}, ${{ inputs.config || (github.event.schedule == '17 5 * * 2' && 'international-routes.json') || 'pilot-routes.json' }})
+    name: Import routes (${{ inputs.target || 'production' }}, ${{ inputs.config || (github.event.schedule == '17 5 * * 2' && 'international-routes.json') || (github.event.schedule == '17 5 * * 3' && 'us-trails.json') || 'pilot-routes.json' }})
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: check
     runs-on: ubuntu-latest
@@ -94,7 +96,7 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       TARGET: ${{ inputs.target || 'production' }}
-      CONFIG: ${{ inputs.config || (github.event.schedule == '17 5 * * 2' && 'international-routes.json') || 'pilot-routes.json' }}
+      CONFIG: ${{ inputs.config || (github.event.schedule == '17 5 * * 2' && 'international-routes.json') || (github.event.schedule == '17 5 * * 3' && 'us-trails.json') || 'pilot-routes.json' }}
       PYTHONUNBUFFERED: "1" # so log timestamps show when each step happened
     steps:
       - uses: actions/checkout@v7
@@ -108,6 +110,13 @@ jobs:
           enable-cache: true
       - name: Install osmium-tool and GDAL
         run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool gdal-bin
+      # The US trails need 22 state extracts (6.3 GB) and 94 Copernicus tiles (3.9 GB): more than a runner's free
+      # disk. Toolchains this job never uses free about 20 GB.
+      - name: Free disk space for the US trails
+        if: env.CONFIG == 'us-trails.json'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
       - name: Look up the extracts' checksums
         id: extract
         run: |
@@ -129,19 +138,22 @@ jobs:
             fi
           } >> "$GITHUB_OUTPUT"
       # Keyed on Geofabrik's checksums: a weekly run always gets fresh extracts, but a retry the same day doesn't.
+      # The US extracts aren't cached: 6.3 GB would crowd the repository's 10 GB of caches for same-day retries only.
       - uses: actions/cache/restore@v6
         id: cached-extract
+        if: env.CONFIG != 'us-trails.json'
         with:
           path: ${{ steps.extract.outputs.paths }}
           key: ${{ steps.extract.outputs.key }}
           restore-keys: ${{ steps.extract.outputs.fallback }}
-      # Copernicus tiles never change. Restore the latest set; it's saved again only when routes reach new tiles.
+      # Copernicus tiles never change. Restore this config's latest set; it's saved again only when its routes reach
+      # new tiles. One set per config, so the UK's runs don't download the US trails' 3.9 GB of tiles.
       - uses: actions/cache/restore@v6
         id: cached-tiles
         with:
           path: ${{ env.CACHE_DIR }}/copernicus-glo30/*.tif
-          key: routes-copernicus-glo30-latest
-          restore-keys: routes-copernicus-glo30-
+          key: routes-copernicus-glo30-${{ env.CONFIG }}-latest
+          restore-keys: routes-copernicus-glo30-${{ env.CONFIG }}-
       - name: Import
         working-directory: pipelines/routes
         env:
@@ -153,14 +165,14 @@ jobs:
           uv sync --locked && uv run routes-import "${arguments[@]}"
       # Saved even when the import fails (e.g. a D1 error), which is exactly when a retry would want them.
       - uses: actions/cache/save@v6
-        if: always() && steps.cached-extract.outputs.cache-matched-key == ''
+        if: always() && env.CONFIG != 'us-trails.json' && steps.cached-extract.outputs.cache-matched-key == ''
         with:
           path: ${{ steps.extract.outputs.paths }}
           key: ${{ steps.extract.outputs.key }}
       - name: Name the tile set
         id: tiles
         if: always()
-        run: echo "key=routes-copernicus-glo30-$(ls ~/.cache/hiking-data/copernicus-glo30/ | grep '\.tif$' | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        run: echo "key=routes-copernicus-glo30-$CONFIG-$(ls ~/.cache/hiking-data/copernicus-glo30/ | grep '\.tif$' | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/save@v6
         if: always() && steps.tiles.outputs.key != steps.cached-tiles.outputs.cache-matched-key
         with:

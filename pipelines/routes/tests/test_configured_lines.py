@@ -198,3 +198,14 @@ def test_other_routes_overview_entries_have_no_time_factor(tmp_path, sampler):
     summaries, walking_times = overview_of(output)
 
     assert not any("thruHikeTimeFactor" in entry for entry in [*summaries, *walking_times])
+
+
+def test_a_configured_official_distance_is_shown_for_the_route_and_wins_over_its_distance_tag(tmp_path, sampler):
+    osm = osm_for_test_way()
+    osm.relations[1][1]["distance"] = "1"
+    route = replace(configured_route(), official_distance_m=4_264_762)
+
+    rows = rows_by_slug(osm, tmp_path, sampler, [route])
+
+    assert rows["test-way"].distance_official_m == 4_264_762
+    assert all(row.distance_official_m is None for row in rows.values() if row.kind != "route")

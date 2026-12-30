@@ -82,6 +82,7 @@ def build_route_row(
     profile: ElevationProfile,
     countries: list[str],
     imported_at: str,
+    official_distance_m: int | None = None,
 ) -> RouteRow:
     relation_id, tags, line = stitched.relation.id, stitched.relation.tags, stitched.line
     prefix = object_key_prefix(relation_id)
@@ -106,7 +107,7 @@ def build_route_row(
         website=tags.get("website"),
         waymark=tags.get("osmc:symbol"),
         distance_m=round(line.length_m),
-        distance_official_m=parse_distance_tag(tags.get("distance")),
+        distance_official_m=official_distance_m or parse_distance_tag(tags.get("distance")),
         ferry_m=round(sum(gap.distance_m for gap in line.ferry_gaps)),
         piece_count=len(line.pieces),
         max_gap_m=round(max((gap.distance_m for gap in line.missing_gaps), default=0)),

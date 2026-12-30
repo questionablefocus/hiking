@@ -1,0 +1,230 @@
+{
+  "$comment": "D6: the USA's long trails (PLAN D6, data-spike/d6/FINDINGS.md), for `routes-import --config us-trails.json`: the Pacific Crest, Appalachian and Continental Divide Trails (the Triple Crown) and the John Muir Trail, its own route though 78% of it is shared with the PCT. Each state is its own Geofabrik extract (22, 6.3 GB), all country us, so a run owns only US routes. part_names names the AT's state sections (OSM names every one 'Appalachian Trail') and the CDT's alternates (OSM names them from map codes, 'CDT jn-GR Gila River Route'). official_distance_m is the trail organisation's length where OSM has no distance tag: PCTA's 2,650 mi and the ATC's 2,197.9 mi (2026). thru_hike_time_factor 1.25 slows the AT's thru-hike estimate for its rocky tread (calibrated in PR #156). Not imported: the CDT's Columbus Route to Mexico (relation 7937701, an 83 km hole in OSM), the alternates bag 8065438 and its 'Old route' relations. The PCT has no alternates in OSM.",
+  "extracts": [
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/california",
+      "url": "https://download.geofabrik.de/north-america/us/california/california-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/oregon",
+      "url": "https://download.geofabrik.de/north-america/us/oregon/oregon-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/washington",
+      "url": "https://download.geofabrik.de/north-america/us/washington/washington-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/georgia",
+      "url": "https://download.geofabrik.de/north-america/us/georgia/georgia-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/north-carolina",
+      "url": "https://download.geofabrik.de/north-america/us/north-carolina/north-carolina-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/tennessee",
+      "url": "https://download.geofabrik.de/north-america/us/tennessee/tennessee-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/virginia",
+      "url": "https://download.geofabrik.de/north-america/us/virginia/virginia-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/west-virginia",
+      "url": "https://download.geofabrik.de/north-america/us/west-virginia/west-virginia-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/maryland",
+      "url": "https://download.geofabrik.de/north-america/us/maryland/maryland-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/pennsylvania",
+      "url": "https://download.geofabrik.de/north-america/us/pennsylvania/pennsylvania-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/new-jersey",
+      "url": "https://download.geofabrik.de/north-america/us/new-jersey/new-jersey-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/new-york",
+      "url": "https://download.geofabrik.de/north-america/us/new-york/new-york-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/connecticut",
+      "url": "https://download.geofabrik.de/north-america/us/connecticut/connecticut-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/massachusetts",
+      "url": "https://download.geofabrik.de/north-america/us/massachusetts/massachusetts-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/vermont",
+      "url": "https://download.geofabrik.de/north-america/us/vermont/vermont-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/new-hampshire",
+      "url": "https://download.geofabrik.de/north-america/us/new-hampshire/new-hampshire-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/maine",
+      "url": "https://download.geofabrik.de/north-america/us/maine/maine-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/new-mexico",
+      "url": "https://download.geofabrik.de/north-america/us/new-mexico/new-mexico-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/colorado",
+      "url": "https://download.geofabrik.de/north-america/us/colorado/colorado-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/wyoming",
+      "url": "https://download.geofabrik.de/north-america/us/wyoming/wyoming-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/idaho",
+      "url": "https://download.geofabrik.de/north-america/us/idaho/idaho-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/montana",
+      "url": "https://download.geofabrik.de/north-america/us/montana/montana-latest.osm.pbf"
+    }
+  ],
+  "discover": {
+    "networks": []
+  },
+  "exclude": [
+    {
+      "relation_id": 7937701,
+      "reason": "CDT Columbus Route to Mexico: an 83 km hole in OSM"
+    }
+  ],
+  "routes": [
+    {
+      "slug": "pacific-crest-trail",
+      "name": "Pacific Crest Trail",
+      "relation_id": 1225378,
+      "variant_relation_ids": [],
+      "start": {
+        "name": "Southern Terminus, Campo",
+        "lon": -116.4669,
+        "lat": 32.5897
+      },
+      "end": {
+        "name": "Northern Terminus, Monument 78",
+        "lon": -120.7988,
+        "lat": 49.0001
+      },
+      "cut_at_ends": true,
+      "official_distance_m": 4264762
+    },
+    {
+      "slug": "appalachian-trail",
+      "name": "Appalachian Trail",
+      "relation_id": 156553,
+      "variant_relation_ids": [20655392],
+      "start": {
+        "name": "Springer Mountain",
+        "lon": -84.1938,
+        "lat": 34.6268
+      },
+      "end": {
+        "name": "Katahdin (Baxter Peak)",
+        "lon": -68.9213,
+        "lat": 45.9044
+      },
+      "part_names": {
+        "2007643": "Appalachian Trail – Georgia",
+        "18319351": "Appalachian Trail – North Carolina & Tennessee",
+        "18321044": "Appalachian Trail – Virginia",
+        "19123292": "Appalachian Trail – West Virginia",
+        "18330829": "Appalachian Trail – Maryland",
+        "18326382": "Appalachian Trail – Pennsylvania",
+        "2007688": "Appalachian Trail – New Jersey & New York",
+        "3352289": "Appalachian Trail – Connecticut",
+        "2991960": "Appalachian Trail – Massachusetts",
+        "392991": "Appalachian Trail – Vermont",
+        "18319298": "Appalachian Trail – New Hampshire",
+        "2007932": "Appalachian Trail – Maine"
+      },
+      "thru_hike_time_factor": 1.25,
+      "official_distance_m": 3537159
+    },
+    {
+      "slug": "continental-divide-trail",
+      "name": "Continental Divide Trail",
+      "display_name": "Continental Divide Trail",
+      "relation_id": 921198,
+      "variant_relation_ids": [
+        7937900, 7896111, 7917427, 8082741, 7920292, 8067605, 967525, 1330516, 8094418, 8094502, 8367261, 1330433,
+        1330432, 8107272, 8034122, 7873429
+      ],
+      "start": {
+        "name": "Crazy Cook Monument",
+        "lon": -108.2087,
+        "lat": 31.497
+      },
+      "end": {
+        "name": "Canadian border, Waterton Lake",
+        "lon": -113.904,
+        "lat": 48.9996
+      },
+      "part_names": {
+        "7937900": "Antelope Wells Route",
+        "7896111": "Silver City Alternate",
+        "7917427": "Gila River Route",
+        "8082741": "Cebolla Route (Grants to Pie Town)",
+        "7920292": "Ghost Ranch Route",
+        "8067605": "Silverthorne Route",
+        "967525": "Sweetwater River Route",
+        "1330516": "Riverview Road Alternate",
+        "8094418": "Cirque of the Towers Route",
+        "8094502": "Knapsack Col Alternate",
+        "8367261": "Lake of the Woods Alternate",
+        "1330433": "Sublette Mountain Alternate",
+        "1330432": "Sheridan - Two Ocean - Togwotee Alternate",
+        "8107272": "Anaconda Cutoff",
+        "8034122": "Spotted Bear Route",
+        "7873429": "Chief Mountain Route to Canada"
+      }
+    },
+    {
+      "slug": "john-muir-trail",
+      "name": "John Muir Trail",
+      "relation_id": 1244828,
+      "variant_relation_ids": [],
+      "start": {
+        "name": "Happy Isles, Yosemite Valley",
+        "lon": -119.5577,
+        "lat": 37.7322
+      },
+      "end": {
+        "name": "Mount Whitney",
+        "lon": -118.2923,
+        "lat": 36.5785
+      }
+    }
+  ]
+}
