@@ -20,4 +20,5 @@ export default [
   route("admin", "routes/admin.tsx"),
   route("admin/books", "routes/admin.books.tsx"),
   route("admin/books/:id", "routes/admin.book.tsx"),
+  route("admin/books/:id/preview", "routes/admin.book-preview.tsx"),
 ] satisfies RouteConfig;

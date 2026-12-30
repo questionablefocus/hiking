@@ -38,11 +38,19 @@ export function introParagraphs(intro: string): string[] {
     .filter((paragraph) => paragraph.length > 0);
 }
 
+export type RouteBookTotals = Pick<RouteBookSummary, "area" | "routeCount" | "distanceM">;
+
+/** How many routes a book shows and how far they come to altogether. */
+export function bookTotalsOf({ area, entries }: RouteBook): RouteBookTotals {
+  return {
+    area,
+    routeCount: entries.length,
+    distanceM: entries.reduce((total, { route }) => total + route.distanceM, 0),
+  };
+}
+
 /** "England · 12 routes · 1,234 km": the book's area (if it has one), how many routes and how far altogether. */
-export function bookFacts(
-  { area, routeCount, distanceM }: Pick<RouteBookSummary, "area" | "routeCount" | "distanceM">,
-  units: DistanceUnits,
-): string {
+export function bookFacts({ area, routeCount, distanceM }: RouteBookTotals, units: DistanceUnits): string {
   const routes = `${routeCount} ${routeCount === 1 ? "route" : "routes"}`;
   return [area, routes, formatDistance(distanceM, units)].filter(Boolean).join(" · ");
 }

@@ -220,11 +220,10 @@ export default function AdminRouteBook() {
         <TextLink href="/admin/books">← All route books</TextLink>
       </p>
       <h2 className="text-2xl font-bold">{book.title}</h2>
-      {book.status === "published" && (
-        <p className="text-sm">
-          <TextLink href={`/books/${book.slug}`}>Public page</TextLink>
-        </p>
-      )}
+      <p className="flex flex-wrap gap-x-4 text-sm">
+        <TextLink href={`/admin/books/${book.id}/preview`}>Preview</TextLink>
+        {book.status === "published" && <TextLink href={`/books/${book.slug}`}>Public page</TextLink>}
+      </p>
       <BookFieldsForm book={book} result={result} />
       <AdminBookRoutes book={book} search={search} error={result?.errors.routes} />
       <DeleteBookForm error={result?.errors.delete} />
