@@ -40,7 +40,7 @@ def with_retries[T](fetch: Callable[[], T], what: str, sleep: Callable[[float], 
         except (subprocess.CalledProcessError, RetryableFetchError, OSError) as error:
             if attempt == ATTEMPTS:
                 raise
-            detail = error.stderr.strip() if isinstance(error, subprocess.CalledProcessError) else error
+            detail = (error.stderr or "").strip() if isinstance(error, subprocess.CalledProcessError) else error
             print(f"  retrying {what} ({detail})")
             (sleep or time.sleep)(FIRST_BACKOFF_S * 2 ** (attempt - 1))
     raise AssertionError("unreachable")
