@@ -1,5 +1,7 @@
 /** Route books as the pages use them. Safe to import in the browser. */
 
+import type { DistanceUnits } from "./distance-units";
+import { formatDistance } from "./format";
 import type { RouteSummary } from "./route-data";
 
 /** A published book as the browse page lists it: its routes counted and their distances added up. */
@@ -36,7 +38,11 @@ export function introParagraphs(intro: string): string[] {
     .filter((paragraph) => paragraph.length > 0);
 }
 
-/** "12 routes" or "1 route". */
-export function routeCountLabel(count: number): string {
-  return `${count} ${count === 1 ? "route" : "routes"}`;
+/** "England · 12 routes · 1,234 km": the book's area (if it has one), how many routes and how far altogether. */
+export function bookFacts(
+  { area, routeCount, distanceM }: Pick<RouteBookSummary, "area" | "routeCount" | "distanceM">,
+  units: DistanceUnits,
+): string {
+  const routes = `${routeCount} ${routeCount === 1 ? "route" : "routes"}`;
+  return [area, routes, formatDistance(distanceM, units)].filter(Boolean).join(" · ");
 }

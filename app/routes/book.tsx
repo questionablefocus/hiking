@@ -7,8 +7,7 @@ import { RouteListLink } from "~/components/RouteList";
 import { TextLink } from "~/components/TextLink";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { useDistanceUnits } from "~/lib/distance-units";
-import { formatDistance } from "~/lib/format";
-import { introParagraphs, type RouteBook, type RouteBookEntry, routeCountLabel } from "~/lib/route-books";
+import { bookFacts, introParagraphs, type RouteBook, type RouteBookEntry } from "~/lib/route-books";
 import { findPublishedBook, redirectFromOldBookSlug } from "~/lib/route-books.server";
 
 import type { Route } from "./+types/book";
@@ -30,11 +29,18 @@ export function headers({ loaderHeaders }: Route.HeadersArgs): Headers {
   return loaderHeaders;
 }
 
+function bookSummaryOf({ area, entries }: RouteBook) {
+  return {
+    area,
+    routeCount: entries.length,
+    distanceM: entries.reduce((total, { route }) => total + route.distanceM, 0),
+  };
+}
+
 /** The intro's first paragraph, shortened at a word to fit, or a line about the book's routes if it has no intro. */
 function shareDescription(book: RouteBook): string {
   const [firstParagraph] = introParagraphs(book.intro);
-  const summary = `${routeCountLabel(book.entries.length)}${book.area ? ` in ${book.area}` : ""}, hand-picked.`;
-  const text = firstParagraph ?? `${book.title}: ${summary}`;
+  const text = firstParagraph ?? `${book.title}: hand-picked hiking routes (${bookFacts(bookSummaryOf(book), "km")}).`;
   if (text.length <= DESCRIPTION_MAX_LENGTH) return text;
   return `${text.slice(0, DESCRIPTION_MAX_LENGTH - 1).replace(/\s+\S*$/, "")}…`;
 }
@@ -57,15 +63,10 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 
 function BookHeading({ book }: { book: RouteBook }) {
   const [units] = useDistanceUnits();
-  const totalDistanceM = book.entries.reduce((total, { route }) => total + route.distanceM, 0);
   return (
     <header className="space-y-1">
       <h2 className="text-2xl font-bold text-stone-900">{book.title}</h2>
-      <p className="text-sm text-stone-700">
-        {[book.area, routeCountLabel(book.entries.length), formatDistance(totalDistanceM, units)]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
+      <p className="text-sm text-stone-700">{bookFacts(bookSummaryOf(book), units)}</p>
     </header>
   );
 }

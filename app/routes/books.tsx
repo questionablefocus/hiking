@@ -5,8 +5,7 @@ import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { TextLink } from "~/components/TextLink";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { useDistanceUnits } from "~/lib/distance-units";
-import { formatDistance } from "~/lib/format";
-import { routeCountLabel, type RouteBookSummary } from "~/lib/route-books";
+import { bookFacts, type RouteBookSummary } from "~/lib/route-books";
 import { listPublishedBooks } from "~/lib/route-books.server";
 
 import type { Route } from "./+types/books";
@@ -29,14 +28,13 @@ export function headers({ loaderHeaders }: Route.HeadersArgs): Headers {
 
 function BookListLink({ book }: { book: RouteBookSummary }) {
   const [units] = useDistanceUnits();
-  const facts = [book.area, routeCountLabel(book.routeCount), formatDistance(book.distanceM, units)];
   return (
     <Link
       to={`/books/${book.slug}`}
       className="block px-4 py-3 hover:bg-stone-50 focus-visible:bg-stone-50 focus-visible:outline-none"
     >
       <span className="block font-semibold text-stone-900">{book.title}</span>
-      <span className="block text-sm text-stone-700">{facts.filter(Boolean).join(" · ")}</span>
+      <span className="block text-sm text-stone-700">{bookFacts(book, units)}</span>
     </Link>
   );
 }
