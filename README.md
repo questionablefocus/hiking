@@ -48,7 +48,8 @@ Items marked *(built)* are live. The rest are planned.
 - *(built)* Hand-picked collections of routes for an area, to help people discover routes near home or where they're going on holiday. `/books` lists the published books (each with its area, number of routes and total distance), and each book's page has its intro and its routes in order, with their distance, ascent, walking time or recommended days and an optional note, linked to their pages. Linked from the header of every page.
 - *(built)* Books refer to routes by ID, joined when a page is shown: a route that has left the routes import, or is no longer a main route, is left out. A renamed book's old address redirects to the new one.
 - *(built)* An editor in the admin (`/admin/books`): create a book (a draft, seen only in the admin, until published), edit its title, slug, area and intro, publish or unpublish it, move it up or down the order `/books` lists books in, and delete it (after a confirmation tick). Its routes are listed with any the public page can't show flagged. Saving a change refreshes the cached public pages at once.
-- Adding, removing, ordering and annotating a book's routes in the editor, and a preview of a draft as its page would look.
+- *(built)* A book's routes in the editor: find main routes by name (the app's route search) and add them, remove them, move them up or down, and give each a short note. At most 100 routes a book.
+- A preview of a draft as its page would look.
 - Three starter books are seeded as drafts for editing and publishing: England's National Trails, the Caminos to Santiago, and London's Capital Ring and LOOP (`scripts/route-books/starter-books.sql`, applied once to production).
 
 ### Admin
