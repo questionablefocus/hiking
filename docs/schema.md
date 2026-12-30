@@ -218,7 +218,7 @@ Migrations: [`migrations/places-gb/`](../migrations/places-gb/).
 | `id` | TEXT, primary key | Source-prefixed: `osm:node:<id>`, `osm:way:<id>` or `osm:relation:<id>`. Not fully stable: a place redrawn from a point to an area gets a new ID, so plans store a snapshot alongside it. |
 | `source` | TEXT | `osm` for now. |
 | `source_ref` | TEXT | The ID within the source, e.g. `node:678`. |
-| `category` | TEXT | One of `campsite`, `bothy`, `hut`, `hostel`, `guesthouse`, `hotel`, `water`, `shop`, `pub`, `cafe`, `station`. The OSM tags behind each are in PLAN 1.5. |
+| `category` | TEXT | One of `campsite`, `bothy`, `hut`, `hostel`, `guesthouse`, `hotel`, `water`, `shop`, `pub`, `cafe`, `station`, and for the US trails `shelter` (`amenity=shelter` you can sleep in: lean-tos, not picnic or bus shelters) and `post_office`. The OSM tags behind each are in PLAN 1.5 and `pipelines/places/src/hiking_places/categories.py`. |
 | `name` | TEXT, nullable | OSM `name`. Many water points and some huts have none. |
 | `lat`, `lon` | REAL | WGS84 degrees, 6 decimal places. Places drawn as areas are stored at their centroid. |
 | `website` | TEXT, nullable | The first of OSM `website`, `contact:website` and `url`. |
@@ -238,6 +238,8 @@ WHERE category IN ('campsite', 'hostel')
 ```
 
 Always pass the categories you want: the index can't help a query without them. Distance-based ("near this route") queries are deferred until A3 (decision Q21).
+
+Index `places_us_category_lat_lon (category, lat, lon) WHERE country = 'us'` (migration `0006`) is the same for US rows only. A query that says `country = 'us'` uses it, so lookups along the US trails, whose latitudes (31–49° N) overlap Europe's, never read European rows. Each US row written also writes an entry here.
 
 ### `import_runs`
 

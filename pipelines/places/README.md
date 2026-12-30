@@ -10,16 +10,17 @@ The countries are in `src/hiking_places/countries.py`, each one or more Geofabri
 
 | Country | Extracts | Categories |
 |---|---|---|
-| `gb` | `europe/united-kingdom` | every category |
+| `gb` | `europe/united-kingdom` | every category but the US trails' shelters and post offices |
 | `es` | the regions the Caminos cross: `galicia`, `asturias`, `cantabria`, `pais-vasco`, `navarra`, `la-rioja`, `castilla-y-leon` | places to stay and water |
 | `pt` | `europe/portugal` | places to stay and water |
 | `fr` | `aquitaine` (the Caminos' start), `rhone-alpes` (the Tour du Mont Blanc) | places to stay and water |
 | `it` | `nord-ovest` (Valle d'Aosta) | places to stay and water |
 | `ch` | `europe/switzerland` | places to stay and water |
+| `us` | 22 states along the long trails (`north-america/us/california` …), **only within a corridor of the trails** (PLAN D6): the PCT, AT, CDT and JMT and their variants | places to stay, shelters and water within 5 km; shops and post offices (resupply) within 20 km. About 9,300 places |
 
 New countries start with places to stay and water only (PLAN Q35): shops, cafés, pubs and stations are most of the rows, and the free plan's write budget fills slowly. For each country:
 
-1. **Categorise.** Keeps the OSM objects whose tags match a category in `src/hiking_places/categories.py`: campsite (`tourism=camp_site`, not pitches), bothy, hut, hostel, guesthouse, hotel, water, shop, pub, cafe and station. Bus stops are left out for now.
+1. **Categorise.** Keeps the OSM objects whose tags match a category in `src/hiking_places/categories.py`: campsite (`tourism=camp_site`, not pitches), bothy, hut, hostel, guesthouse, hotel, water, shop, pub, cafe and station, and for the US trails shelter (`amenity=shelter` you can sleep in, like the Appalachian Trail's lean-tos; not picnic, bus or other day shelters) and post office (thru-hikers mail themselves food). Bus stops are left out for now.
 2. **Locate.** Points stay where they are. Areas (60% of places to stay) are stored at their centroid.
 3. **Clip to the country.** Geofabrik extracts include a buffer across borders, so places outside the country's OSM boundary (`boundary=administrative`, `admin_level=2`, `ISO3166-1=<CC>`, read from the same extract) are dropped. When that boundary can't be built, the run warns and keeps every place unclipped: a regional extract never holds the whole country's boundary, and Spain's and France's reach outside their extracts (maritime borders, overseas territories). Clipping removes under 0.5% of places where it works (`data-spike/d5/FINDINGS.md` §5).
    - **Or keep only the places along trails.** A country can be scoped to a corridor instead (`Country.corridor`, `corridor.py`): the places within a distance of the ways of some route relations, with their stages and variants. The USA's long trails cross 22 states, and nearly everything in them is far from a trail (`data-spike/d6/FINDINGS.md` §3). Each category can have its own distance: resupply shops lie further off a trail than its campsites. The trails' ways come from the same extracts (`osmium getid` of their relations, a few MB a state), so the import never reads the routes data. The corridor only filters what's imported: places store no route IDs. Such a country isn't clipped to its boundary.
@@ -67,6 +68,7 @@ A run that finds nothing changed costs only the reads and the `import_runs` row.
 The free plan allows 100,000 D1 rows written a day across the account, and index entries count. The job estimates a run's cost as:
 
 - **3 rows per change** (insert, update or delete): the row, its primary key index entry and its `places_category_lat_lon` entry. That overstates updates that leave `category`, `lat` and `lon` alone.
+- **4 rows per change for the US**, whose rows are also in their own partial index (`places_us_category_lat_lon`, `Country.own_index`), which keeps lookups along the US trails off European rows at the same latitudes.
 - **2 rows** for the `import_runs` row and its index entry.
 
 Measured on local D1 (Miniflare's `meta.rows_written`), with the statements the job generates: an insert costs 3 rows, an update 2 (even when `category` changes) and a delete 1, so the estimate errs high. The run record's `row_count` is worked out from the diff rather than with `COUNT(*)`, which would read every row again.

@@ -5,8 +5,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from .countries import COUNTRIES
 from .d1 import PlacesDatabase
-from .diff import PlacesDiff, diff_places, within_budget
+from .diff import ROWS_WRITTEN_PER_CHANGE, PlacesDiff, diff_places, within_budget
 from .place import Place
 from .sql import ImportRun, RunOutcome, change_scripts, select_places_page_sql
 
@@ -66,7 +67,7 @@ def load_places(
     if stray:
         raise ValueError(f"The run has places in {sorted(stray)}, outside its countries {list(run.countries)}")
     live_rows = read_live_places(database, run.countries)
-    diff = diff_places(places, live_rows)
+    diff = diff_places(places, live_rows, rows_written_per_change(run.countries))
     report = LoadReport(
         live_by_category=Counter(row["category"] for row in live_rows.values()),
         diff=diff,
@@ -84,6 +85,12 @@ def load_places(
     upserts = [*applied.updates, *applied.inserts]
     write_scripts(database, change_scripts(applied.deletes, upserts, run, report.outcome), work_dir)
     return report
+
+
+def rows_written_per_change(countries: Iterable[str]) -> int:
+    """A run's changes also write an entry in its countries' own partial index, if they have one."""
+    has_own_index = any(COUNTRIES[code].own_index for code in countries if code in COUNTRIES)
+    return ROWS_WRITTEN_PER_CHANGE + (1 if has_own_index else 0)
 
 
 def read_live_places(database: PlacesDatabase, countries: Iterable[str]) -> dict[str, dict]:
