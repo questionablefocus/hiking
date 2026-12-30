@@ -1,4 +1,6 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+
+import { DOUBLE_TAP_INTERVAL_MS, highlightedLineOnScreen } from "./support/route-lines";
 
 /** A published book of three seed routes that don't touch, loaded locally by `pnpm db:seed:local`. */
 const TEST_BOOK_PATH = "/books/test-three-national-trails";
@@ -7,8 +9,6 @@ const BOOK_ROUTES = [
   { slug: "cotswold-way", name: "Cotswold Way" },
   { slug: "hadrians-wall-path", name: "Hadrian's Wall Path" },
 ];
-/** Longer than the gap between the taps of a double tap. */
-const DOUBLE_TAP_INTERVAL_MS = 500;
 /** Every main route in the seed's browsing overview. */
 const OVERVIEW_ROUTE_COUNT = 9;
 
@@ -27,14 +27,6 @@ function bookRoute(page: Page, name: string) {
 async function openTestBook(page: Page) {
   await page.goto(TEST_BOOK_PATH);
   await expect(map(page)).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
-}
-
-/** Where on the screen the picked-out route's line is, from the map's record of it. */
-async function highlightedLineOnScreen(mapElement: Locator): Promise<{ x: number; y: number }> {
-  await expect(mapElement).toHaveAttribute("data-highlighted-route-pixel", /^\d+,\d+$/);
-  const [x, y] = (await mapElement.getAttribute("data-highlighted-route-pixel"))!.split(",").map(Number);
-  const mapBox = (await mapElement.boundingBox())!;
-  return { x: mapBox.x + x, y: mapBox.y + y };
 }
 
 async function expectPickedOut(page: Page, { slug, name }: { slug: string; name: string }) {

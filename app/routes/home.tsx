@@ -1,12 +1,5 @@
 import { useState } from "react";
-import {
-  data,
-  type ShouldRevalidateFunctionArgs,
-  useLoaderData,
-  useNavigate,
-  useNavigation,
-  useSearchParams,
-} from "react-router";
+import { data, type ShouldRevalidateFunctionArgs, useLoaderData, useNavigation, useSearchParams } from "react-router";
 
 import { AppHeader } from "~/components/AppHeader";
 import { HikingMap } from "~/components/HikingMap";
@@ -18,6 +11,7 @@ import type { BoundingBox } from "~/lib/route-data";
 import { browseCriteriaFrom, browseRoutes, listedRoutesOf, ROUTES_PER_PAGE } from "~/lib/route-overview";
 import { loadCurrentOverview } from "~/lib/route-overview.server";
 import { hasLoadedOverviewRoutes, type ResultsScope, useOverviewBrowsing } from "~/lib/use-overview-browsing";
+import { useRouteHighlight } from "~/lib/use-route-highlight";
 
 import type { Route } from "./+types/home";
 
@@ -105,7 +99,7 @@ export default function Home() {
   const [mapView, setMapView] = useState<BoundingBox | null>(null);
   const browsing = useOverviewBrowsing(serverRendered, searchParams, mapView);
   const isLoading = useNavigation().state === "loading";
-  const navigate = useNavigate();
+  const { listHighlighting, mapHighlighting } = useRouteHighlight();
 
   return (
     <div className={MAP_PAGE_CLASS_NAME}>
@@ -119,18 +113,14 @@ export default function Home() {
             ) : (
               <NoOverviewYet />
             )}
-            <RouteList routes={browsing.routes} />
+            <RouteList routes={browsing.routes} highlighting={listHighlighting} />
             {browsing.showMore && (
               <ShowMoreButton remaining={browsing.totalCount - browsing.routes.length} onShowMore={browsing.showMore} />
             )}
           </div>
         </RoutePanel>
         <main className={MAP_PANE_CLASS_NAME}>
-          <HikingMap
-            routeLines={browsing.lines}
-            onViewChange={setMapView}
-            onRouteSelect={(slug) => navigate(`/routes/${slug}`)}
-          />
+          <HikingMap routeLines={browsing.lines} onViewChange={setMapView} {...mapHighlighting} />
         </main>
       </div>
     </div>
