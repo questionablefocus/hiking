@@ -1,4 +1,5 @@
-"""The R2 objects for each row: a simplified route line and its elevation profile.
+"""The R2 objects for each row: a simplified route line and its elevation profile, and a long row's line in sections
+(along_sections.py).
 
 Formats are documented in data-spike/output/seed/README.md and docs/schema.md.
 """
@@ -10,6 +11,7 @@ from pathlib import Path
 
 import shapely
 
+from .along_sections import along_section_documents
 from .elevation import CLIMB_THRESHOLD_M, ElevationProfile
 from .geo import MetricProjection
 from .route_rows import RouteRow
@@ -31,11 +33,13 @@ class R2Object:
 def route_objects(
     row: RouteRow, line: StitchedLine, profile: ElevationProfile, thru_hike_time_factor: float = 1.0
 ) -> list[R2Object]:
+    geometry = geometry_feature(row, line)
+    profile_json = profile_document(row, profile, thru_hike_time_factor)
+    sections = along_section_documents(row, geometry, profile_json)
     return [
-        R2Object(row.geometry_key, "application/geo+json", compact_json(geometry_feature(row, line))),
-        R2Object(
-            row.profile_key, "application/json", compact_json(profile_document(row, profile, thru_hike_time_factor))
-        ),
+        R2Object(row.geometry_key, "application/geo+json", compact_json(geometry)),
+        R2Object(row.profile_key, "application/json", compact_json(profile_json)),
+        *(R2Object(key, "application/json", compact_json(section)) for key, section in sections),
     ]
 
 
