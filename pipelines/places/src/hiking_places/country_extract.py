@@ -3,7 +3,7 @@
 import hashlib
 import os
 import subprocess
-import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,6 +11,7 @@ import osmium
 
 from .categories import osmium_filter_expressions
 from .countries import Country
+from .http_fetch import curl_text, with_retries
 
 GEOFABRIK_BASE_URL = "https://download.geofabrik.de"
 CACHE_DIR = Path(os.environ.get("HIKING_DATA_CACHE", Path.home() / ".cache" / "hiking-data"))
@@ -27,7 +28,7 @@ def download_region_extract(region: str, cache_dir: Path = CACHE_DIR) -> RegionE
     """Download the extract unless the cached copy already matches Geofabrik's published checksum."""
     url = extract_url(region)
     target = cache_dir / "osm" / Path(url).name
-    expected_md5 = _published_md5(url)
+    expected_md5 = published_md5(url)
     if target.exists() and _md5(target) == expected_md5:
         print(f"Using cached {target}")
     else:
@@ -56,9 +57,11 @@ def filter_to_places_and_boundary(extract: RegionExtract, country: Country, cach
     return output
 
 
-def _published_md5(url: str) -> str:
-    with urllib.request.urlopen(f"{url}.md5", timeout=60) as response:
-        return response.read().decode().split()[0]
+def published_md5(
+    url: str, fetch_text: Callable[[str], str] = curl_text, sleep: Callable[[float], None] | None = None
+) -> str:
+    """The md5 Geofabrik publishes at url + ".md5" ("<md5>  <file name>"), retried if the fetch fails."""
+    return with_retries(lambda: fetch_text(f"{url}.md5").split()[0], f"{url}.md5", sleep)
 
 
 def _download(url: str, target: Path, expected_md5: str) -> None:

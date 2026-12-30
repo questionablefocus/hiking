@@ -2,9 +2,10 @@
 
 import hashlib
 import subprocess
-import time
-import urllib.request
+from collections.abc import Callable
 from pathlib import Path
+
+from .http_fetch import curl_text, with_retries
 
 
 def download(url: str, target: Path) -> Path:
@@ -36,17 +37,11 @@ def download_verified(url: str, target: Path) -> Path:
     return target
 
 
-def read_published_md5(url: str, attempts: int = 3) -> str:
-    for attempt in range(1, attempts + 1):
-        try:
-            with urllib.request.urlopen(url + ".md5", timeout=60) as response:
-                return response.read().decode().split()[0]
-        except OSError:  # includes URLError and timeouts
-            if attempt == attempts:
-                raise
-            print(f"  retrying {url}.md5")
-            time.sleep(10 * attempt)
-    raise AssertionError("unreachable")
+def read_published_md5(
+    url: str, fetch_text: Callable[[str], str] = curl_text, sleep: Callable[[float], None] | None = None
+) -> str:
+    """The md5 published at url + ".md5" ("<md5>  <file name>"), retried if the fetch fails."""
+    return with_retries(lambda: fetch_text(f"{url}.md5").split()[0], f"{url}.md5", sleep)
 
 
 def file_md5(path: Path) -> str:

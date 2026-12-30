@@ -6,11 +6,8 @@ mosaicked per pixel width, because mixing them would resample, and blur, one gro
 
 import math
 import subprocess
-import time
-import urllib.error
-import urllib.request
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +16,7 @@ from pyproj import Transformer
 from rasterio.windows import Window
 
 from .download import download
+from .http_fetch import RetryableFetchError, curl_status, with_retries
 
 COPERNICUS_BUCKET_URL = "https://copernicus-dem-30m.s3.amazonaws.com"
 MOSAIC_GLOB = "copernicus-glo30-*px.vrt"
@@ -64,20 +62,21 @@ def copernicus_tile_names(bbox: BoundingBox) -> list[str]:
     return names
 
 
-def _remote_file_exists(url: str, attempts: int = 3) -> bool:
-    for attempt in range(1, attempts + 1):
-        try:
-            urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30).close()
+def _remote_file_exists(url: str, fetch_status: Callable[[str], int] = curl_status) -> bool:
+    """Whether the bucket has the file: 403 or 404 means it doesn't (an all-sea tile). A failed connection or a
+    server error is retried; any other answer stops the run."""
+
+    def exists() -> bool:
+        status = fetch_status(url)
+        if status in (403, 404):
+            return False
+        if 200 <= status < 300:
             return True
-        except urllib.error.HTTPError as error:
-            if error.code in (403, 404):
-                return False
-            raise
-        except OSError:  # a timeout or dropped connection: ask again
-            if attempt == attempts:
-                raise
-            time.sleep(10 * attempt)
-    raise AssertionError("unreachable")
+        if status >= 500:
+            raise RetryableFetchError(f"{url} answered {status}")
+        raise RuntimeError(f"{url} answered {status}")
+
+    return with_retries(exists, url)
 
 
 def build_mosaics(tiles: list[Path], mosaics_dir: Path) -> list[Path]:
