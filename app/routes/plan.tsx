@@ -8,11 +8,12 @@ import { SavePlan } from "~/components/planner/SavePlan";
 import { TripExports } from "~/components/planner/TripExports";
 import { TripSettings } from "~/components/planner/TripSettings";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
-import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
+import { ROUTE_DATA_CACHE_CONTROL, SAVED_PLAN_CACHE_CONTROL } from "~/lib/cache-control";
+import { SHOWS_PLAN_HEADER } from "~/lib/plan-existence.server";
 import type { RouteDetail } from "~/lib/route-data";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { findRouteBySlug } from "~/lib/routes.server";
-import { findSavedPlan } from "~/lib/saved-plans.server";
+import { findStoredPlan } from "~/lib/saved-plans.server";
 import { plannedTripGpx } from "~/lib/trip-gpx";
 import { tripOverlayOfDays } from "~/lib/trip-overlay";
 import { profileBandsOf, tripTitle } from "~/lib/trip-summary";
@@ -23,11 +24,25 @@ import { type StartingPlan, useTripPlan } from "~/lib/use-trip-plan";
 
 import type { Route } from "./+types/plan";
 
+interface PlanToStartFrom extends StartingPlan {
+  id: string;
+}
+
 /** A saved plan to start from (`?from=<plan id>`, from "Edit a copy"), if it's a plan for this route. */
-async function startingPlanFrom(request: Request, routeId: string): Promise<StartingPlan | null> {
+async function startingPlanFrom(request: Request, routeId: string): Promise<PlanToStartFrom | null> {
   const fromPlanId = new URL(request.url).searchParams.get("from");
-  const saved = fromPlanId ? await findSavedPlan(fromPlanId) : null;
-  return saved?.route.id === routeId ? { inputs: saved.inputs, starred: saved.starred } : null;
+  const saved = fromPlanId ? (await findStoredPlan(fromPlanId))?.plan : null;
+  if (!fromPlanId || saved?.route.id !== routeId) return null;
+  return { id: fromPlanId, inputs: saved.inputs, starred: saved.starred };
+}
+
+/**
+ * The planner can be cached like any route page. Starting from a saved plan, it shows that plan, which its owner can
+ * delete: browsers check back each time, and the page cache keeps it only while the plan exists.
+ */
+function plannerHeaders(startingPlan: PlanToStartFrom | null): HeadersInit {
+  if (!startingPlan) return { "Cache-Control": ROUTE_DATA_CACHE_CONTROL };
+  return { "Cache-Control": SAVED_PLAN_CACHE_CONTROL, [SHOWS_PLAN_HEADER]: startingPlan.id };
 }
 
 export async function loader({ params, request }: Route.LoaderArgs) {
@@ -37,12 +52,11 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   return data(
     {
       route,
-      startingPlan,
+      startingPlan: startingPlan && { inputs: startingPlan.inputs, starred: startingPlan.starred },
       turnstileSiteKey: turnstileSiteKeyFor(request),
       pageUrl: new URL(`/routes/${route.slug}/plan`, request.url).href,
     },
-    // A saved plan never changes, so a planner starting from one can be cached like any other.
-    { headers: { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
+    { headers: plannerHeaders(startingPlan) },
   );
 }
 

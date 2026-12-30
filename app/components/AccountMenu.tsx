@@ -1,6 +1,6 @@
 import { useLocation } from "react-router";
 
-import { type SignedInPerson, useAccount } from "~/lib/account";
+import { type SignedInPerson, signInPath, useAccount } from "~/lib/account";
 
 const MENU_ITEM_CLASS_NAME =
   "flex min-h-11 w-full items-center px-4 text-left text-sm font-semibold text-stone-800 hover:bg-stone-100";
@@ -50,6 +50,9 @@ function SignedInMenu({ person }: { person: SignedInPerson }) {
       </summary>
       <div className="absolute right-0 z-30 mt-1 w-56 rounded-lg border border-stone-200 bg-white py-1 shadow-lg">
         <p className="truncate px-4 py-2 text-sm text-stone-700">{person.name}</p>
+        <a href="/my-plans" className={MENU_ITEM_CLASS_NAME}>
+          My plans
+        </a>
         <SignOutButton>Sign out</SignOutButton>
         <SignOutButton everywhere>Sign out of all apps</SignOutButton>
       </div>
@@ -68,7 +71,7 @@ export function AccountMenu() {
   if (account.signedIn) return <SignedInMenu person={account.signedIn} />;
   return (
     <a
-      href={`/auth/sign-in?return_to=${encodeURIComponent(returnTo)}`}
+      href={signInPath(returnTo)}
       className="flex min-h-11 items-center px-1 text-sm font-semibold text-accent-700 hover:text-accent-800"
     >
       Sign in

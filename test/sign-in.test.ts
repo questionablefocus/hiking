@@ -3,23 +3,12 @@ import { describe, expect, it } from "vitest";
 
 import { CookieJar, fetchAs, signIn, signOut } from "./support/accounts";
 import { textOf } from "./support/html";
-import { deployedSettings, SITE } from "./support/site";
+import { deployedSettings, SITE, withSettings } from "./support/site";
 
 const SESSION_COOKIE = "__Host-hiking_session";
 
 async function headerOf(jar: CookieJar, path = "/books"): Promise<string> {
   return textOf(await (await fetchAs(jar, path)).text(), "header");
-}
-
-/** Runs with some Worker settings changed, as if deployed with them, then puts them back. */
-async function withSettings<T>(settings: Partial<Record<keyof Env, string>>, run: () => Promise<T>): Promise<T> {
-  const before = Object.fromEntries(Object.keys(settings).map((name) => [name, env[name as keyof Env]]));
-  Object.assign(env, settings);
-  try {
-    return await run();
-  } finally {
-    Object.assign(env, before);
-  }
 }
 
 /** As in production before go-live, and on PR previews. */

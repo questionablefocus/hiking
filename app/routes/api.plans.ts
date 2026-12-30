@@ -1,8 +1,8 @@
-import { env } from "cloudflare:workers";
-
+import { isWithinPlanCreationLimit } from "~/lib/plan-creation-limit.server";
 import { findRouteById } from "~/lib/routes.server";
 import { InvalidPlan, MOST_PLAN_REQUEST_BYTES, parseSavePlanRequest } from "~/lib/saved-plan";
 import { savePlan } from "~/lib/saved-plans.server";
+import { sessionContext } from "~/lib/session-context";
 import { isHumanVerified } from "~/lib/turnstile.server";
 
 import type { Route } from "./+types/api.plans";
@@ -16,16 +16,16 @@ function error(status: number, message: string): Response {
 
 /**
  * Saves a trip plan and returns its share link. Needs a Turnstile token, and allows a few saves a minute from one
- * IP address.
+ * IP address. Saved by someone signed in, it belongs to their account, for "My plans".
  */
-export async function action({ request }: Route.ActionArgs) {
+export async function action({ request, context }: Route.ActionArgs) {
   if (request.method !== "POST") return error(405, "Use POST to save a plan");
   const body = await request.text();
   if (body.length > MOST_PLAN_REQUEST_BYTES) return error(413, "That plan is too big to save");
 
   const remoteIp = request.headers.get("CF-Connecting-IP");
-  const { success: isWithinRateLimit } = await env.PLAN_CREATIONS.limit({ key: remoteIp ?? "unknown" });
-  if (!isWithinRateLimit) return error(429, "Too many plans saved from here just now. Try again in a minute.");
+  if (!(await isWithinPlanCreationLimit({ ip: remoteIp })))
+    return error(429, "Too many plans saved from here just now. Try again in a minute.");
 
   let savePlanRequest;
   try {
@@ -44,6 +44,6 @@ export async function action({ request }: Route.ActionArgs) {
     return error(400, "That plan goes beyond the end of the route");
   }
 
-  const id = await savePlan(savePlanRequest, route);
+  const id = await savePlan(savePlanRequest, route, context.get(sessionContext)?.accountId ?? null);
   return Response.json({ id, url: new URL(`/plans/${id}`, request.url).href }, { status: 201 });
 }
