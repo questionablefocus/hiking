@@ -193,11 +193,10 @@ def _slug_requests(families: list[RouteFamily], names: dict[int, str]) -> list[S
 def display_name(member: StitchedRelation, family: RouteFamily) -> str:
     """The name the app shows: for a route, the config's display_name (a common English name, e.g. "Camino
     Francés" for OSM's Galician "Camiño Francés"), else OSM's name:en, else its name; for a stage or variant, the
-    config's name for it, else its own OSM name (their name:en is often a clumsy translation, "Northern Route
-    (Asturia)"), unless that only repeats its route's (the Appalachian Trail's state sections are all named
-    "Appalachian Trail"), when its description says which part it is. A route with no name takes the config's name or
-    its ref; a stage or variant with none, its route's name and where it runs (its from and to tags), or else its
-    relation ID."""
+    config's name for it (part_names: the Appalachian Trail's state sections are all named "Appalachian Trail"), else
+    its own OSM name (their name:en is often a clumsy translation, "Northern Route (Asturia)"). A route with no name
+    takes the config's name or its ref; a stage or variant with none, its route's name and where it runs (its from and
+    to tags), or else its relation ID."""
     tags = member.relation.tags
     configured = family.plan.configured
     if member.kind == "route" and configured and configured.display_name:
@@ -205,10 +204,7 @@ def display_name(member: StitchedRelation, family: RouteFamily) -> str:
     if member.kind != "route" and configured and member.relation.id in configured.part_names:
         return configured.part_names[member.relation.id]
     english_name = tags.get("name:en") if member.kind == "route" else None  # parts' name:en is often clumsy
-    own_name = english_name or tags.get("name")
-    if own_name and member.kind != "route" and _repeats_route_name(own_name, family) and tags.get("description"):
-        return tags["description"]
-    if own_name:
+    if own_name := english_name or tags.get("name"):
         return own_name
     route_name = (
         display_name(family.route, family)
