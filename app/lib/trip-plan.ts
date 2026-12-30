@@ -128,6 +128,25 @@ export function withWalkingDayCount(stretch: TripStretch, days: TripDay[], walki
   return evenDays(stretch, walkingDays, restNightsOf(days));
 }
 
+/** How far along the stretch a walking day starts, given every walking day's end. */
+function walkedKmAtStartOf(stretch: TripStretch, endKms: number[], walkingDayNumber: number): number {
+  return walkingDayNumber === 1 ? 0 : walkedKmAt(stretch, endKms[walkingDayNumber - 2]);
+}
+
+/** The furthest along the stretch a walking day can end, leaving the shortest day for each day after it. */
+function latestWalkedKmAtEndOf(stretch: TripStretch, endKms: number[], walkingDayNumber: number): number {
+  const daysAfter = endKms.length - walkingDayNumber;
+  return stretchLengthKm(stretch) - SHORTEST_DAY_KM * daysAfter;
+}
+
+/** The longest a walking day can be: up to the end of the stretch, less the shortest day for each day after it. */
+export function longestDayKm(stretch: TripStretch, days: TripDay[], walkingDayNumber: number): number {
+  const endKms = walkingDaysOf(days).map((day) => day.endKm);
+  return (
+    latestWalkedKmAtEndOf(stretch, endKms, walkingDayNumber) - walkedKmAtStartOf(stretch, endKms, walkingDayNumber)
+  );
+}
+
 /**
  * Ends one walking day at a different point, keeping the same number of days: the days after it are re-split
  * evenly over what's left, and the days before it don't change.
@@ -136,9 +155,9 @@ export function withDayEnd(stretch: TripStretch, days: TripDay[], walkingDayNumb
   const endKms = walkingDaysOf(days).map((day) => day.endKm);
   const index = walkingDayNumber - 1;
   if (index < 0 || index >= endKms.length - 1) return days;
-  const startWalkedKm = index === 0 ? 0 : walkedKmAt(stretch, endKms[index - 1]);
+  const startWalkedKm = walkedKmAtStartOf(stretch, endKms, walkingDayNumber);
   const daysAfter = endKms.length - index - 1;
-  const latestWalkedKm = stretchLengthKm(stretch) - SHORTEST_DAY_KM * daysAfter;
+  const latestWalkedKm = latestWalkedKmAtEndOf(stretch, endKms, walkingDayNumber);
   const walkedKm = Math.min(latestWalkedKm, Math.max(startWalkedKm + SHORTEST_DAY_KM, walkedKmAt(stretch, endKm)));
   const later = evenEndKms(stretch, walkedKm, daysAfter);
   return daysFrom([...endKms.slice(0, index), kmAfter(stretch, walkedKm), ...later], restNightsOf(days));
@@ -152,7 +171,7 @@ export function withDayDistance(
   distanceKm: number,
 ): TripDay[] {
   const endKms = walkingDaysOf(days).map((day) => day.endKm);
-  const startWalkedKm = walkingDayNumber === 1 ? 0 : walkedKmAt(stretch, endKms[walkingDayNumber - 2]);
+  const startWalkedKm = walkedKmAtStartOf(stretch, endKms, walkingDayNumber);
   return withDayEnd(stretch, days, walkingDayNumber, kmAfter(stretch, startWalkedKm + distanceKm));
 }
 

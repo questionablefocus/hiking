@@ -175,16 +175,37 @@ test("typing a day's distance ends the day there, in the units chosen, and re-sp
   await expect(distanceToday).toBeFocused();
 });
 
-test("a day's distance too long to leave room for the next day is ignored", async ({ page }) => {
+test("a typed day can reach past the next day's end, snapped to the same 100 m steps as dragging", async ({ page }) => {
+  await openPlanner(page);
+  const distanceToday = day(page, 1).getByRole("spinbutton", { name: "km today" });
+
+  await distanceToday.fill("60.04");
+  await distanceToday.press("Enter");
+
+  await expect(distanceToday).toHaveValue("60");
+  await expect(day(page, 1)).toContainText("60.0 km ·");
+  await expect(day(page, 2)).toContainText("60.0 km to");
+  await expect(itinerary(page)).toContainText("7 days · 163.6 km");
+});
+
+test("a day's distance that leaves no room for the days after it isn't used, and says how far the day can go", async ({
+  page,
+}) => {
   await openPlanner(page);
   const distanceToday = day(page, 1).getByRole("spinbutton", { name: "km today" });
   const before = await distanceToday.inputValue();
 
-  await distanceToday.fill("150");
+  await distanceToday.fill("163");
   await distanceToday.press("Enter");
 
   await expect(distanceToday).toHaveValue(before);
   await expect(day(page, 2)).toContainText(`${before} km to`);
+  await expect(day(page, 1).getByRole("status")).toHaveText("At most 160.5");
+
+  await distanceToday.fill("0");
+  await expect(day(page, 1).getByRole("status")).toBeHidden();
+  await distanceToday.press("Enter");
+  await expect(day(page, 1).getByRole("status")).toHaveText("At least 0.5");
 });
 
 test("downloads the plan as GPX, one track with the nights or a track for each day", async ({ page }) => {
@@ -224,6 +245,10 @@ test("saving a plan shares a summary of each night's starred options, and editin
 }) => {
   await openPlanner(page);
   await day(page, 3).getByLabel("Rest day after this night").check();
+  const secondDayDistance = day(page, 2).getByRole("spinbutton", { name: "km today" });
+  await secondDayDistance.fill("18.3");
+  await secondDayDistance.press("Enter");
+  await expect(day(page, 2)).toContainText("18.3 km ·");
   await settings(page).getByRole("button", { name: "Campsites" }).click();
   const starButtons = itinerary(page).getByRole("button", { name: /^Star / });
   await expect(starButtons.first()).toBeVisible({ timeout: 20_000 });
@@ -235,6 +260,7 @@ test("saving a plan shares a summary of each night's starred options, and editin
 
   await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { level: 2, name: "8-day trip on the South Downs Way" })).toBeVisible();
+  await expect(day(page, 2)).toContainText("18.3 km ·");
   await expect(day(page, 4)).toContainText("Day 4: rest day");
   await expect(itinerary(page).getByRole("list", { name: /^Options for night \d$/ })).toContainText(starredName);
   await expect(page.getByTestId("map")).toHaveAttribute("data-trip-nights", "6", { timeout: 20_000 });
@@ -244,6 +270,7 @@ test("saving a plan shares a summary of each night's starred options, and editin
 
   await expect(page).toHaveURL(/\/routes\/south-downs-way\/plan\?from=/);
   await expect(itinerary(page)).toContainText("8 days · including 1 rest day", { timeout: 20_000 });
+  await expect(day(page, 2).getByRole("spinbutton", { name: "km today" })).toHaveValue("18.3");
   await expect(itinerary(page).getByRole("button", { name: starLabel, exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",

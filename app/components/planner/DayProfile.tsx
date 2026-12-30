@@ -7,6 +7,8 @@ import type { ElevationProfile } from "~/lib/walking-time";
 
 /** The shortest a day can be dragged to, and the least it leaves the next day. */
 export const SHORTEST_DAY_M = SHORTEST_DAY_KM * 1000;
+/** A day's end moves in steps this long, dragged or typed. */
+export const DAY_END_STEP_M = 100;
 
 /** A walking day's stretch: route km where it starts and ends, in walking order, and its length. */
 export interface DayStretch {
@@ -80,7 +82,7 @@ export function DayEndSlider({
         type="range"
         min={SHORTEST_DAY_M}
         max={Math.round(longestDistanceM)}
-        step={100}
+        step={DAY_END_STEP_M}
         value={Math.round(shownDistanceM)}
         onChange={(event) => setDraggedDistanceM(Number(event.target.value))}
         onPointerUp={commit}
