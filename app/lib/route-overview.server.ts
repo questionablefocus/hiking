@@ -68,14 +68,24 @@ function overviewFileHeaders(name: string): HeadersInit {
  * The current overview: its files and every main route's summary. Null if there isn't one yet (before the routes
  * import's first run with it), or its routes file has gone, so the page can say so rather than fail.
  */
+/**
+ * The routes file last read, by name: a file never changes, so it's parsed once per isolate (it's about 130 KB of
+ * JSON), and what's worked out from its entries (each route's search words) lasts as long as they do.
+ */
+let parsedRoutes: { file: string; routes: OverviewRoute[] } | null = null;
+
+async function overviewRoutesIn(file: string): Promise<OverviewRoute[] | null> {
+  if (parsedRoutes?.file === file) return parsedRoutes.routes;
+  const response = await overviewFileResponse(file);
+  if (!response) return null;
+  parsedRoutes = { file, routes: (await response.json()) as OverviewRoute[] };
+  return parsedRoutes.routes;
+}
+
 export async function loadCurrentOverview(): Promise<{ files: OverviewFiles; routes: OverviewRoute[] } | null> {
   const files = await currentOverviewFiles();
-  const routesResponse = files ? await overviewFileResponse(files.routes) : null;
-  if (!files || !routesResponse) return null;
-  return {
-    files: { routes: files.routes, lines: files.lines },
-    routes: (await routesResponse.json()) as OverviewRoute[],
-  };
+  const routes = files ? await overviewRoutesIn(files.routes) : null;
+  return files && routes ? { files: { routes: files.routes, lines: files.lines }, routes } : null;
 }
 
 /** The walking times last read, by file name: a file never changes, so it's parsed once per isolate. */

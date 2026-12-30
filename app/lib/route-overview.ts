@@ -161,14 +161,24 @@ function matches(route: OverviewRoute, criteria: BrowseCriteria, typedWords: str
 const byName = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
 /** The routes matching the criteria: national and international trails first, then by name. */
-export function browseRoutes(routes: OverviewRoute[], criteria: BrowseCriteria): OverviewRoute[] {
-  const typedWords = criteria.nameQuery ? wordsOf(criteria.nameQuery) : [];
-  return routes
-    .filter((route) => matches(route, criteria, typedWords))
-    .toSorted(
+/** Each routes list in browsing order, sorted once: filtering keeps the order, so every search reuses it. */
+const browsingOrders = new WeakMap<OverviewRoute[], OverviewRoute[]>();
+
+function inBrowsingOrder(routes: OverviewRoute[]): OverviewRoute[] {
+  let ordered = browsingOrders.get(routes);
+  if (!ordered) {
+    ordered = routes.toSorted(
       (a, b) =>
         Number(isNationalNetwork(b.network)) - Number(isNationalNetwork(a.network)) || byName.compare(a.name, b.name),
     );
+    browsingOrders.set(routes, ordered);
+  }
+  return ordered;
+}
+
+export function browseRoutes(routes: OverviewRoute[], criteria: BrowseCriteria): OverviewRoute[] {
+  const typedWords = criteria.nameQuery ? wordsOf(criteria.nameQuery) : [];
+  return inBrowsingOrder(routes).filter((route) => matches(route, criteria, typedWords));
 }
 
 /** An overview route as the route list shows routes. */
