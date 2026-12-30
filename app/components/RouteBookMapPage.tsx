@@ -38,8 +38,12 @@ export function RouteBookMapPage({
   const [highlight, setHighlight] = useState<RouteHighlight | null>(null);
   const navigate = useNavigate();
 
+  // A mouse moving along a line reports it over and over: the same highlight keeps the same value, so nothing re-renders.
   const highlightFrom = (pickedOn: RouteHighlight["pickedOn"]) => (slug: string | null) =>
-    setHighlight(slug === null ? null : { slug, pickedOn });
+    setHighlight((current) => {
+      if (slug === null) return null;
+      return current?.slug === slug && current.pickedOn === pickedOn ? current : { slug, pickedOn };
+    });
   const openOrHighlightRoute = (slug: string, pointer: RouteLinePointer) => {
     if (pointer === "touch" && highlight?.slug !== slug) setHighlight({ slug, pickedOn: "map" });
     else navigate(`/routes/${slug}`);
