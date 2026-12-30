@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 
 import { readCachedText, writeCachedText } from "./edge-cache.server";
 import { latestImportChange } from "./import-runs.server";
-import { NEAR_POINT_WINDOW_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
+import { NEAR_POINT_WINDOW_M, type PlaceAlongRoute, type PlaceCategory, unnamedPlaceLabel } from "./place-data";
 import { profileDistancesOfPoints } from "./route-measure";
 import {
   boxContains,
@@ -95,8 +95,7 @@ export function osmUrlOf(placeId: string): string {
   return `${OSM_BROWSE_URL}/${type}/${number}`;
 }
 
-function shownAttributesOf(attributesJson: string): Record<string, string> {
-  const attributes = JSON.parse(attributesJson) as Record<string, unknown>;
+function shownAttributesOf(attributes: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(
     SHOWN_ATTRIBUTES.flatMap((tag) => (typeof attributes[tag] === "string" ? [[tag, attributes[tag]]] : [])),
   );
@@ -167,14 +166,17 @@ function placeAlongRouteFrom(
   { place, offRouteM, alongRouteM }: NearestPlace,
   details: PlaceDetails | undefined,
 ): PlaceAlongRoute {
+  const tags = details ? (JSON.parse(details.attributes) as Record<string, unknown>) : {};
+  const name = details?.name ?? null;
   return {
     id: place.id,
     category: place.category,
-    name: details?.name ?? null,
+    name,
     lat: place.lat,
     lon: place.lon,
     website: details?.website ?? null,
-    attributes: details ? shownAttributesOf(details.attributes) : {},
+    attributes: shownAttributesOf(tags),
+    unnamedLabel: name ? null : unnamedPlaceLabel(place.category, tags),
     distanceOffRouteM: Math.round(offRouteM),
     kmAlongRoute: Math.round(alongRouteM / 100) / 10,
     osmUrl: osmUrlOf(place.id),
@@ -233,7 +235,7 @@ async function queryPlacesAlongRoute(
 async function cacheKeyFor(route: RouteFiles, { radiusM, categories, nearKm }: PlacesQuery): Promise<string> {
   const [routesImport, placesImport] = await Promise.all([latestImportChange("routes"), latestImportChange("places")]);
   return [
-    "places-along-route/v3",
+    "places-along-route/v4",
     route.id,
     routesImport ?? "no-routes-import",
     placesImport ?? "no-places-import",

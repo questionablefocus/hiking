@@ -23,6 +23,8 @@ export interface TripInputs extends TripStretch {
 export interface StarredPlace {
   id: string;
   name: string | null;
+  /** What to call it if it has no name, from its OSM tags (see unnamedPlaceLabel). */
+  unnamedLabel: string | null;
   category: PlaceCategory;
   lat: number;
   lon: number;
@@ -251,6 +253,7 @@ export function starredPlaceFrom(place: PlaceAlongRoute): StarredPlace {
   return {
     id: place.id,
     name: place.name,
+    unnamedLabel: place.unnamedLabel,
     category: place.category,
     lat: place.lat,
     lon: place.lon,

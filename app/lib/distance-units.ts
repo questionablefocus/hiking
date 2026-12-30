@@ -1,30 +1,9 @@
 import { useSyncExternalStore } from "react";
 
-/** Each choice covers distances and heights: kilometres with metres, or miles with feet. */
-export const DISTANCE_UNITS = {
-  km: {
-    abbreviation: "km",
-    name: "Kilometres",
-    pluralNoun: "kilometres",
-    scaleUnit: "metric",
-    metresPerUnit: 1000,
-    heightAbbreviation: "m",
-    metresPerHeightUnit: 1,
-  },
-  mi: {
-    abbreviation: "mi",
-    name: "Miles",
-    pluralNoun: "miles",
-    scaleUnit: "imperial",
-    metresPerUnit: 1609.344,
-    heightAbbreviation: "ft",
-    metresPerHeightUnit: 0.3048,
-  },
-} as const;
+import { DEFAULT_DISTANCE_UNITS, DISTANCE_UNITS, type DistanceUnits } from "./distance-unit-definitions";
 
-export type DistanceUnits = keyof typeof DISTANCE_UNITS;
+export { DEFAULT_DISTANCE_UNITS, DISTANCE_UNITS, type DistanceUnits } from "./distance-unit-definitions";
 
-export const DEFAULT_DISTANCE_UNITS: DistanceUnits = "km";
 const STORAGE_KEY = "hiking:distance-units";
 
 const subscribers = new Set<() => void>();

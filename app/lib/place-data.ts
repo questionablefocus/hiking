@@ -1,5 +1,7 @@
 /** Places along a route, as the API returns them and the UI uses them. Safe to import in the browser. */
 
+import { DISTANCE_UNITS, type DistanceUnits } from "./distance-unit-definitions";
+
 /** Somewhere to sleep, on by default on the route page. */
 export const PLACES_TO_STAY = ["campsite", "bothy", "hut", "hostel", "guesthouse", "hotel"] as const;
 /** Useful for the day's walk: off by default, turned on together. */
@@ -22,24 +24,58 @@ export const PLACE_CATEGORY_LABELS: Record<PlaceCategory, string> = {
   station: "Station",
 };
 
-/** What to call a place with no name, rather than repeating its kind as if it were one. */
-const UNNAMED_PLACE_NAMES: Record<PlaceCategory, string> = {
-  campsite: "Unnamed campsite",
-  bothy: "Unnamed bothy or shelter",
-  hut: "Unnamed mountain hut",
-  hostel: "Unnamed hostel or albergue",
-  guesthouse: "Unnamed B&B or guest house",
-  hotel: "Unnamed hotel",
-  water: "Unnamed water point",
-  shop: "Unnamed shop",
-  pub: "Unnamed pub",
-  cafe: "Unnamed café",
-  station: "Unnamed station",
+/** What each kind of place is, as a noun in the middle of a sentence. */
+const PLACE_KIND_NOUNS: Record<PlaceCategory, string> = {
+  campsite: "campsite",
+  bothy: "bothy or shelter",
+  hut: "mountain hut",
+  hostel: "hostel or albergue",
+  guesthouse: "B&B or guest house",
+  hotel: "hotel",
+  water: "water point",
+  shop: "shop",
+  pub: "pub",
+  cafe: "café",
+  station: "station",
 };
 
-/** A place's name, or "Unnamed campsite" (and so on) if it has none. */
-export function placeName(place: { name: string | null; category: PlaceCategory }): string {
-  return place.name ?? UNNAMED_PLACE_NAMES[place.category];
+function capitalised(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * What to call a place with no name, from the OSM tags it has: who runs it and where it is, such as "Co-op shop in
+ * Lewes", "National Trust campsite" or "Water point on Mill Lane". Null if it has none of those tags.
+ */
+export function unnamedPlaceLabel(category: PlaceCategory, tags: Record<string, unknown>): string | null {
+  const tag = (key: string) => (typeof tags[key] === "string" && tags[key].trim() !== "" ? tags[key].trim() : null);
+  const owner = tag("brand") ?? tag("operator");
+  const street = tag("addr:street");
+  const town = tag("addr:city");
+  const whereabouts = street ? `on ${street}` : town ? `in ${town}` : null;
+  if (!owner && !whereabouts) return null;
+  const kind = owner ? `${owner} ${PLACE_KIND_NOUNS[category]}` : capitalised(PLACE_KIND_NOUNS[category]);
+  return whereabouts ? `${kind} ${whereabouts}` : kind;
+}
+
+/** What placeName needs: the place's name, or what to call it without one. */
+export interface PlaceToName {
+  name: string | null;
+  category: PlaceCategory;
+  /** See unnamedPlaceLabel. */
+  unnamedLabel: string | null;
+  kmAlongRoute: number;
+}
+
+/**
+ * A place's name. Without one, it's called by its OSM tags (unnamedPlaceLabel), or else by its kind and where it is
+ * along the route ("Campsite at km 42.3" or "at mile 26.3"), so a list of unnamed places doesn't repeat one word.
+ */
+export function placeName(place: PlaceToName, units: DistanceUnits): string {
+  if (place.name) return place.name;
+  if (place.unnamedLabel) return place.unnamedLabel;
+  const marker = (place.kmAlongRoute * 1000) / DISTANCE_UNITS[units].metresPerUnit;
+  return `${capitalised(PLACE_KIND_NOUNS[place.category])} at ${DISTANCE_UNITS[units].markerName} ${marker.toFixed(1)}`;
 }
 
 /** Marker colours on the map, repeated as dots in the list so the two read together. */
@@ -73,6 +109,8 @@ export interface PlaceAlongRoute {
   website: string | null;
   /** A few useful OSM tags, where the place has them: opening hours, phone, fee, beds and so on. */
   attributes: Record<string, string>;
+  /** What to call it if it has no name, from its OSM tags (unnamedPlaceLabel); null if it has a name or no such tags. */
+  unnamedLabel: string | null;
   /** How far the place is from the nearest point of the route, in metres. */
   distanceOffRouteM: number;
   /** How far along the route that nearest point is, in kilometres. */

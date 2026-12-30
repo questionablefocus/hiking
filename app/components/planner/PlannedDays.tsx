@@ -23,13 +23,13 @@ interface Stars {
 }
 
 /** A star to keep a place with the plan, or let it go. At least 44 px square for thumbs. */
-function StarButton({ place, stars }: { place: StarredPlace; stars: Stars }) {
+function StarButton({ place, stars, units }: { place: StarredPlace; stars: Stars; units: DistanceUnits }) {
   const isStarred = stars.isStarred(place.id);
   return (
     <button
       type="button"
       aria-pressed={isStarred}
-      aria-label={`Star ${placeName(place)}`}
+      aria-label={`Star ${placeName(place, units)}`}
       onClick={() => stars.toggleStar(place)}
       className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-stone-300 text-xl text-stone-500 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-accent-600 aria-pressed:border-amber-500 aria-pressed:bg-amber-50 aria-pressed:text-amber-600 print:hidden"
     >
@@ -45,7 +45,7 @@ function PlaceRow({ place, stars, units }: { place: StarredPlace; stars: Stars; 
         <PlaceSummary place={place} units={units} />
         <PlaceLink website={place.website} osmUrl={place.osmUrl} />
       </span>
-      <StarButton place={place} stars={stars} />
+      <StarButton place={place} stars={stars} units={units} />
     </li>
   );
 }

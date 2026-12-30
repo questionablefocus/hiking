@@ -29,7 +29,7 @@ Items marked *(built)* are live. The rest are planned.
 - *(built)* Share-friendly route pages: server-rendered, with a description and Open Graph tags for link previews. A link-preview image is planned.
 
 ### Places along a route
-- *(built)* A route opens with just the route. Switch on the kinds of place you want (campsites, bothies, huts, hostels, B&Bs, hotels, and useful stops: water, shops, pubs, cafés, stations) to see them within 1, 2 or 5 km, listed in the order you reach them with the distance off the route, and marked on the map. Choosing one in the list marks it on the map, and the other way round. Each place links to its website, or to OpenStreetMap when it has none.
+- *(built)* A route opens with just the route. Switch on the kinds of place you want (campsites, bothies, huts, hostels, B&Bs, hotels, and useful stops: water, shops, pubs, cafés, stations) to see them within 1, 2 or 5 km, listed in the order you reach them with the distance off the route, and marked on the map. Choosing one in the list marks it on the map, and the other way round. Each place links to its website, or to OpenStreetMap when it has none. A place with no name is called by who runs it and where it is when OSM says ("National Trust campsite on Mill Lane", "Co-op shop in Lewes"), or else by its kind and route km ("Water point at km 45.4"), here, in the planner and in a saved plan's summary.
 - Each kind of place is looked up on its own, only when switched on, and cached, to keep database reads low (PLAN 1.14). Choices aren't remembered between visits until there are accounts.
 
 ### Multi-day planning
