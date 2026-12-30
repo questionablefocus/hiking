@@ -117,3 +117,13 @@ export interface PlaceAlongRoute {
   kmAlongRoute: number;
   osmUrl: string;
 }
+
+export function isPlaceCategory(value: unknown): value is PlaceCategory {
+  return (PLACE_CATEGORIES as readonly unknown[]).includes(value);
+}
+
+/** The kinds of place in `value`, a list, keeping only ones that exist, once each, in the usual order; null if it isn't a list. */
+export function placeCategoriesIn(value: unknown): PlaceCategory[] | null {
+  if (!Array.isArray(value)) return null;
+  return PLACE_CATEGORIES.filter((category) => value.includes(category));
+}

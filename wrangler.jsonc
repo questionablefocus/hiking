@@ -40,8 +40,12 @@
     "LOCAL_HIKING_CLIENT_SECRET": "",
   },
   "secrets": { "required": ["TURNSTILE_SECRET_KEY"] },
-  // Saving trip plans: at most 10 a minute from one IP address.
-  "ratelimits": [{ "name": "PLAN_CREATIONS", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
+  // Saving trip plans: at most 10 a minute from one IP address (or account). Remembering place categories: at most 30 a
+  // minute per account.
+  "ratelimits": [
+    { "name": "PLAN_CREATIONS", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "PREFERENCE_CHANGES", "namespace_id": "1003", "simple": { "limit": 30, "period": 60 } },
+  ],
   "d1_databases": [
     {
       "binding": "CORE_DB",
@@ -77,7 +81,10 @@
       "AUTH_ISSUER": "",
       "LOCAL_HIKING_CLIENT_SECRET": "",
     },
-    "ratelimits": [{ "name": "PLAN_CREATIONS", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }],
+    "ratelimits": [
+      { "name": "PLAN_CREATIONS", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } },
+      { "name": "PREFERENCE_CHANGES", "namespace_id": "1004", "simple": { "limit": 30, "period": 60 } },
+    ],
     "d1_databases": [
       {
         "binding": "CORE_DB",

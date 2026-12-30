@@ -14,6 +14,7 @@ export default [
   route("api/routes/:slug/places", "routes/api.route-places.ts"),
   route("api/overview/:file", "routes/api.overview-file.ts"),
   route("api/plans", "routes/api.plans.ts"),
+  route("api/preferences/place-categories", "routes/api.place-categories-preference.ts"),
   route("plans/:id", "routes/saved-plan.tsx"),
   route("my-plans", "routes/my-plans.tsx"),
   route("books", "routes/books.tsx"),
