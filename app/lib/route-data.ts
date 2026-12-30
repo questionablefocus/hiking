@@ -1,5 +1,7 @@
 /** Route data as the API returns it and the UI uses it. Safe to import in the browser. */
 
+import routeBrowsing from "../../config/route-browsing.json";
+
 export type RouteKind = "route" | "stage" | "variant";
 
 /** OSM `network` codes of international and national trails; every other route is regional. */
@@ -14,6 +16,13 @@ export function isNationalNetwork(network: string | null): boolean {
 
 /** How many routes a list returns unless asked for fewer or more. */
 export const DEFAULT_ROUTE_LIST_LIMIT = 50;
+
+/**
+ * Main routes shorter than this aren't browsed or searched (config/route-browsing.json, shared with the routes import,
+ * which leaves them out of the overview). Their pages stay reachable by link; stages and variants are listed whatever
+ * their length.
+ */
+export const SHORTEST_LISTED_MAIN_ROUTE_M = routeBrowsing.shortestListedMainRouteKm * 1000;
 
 /** West, south, east, north in WGS84 degrees. */
 export type BoundingBox = [number, number, number, number];

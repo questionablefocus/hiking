@@ -1,8 +1,10 @@
 """The overview the app browses from: summaries and simplified lines of the main routes, as the app expects."""
 
 import json
+from dataclasses import replace
 
 from hiking_routes.overview import (
+    ROUTE_BROWSING_CONFIG,
     OverviewEntries,
     OverviewKeys,
     OverviewPointer,
@@ -34,6 +36,56 @@ def test_the_overview_lists_each_main_route_with_what_the_home_page_filters_by()
     assert south_downs_way["roundtrip"] is False
     assert len(south_downs_way["bbox"]) == 4
     assert round(south_downs_way["walkingSeconds"] / 3600, 1) == 35.8
+
+
+def test_main_routes_shorter_than_8_km_are_not_browsed():
+    config = json.loads((ROUTE_BROWSING_CONFIG).read_text())
+
+    assert config["shortestListedMainRouteKm"] == 8
+
+
+def test_a_main_route_shorter_than_the_shortest_listed_length_is_left_out_but_keeps_its_walking_time(
+    shortest_length_listed,
+):
+    short = next(row for row in SEED_ROWS if row.slug == "hadrians-wall-path")
+    rows = [replace(row, distance_m=shortest_length_listed - 1) if row is short else row for row in SEED_ROWS]
+
+    overview = build_overview(rows, seed_objects())
+
+    assert "hadrians-wall-path" not in [summary["slug"] for summary in json.loads(overview.routes.body)]
+    lines = json.loads(overview.lines.body)["features"]
+    assert "hadrians-wall-path" not in [line["properties"]["slug"] for line in lines]
+    assert short.id in [entry["id"] for entry in json.loads(overview.walking_times.body)]
+
+
+def test_short_stages_still_name_their_route_in_search(shortest_length_listed):
+    stage = next(row for row in SEED_ROWS if row.name == "West Highland Way (Milngavie to Drymen)")
+    rows = [replace(row, distance_m=1000) if row is stage else row for row in SEED_ROWS]
+
+    summaries = {summary["slug"]: summary for summary in json.loads(build_overview(rows, seed_objects()).routes.body)}
+
+    assert "Milngavie to Drymen" in summaries["west-highland-way"]["partNames"]
+
+
+def test_another_runs_short_routes_are_left_out_of_the_overview_too(shortest_length_listed):
+    def summary(slug: str, distance_m: int) -> dict:
+        return {"slug": slug, "countries": ["es"], "distanceM": distance_m}
+
+    def line(slug: str) -> dict:
+        return {"type": "Feature", "properties": {"slug": slug}, "geometry": None}
+
+    kept = OverviewEntries(
+        [summary("short-camino-link", 500), summary("camino-frances", 770_000)],
+        [line("short-camino-link"), line("camino-frances")],
+        [],
+    )
+
+    overview = build_overview(SEED_ROWS, seed_objects(), kept)
+
+    slugs = [summary["slug"] for summary in json.loads(overview.routes.body)]
+    line_slugs = [line["properties"]["slug"] for line in json.loads(overview.lines.body)["features"]]
+    assert "camino-frances" in slugs and "camino-frances" in line_slugs
+    assert "short-camino-link" not in slugs and "short-camino-link" not in line_slugs
 
 
 def test_each_main_route_lists_the_names_of_its_parts_so_a_search_for_a_section_finds_it():

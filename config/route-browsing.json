@@ -1,0 +1,4 @@
+{
+  "$comment": "Browsing and search: main routes shorter than this are left out of the home page's overview (list, map and name search, written by the routes import) and of the routes API's search. Their pages stay reachable by direct link, and stages and variants are listed whatever their length. Read by pipelines/routes (overview.py) and the app (app/lib/routes.server.ts).",
+  "shortestListedMainRouteKm": 8
+}
