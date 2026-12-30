@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 
 import { DEFAULT_PLACES_RADIUS_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
+import type { PlacesStretch } from "./places-stretches";
 import { useRememberedPlaceCategories } from "./remembered-place-categories";
 import { usePlacesLookups } from "./use-places-lookups";
 
@@ -24,6 +25,12 @@ export function placesPath(slug: string, radiusM: number, category: PlaceCategor
   return `/api/routes/${encodeURIComponent(slug)}/places?radius=${radiusM}&categories=${category}${near}`;
 }
 
+/** A places-API path for one kind of place along a stretch of a very long route (placesStretchesOf). */
+function stretchPlacesPath({ slug, stretchKm }: PlacesStretch, radiusM: number, category: PlaceCategory): string {
+  const stretch = stretchKm ? `&from=${stretchKm[0]}&to=${stretchKm[1]}` : "";
+  return `${placesPath(slug, radiusM, category)}${stretch}`;
+}
+
 /**
  * Switching kinds of place on and off, shared by the route page and the planner. Signed in, it starts with the kinds
  * the person last had on, and remembers each change for their account.
@@ -43,13 +50,19 @@ export function useShownCategories() {
   return { shownCategories, toggleCategory };
 }
 
-/** The places along a route, fetched on demand: one request per kind of place switched on (PLAN 1.14). */
-export function usePlacesAlongRoute(slug: string): PlacesAlongRoute {
+/**
+ * The places along a route, fetched on demand: one request per kind of place switched on (PLAN 1.14). Along a route
+ * too long to look up whole, only along the chosen `stretch`.
+ */
+export function usePlacesAlongRoute(slug: string, stretch: PlacesStretch | null = null): PlacesAlongRoute {
   const [radiusM, setRadiusM] = useState<number>(DEFAULT_PLACES_RADIUS_M);
   const { shownCategories, toggleCategory } = useShownCategories();
   const paths = useMemo(
-    () => [...shownCategories].map((category) => placesPath(slug, radiusM, category)),
-    [slug, radiusM, shownCategories],
+    () =>
+      [...shownCategories].map((category) =>
+        stretch ? stretchPlacesPath(stretch, radiusM, category) : placesPath(slug, radiusM, category),
+      ),
+    [slug, stretch, radiusM, shownCategories],
   );
   const { placesFor, isLoading } = usePlacesLookups(paths);
 

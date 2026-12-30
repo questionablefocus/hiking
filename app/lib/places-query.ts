@@ -2,6 +2,7 @@ import {
   DEFAULT_PLACES_RADIUS_M,
   isPlaceCategory,
   MAX_PLACES_RADIUS_M,
+  MAX_PLACES_STRETCH_KM,
   PLACE_CATEGORIES,
   type PlaceCategory,
 } from "./place-data";
@@ -41,15 +42,29 @@ function parseNearKm(value: string | null): number | undefined {
   return Math.round(km / NEAR_KM_STEP) * NEAR_KM_STEP;
 }
 
+function parseStretchKm(from: string | null, to: string | null): [number, number] | undefined {
+  if ((from === null || from === "") && (to === null || to === "")) return undefined;
+  const [fromKm, toKm] = [Number(from), Number(to)];
+  if (!Number.isFinite(fromKm) || !Number.isFinite(toKm) || fromKm < 0 || toKm <= fromKm) {
+    throw new InvalidPlacesQuery("from and to must be km marks along the route, from before to");
+  }
+  if (toKm - fromKm > MAX_PLACES_STRETCH_KM) {
+    throw new InvalidPlacesQuery(`from and to can be at most ${MAX_PLACES_STRETCH_KM} km apart`);
+  }
+  return [fromKm, toKm];
+}
+
 /**
  * Reads `GET /api/routes/:slug/places` query parameters: radius (metres, default 2000, at most 5000), categories
  * (comma-separated, default all) and near (a km mark: only places within NEAR_POINT_WINDOW_M of it along the route,
- * rounded to the nearest 0.5 km). Throws InvalidPlacesQuery with a message if one is malformed.
+ * rounded to the nearest 0.5 km), and from and to (km marks: only places along that stretch, at most
+ * MAX_PLACES_STRETCH_KM long). Throws InvalidPlacesQuery with a message if one is malformed.
  */
 export function placesQueryFromSearchParams(params: URLSearchParams): PlacesQuery {
   return {
     radiusM: parseRadius(params.get("radius")),
     categories: parseCategories(params.get("categories")),
     nearKm: parseNearKm(params.get("near")),
+    stretchKm: parseStretchKm(params.get("from"), params.get("to")),
   };
 }

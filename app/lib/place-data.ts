@@ -110,6 +110,14 @@ export const DEFAULT_PLACES_RADIUS_M = 2000;
 export const NEAR_POINT_WINDOW_M = 3000;
 export const MAX_PLACES_RADIUS_M = 5000;
 
+/**
+ * Places along a route longer than this are only looked up a stretch at a time, never along the whole route: a whole
+ * Pacific Crest Trail lookup took 90-220 ms of CPU, against the free plan's 10 ms a request.
+ */
+export const WHOLE_ROUTE_PLACES_LIMIT_M = 1_000_000;
+/** The longest stretch one lookup covers (`from` to `to`, in km along the route). */
+export const MAX_PLACES_STRETCH_KM = 300;
+
 export interface PlaceAlongRoute {
   /** `osm:node:<id>`, `osm:way:<id>` or `osm:relation:<id>`. */
   id: string;
