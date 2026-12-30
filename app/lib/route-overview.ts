@@ -30,7 +30,7 @@ export interface OverviewRoute {
   walkingSeconds: number | null;
 }
 
-/** The current overview's two files, as named in overview/current.json (keys without the "overview/" prefix). */
+/** The current overview's browsing files, as named in overview/current.json (keys without "overview/"). */
 export interface OverviewFiles {
   routes: string;
   lines: string;

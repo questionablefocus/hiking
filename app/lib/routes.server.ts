@@ -1,6 +1,5 @@
 import { env } from "cloudflare:workers";
 
-import { readCachedText, writeCachedText } from "./edge-cache.server";
 import {
   type BoundingBox,
   DEFAULT_ROUTE_LIST_LIMIT,
@@ -14,7 +13,8 @@ import {
   type RouteLink,
   type RouteSummary,
 } from "./route-data";
-import { type ElevationProfile, estimateWalkingSeconds } from "./walking-time";
+import { overviewWalkingTimes } from "./route-overview.server";
+import type { ElevationProfile } from "./walking-time";
 
 /** Reads `core.routes` (D1) and the route geometry and profiles (R2). Columns are described in docs/schema.md. */
 
@@ -32,8 +32,6 @@ export interface RouteFilters {
   limit?: number;
 }
 
-const WALKING_TIME_CACHE_TTL_SECONDS = 90 * 24 * 60 * 60;
-
 interface RouteSummaryRow {
   id: string;
   slug: string;
@@ -48,11 +46,11 @@ interface RouteSummaryRow {
   min_lat: number;
   max_lon: number;
   max_lat: number;
-  profile_key: string;
-  imported_at: string;
 }
 
 interface RouteDetailRow extends RouteSummaryRow {
+  profile_key: string;
+  imported_at: string;
   parent_id: string | null;
   source: string;
   source_ref: string;
@@ -86,8 +84,6 @@ const SUMMARY_COLUMNS = [
   "min_lat",
   "max_lon",
   "max_lat",
-  "profile_key",
-  "imported_at",
 ]
   .map((column) => `routes.${column}`)
   .join(", ");
@@ -148,44 +144,6 @@ export function readRouteProfile(profileKey: string): Promise<ElevationProfile |
   return readJsonObject<ElevationProfile>(profileKey);
 }
 
-/** A route's walking time (null if it has no profile), and the import it was worked out for. */
-type WalkingTimes = Record<string, { importedAt: string; seconds: number | null }>;
-
-const WALKING_TIMES_CACHE_KEY = "walking-seconds/v3";
-
-/**
- * At most this many profiles are read from R2 to work out walking times in one request: few enough that parsing
- * the longest routes' profiles stays near the Free plan's 10 ms of CPU, and the reads (with the cache read and
- * write) leave room under its 50 subrequests for the rest of a page. A longer list shows the rest without a time
- * until later requests have filled them in. A stopgap until the routes import works the times out itself.
- */
-const MOST_PROFILE_READS_PER_REQUEST = 15;
-
-/**
- * Walking time at Tobler's standard pace for each route, worked out from its profile once per import. All routes'
- * times are cached together under one key, so a list of any length costs one cache read (and one write when
- * something was missing). Null for a route with no profile, or one whose time isn't worked out yet.
- */
-async function standardWalkingSeconds(rows: RouteSummaryRow[]): Promise<Map<string, number | null>> {
-  const cachedText = await readCachedText(WALKING_TIMES_CACHE_KEY);
-  const times: WalkingTimes = cachedText ? (JSON.parse(cachedText) as WalkingTimes) : {};
-  const isCurrent = (row: RouteSummaryRow) => times[row.id]?.importedAt === row.imported_at;
-  const missing = rows.filter((row) => !isCurrent(row)).slice(0, MOST_PROFILE_READS_PER_REQUEST);
-
-  const profiles = await Promise.all(missing.map((row) => readRouteProfile(row.profile_key)));
-  missing.forEach((row, index) => {
-    const profile = profiles[index];
-    // A missing profile is remembered too, so it isn't read again (taking a place in the cap) until the next import.
-    if (!profile) console.warn(`Route ${row.id} has no elevation profile at ${row.profile_key}`);
-    const seconds = profile ? Math.round(estimateWalkingSeconds(profile)) : null;
-    times[row.id] = { importedAt: row.imported_at, seconds };
-  });
-  if (missing.length > 0)
-    await writeCachedText(WALKING_TIMES_CACHE_KEY, JSON.stringify(times), WALKING_TIME_CACHE_TTL_SECONDS);
-
-  return new Map(rows.map((row) => [row.id, isCurrent(row) ? times[row.id].seconds : null]));
-}
-
 function routeSummaryFrom(row: RouteSummaryRow, walkingSeconds: number | null): RouteSummary {
   return {
     slug: row.slug,
@@ -203,8 +161,8 @@ function routeSummaryFrom(row: RouteSummaryRow, walkingSeconds: number | null): 
 
 /** Summaries of these routes, with their walking times looked up together. */
 async function routeSummariesFrom(rows: RouteSummaryRow[]): Promise<RouteSummary[]> {
-  const walkingSeconds = await standardWalkingSeconds(rows);
-  return rows.map((row) => routeSummaryFrom(row, walkingSeconds.get(row.id) ?? null));
+  const walkingTimes = await overviewWalkingTimes();
+  return rows.map((row) => routeSummaryFrom(row, walkingTimes?.get(row.id) ?? null));
 }
 
 export async function listRoutes(filters: RouteFilters = {}): Promise<RouteSummary[]> {

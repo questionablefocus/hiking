@@ -11,7 +11,8 @@ const POINTER_CACHE_KEY = "overview-pointer/v1";
 const POINTER_CACHE_TTL_SECONDS = 5 * 60;
 /** Overview files are named by their content, so they never change: browsers and the edge keep them for good. */
 const OVERVIEW_FILE_CACHE_CONTROL = "public, max-age=31536000, immutable";
-const OVERVIEW_FILE = /^(routes-[0-9a-f]{12}\.json|route-lines-[0-9a-f]{12}\.geojson)$/;
+const OVERVIEW_FILE =
+  /^(routes-[0-9a-f]{12}\.json|route-lines-[0-9a-f]{12}\.geojson|walking-times-[0-9a-f]{12}\.json)$/;
 
 function fileNameOf(key: unknown): string | null {
   if (typeof key !== "string" || !key.startsWith("overview/")) return null;
@@ -19,18 +20,24 @@ function fileNameOf(key: unknown): string | null {
   return OVERVIEW_FILE.test(name) ? name : null;
 }
 
-function overviewFilesFrom(pointerText: string): OverviewFiles | null {
-  const pointer = JSON.parse(pointerText) as { routes?: unknown; lines?: unknown };
+/** The pointer's files: the browsing files the page uses, and the walking times only the server reads. */
+interface OverviewPointerFiles extends OverviewFiles {
+  /** Null in a pointer written before walking times were part of the overview. */
+  walkingTimes: string | null;
+}
+
+function overviewFilesFrom(pointerText: string): OverviewPointerFiles | null {
+  const pointer = JSON.parse(pointerText) as { routes?: unknown; lines?: unknown; walkingTimes?: unknown };
   const routes = fileNameOf(pointer.routes);
   const lines = fileNameOf(pointer.lines);
-  return routes && lines ? { routes, lines } : null;
+  return routes && lines ? { routes, lines, walkingTimes: fileNameOf(pointer.walkingTimes) } : null;
 }
 
 /**
  * The current overview's files: from this data centre's cache, or from R2's overview/current.json. Null if there's
  * no overview yet (before the routes import's first run with it), so the page can say so rather than fail.
  */
-async function currentOverviewFiles(): Promise<OverviewFiles | null> {
+async function currentOverviewFiles(): Promise<OverviewPointerFiles | null> {
   const cached = await readCachedText(POINTER_CACHE_KEY);
   if (cached) return overviewFilesFrom(cached);
   const object = await env.ASSETS_BUCKET.get(POINTER_KEY);
@@ -72,5 +79,26 @@ export async function loadCurrentOverview(): Promise<{ files: OverviewFiles; rou
   const files = await currentOverviewFiles();
   const routesResponse = files ? await overviewFileResponse(files.routes) : null;
   if (!files || !routesResponse) return null;
-  return { files, routes: (await routesResponse.json()) as OverviewRoute[] };
+  return {
+    files: { routes: files.routes, lines: files.lines },
+    routes: (await routesResponse.json()) as OverviewRoute[],
+  };
+}
+
+/** The walking times last read, by file name: a file never changes, so it's parsed once per isolate. */
+let parsedWalkingTimes: { file: string; times: Map<string, number> } | null = null;
+
+/**
+ * Every route's walking time (stages and variants too), by route id, as the routes import worked them out from
+ * their profiles. Null before an overview with walking times exists, when routes show no time.
+ */
+export async function overviewWalkingTimes(): Promise<Map<string, number> | null> {
+  const file = (await currentOverviewFiles())?.walkingTimes;
+  if (!file) return null;
+  if (parsedWalkingTimes?.file === file) return parsedWalkingTimes.times;
+  const response = await overviewFileResponse(file);
+  if (!response) return null;
+  const entries = (await response.json()) as { id: string; walkingSeconds: number }[];
+  parsedWalkingTimes = { file, times: new Map(entries.map((entry) => [entry.id, entry.walkingSeconds])) };
+  return parsedWalkingTimes.times;
 }
