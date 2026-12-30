@@ -465,7 +465,7 @@ The user decides; the app shows the options.
 - [x] A map on each book page showing only the book's routes, from the overview route lines, using the map-page layout (A7). Also used by the admin preview. *(PR #139)*
 - [x] Attribution consolidated *(PR #141)*: maps carry "© OpenStreetMap", the basemap credit and "Sources and licences"; pages without a map get one footer line.
 
-**A8. Follow-ups batch** ✅ *(PRs #143–#147)*
+**A8. Follow-ups batch** *(PRs #143–#147, #150, #157, #161, #164, #167)*
 - [x] Planner: type a distance for an individual day. A typed day can reach as far as the route's end allows, snaps to 100 m and says why a number is refused. *(PR #143; the field itself shipped in #97)*
 - [x] Planner: unnamed places are labelled from their own tags (brand or operator, then street or town), otherwise by kind and route km, e.g. "Water point at km 45.4". No new D1 reads. *(PR #144)*
 - [x] Route page: the difficulty and surface breakdowns are hidden when more than 50% is unrecorded (live since #52; README updated in #145).
@@ -473,8 +473,10 @@ The user decides; the app shows the options.
 - [x] Data: the London LOOP's 24 sections are stages of the LOOP, with clean `london-loop-section-N` slugs (old slugs redirect). Three diversions and alternatives became variants. Production run: 290 rows written. *(PR #147)*
 - [x] Data: Greater Manchester Ringway (321 km) is one route with 20 stages in order, configured explicitly because its parent is tagged `route=walking`. *(PR #150)*
 - [x] Data: the three E2 fragments are stages of "European long distance path E2 west", the UK's E2 relation in OSM. *(PR #150)*
-- [ ] Browsing: hide main routes under 8 km from the home list, map and search. Stages and variants are unaffected, and route pages stay reachable by link.
-- [ ] Planner: remove the 40-walking-day limit. Long plans (150–200 days) stay usable on phones, fetch places only as needed, save within size limits and stay within the 10 ms CPU limit.
+- [x] Browsing: main routes under 8 km are hidden from the home list, map and search (21 routes; one setting in `config/route-browsing.json`). Stages and variants are unaffected, and route pages stay reachable by link. *(PR #157)*
+- [x] Planner: no fixed day limit *(PRs #161, #164, #167)*. Places are looked up only for nights in view; saved plans are sized for 200 days and no longer parse the profile on the server; long itineraries scroll smoothly on phones.
+- [ ] Places near a night on very long routes: the lookup parses the whole route on a cache miss (~8 ms+ on the PCT). Read only the stretch around the night (D6 worker).
+- [ ] CI: add `config/**` to the CI path filters (needs a token with the `workflow` scope).
 
 ### Later
 - **Accounts:** saved plans and "My plans", plus remembered place-type preferences (A3.1). **Waits for the shared Questionable Focus sign-in** that the user is building in a separate repo, at `auth.questionablefocus.com`; this app will use it rather than its own provider.
