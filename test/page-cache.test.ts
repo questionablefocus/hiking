@@ -1,9 +1,16 @@
 import { env, exports } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { DATA_VERSION_CACHE_KEY } from "~/lib/data-version.server";
+import { forgetCached } from "~/lib/edge-cache.server";
 
 beforeAll(() => {
   // The Worker tests run with the page cache off (vitest.config.ts); these are the cache's own.
   Object.assign(env, { PAGE_CACHE: "on" });
+});
+
+afterAll(() => {
+  Object.assign(env, { PAGE_CACHE: "off" });
 });
 
 async function fetchPage(path: string) {
@@ -11,8 +18,13 @@ async function fetchPage(path: string) {
   return { response, body: await response.text(), cache: response.headers.get("X-Page-Cache") };
 }
 
+/** What a data centre sees once its minute-long hold on the data version runs out. */
+async function afterTheDataVersionIsReadAgain() {
+  await forgetCached(DATA_VERSION_CACHE_KEY);
+}
+
 describe("pages served from the edge cache", () => {
-  it("renders a page once, then serves the same page from the cache", async () => {
+  it("renders a page once, then serves the same page from the cache, with its own Cache-Control", async () => {
     const first = await fetchPage("/routes/south-downs-way");
     const second = await fetchPage("/routes/south-downs-way");
 
@@ -37,9 +49,20 @@ describe("pages served from the edge cache", () => {
       `INSERT INTO import_runs (dataset, source, source_timestamp, started_at, finished_at, row_count, status)
        VALUES ('routes', 'test', NULL, '2027-01-04T05:00:00Z', '2027-01-04T05:10:00Z', 1, 'succeeded')`,
     ).run();
-    await caches.open("pages-v1").then((cache) => cache.delete("https://pages.internal/_data-version"));
+    await afterTheDataVersionIsReadAgain();
 
     expect((await fetchPage("/data")).cache).toBe("miss");
+  });
+
+  it("renders afresh once the browsing overview has been replaced", async () => {
+    await fetchPage("/?q=pennine");
+    expect((await fetchPage("/?q=pennine")).cache).toBe("hit");
+
+    const pointer = await (await env.ASSETS_BUCKET.get("overview/current.json"))!.text();
+    await env.ASSETS_BUCKET.put("overview/current.json", pointer.replace("}", ',"replacedBy":"a test"}'));
+    await afterTheDataVersionIsReadAgain();
+
+    expect((await fetchPage("/?q=pennine")).cache).toBe("miss");
   });
 
   it("never caches the API, or a page that isn't found", async () => {

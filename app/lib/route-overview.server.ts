@@ -1,14 +1,11 @@
 import { env } from "cloudflare:workers";
 
-import { readCachedResponse, readCachedText, writeCachedResponse, writeCachedText } from "./edge-cache.server";
+import { readCachedResponse, writeCachedResponse } from "./edge-cache.server";
 import type { OverviewFiles, OverviewRoute } from "./route-overview";
 
 /** Reads the browsing overview the routes import writes to R2 (docs/schema.md, "The browsing overview"). */
 
-const POINTER_KEY = "overview/current.json";
-const POINTER_CACHE_KEY = "overview-pointer/v1";
-/** How long a data centre keeps using the pointer it read: a new overview shows within this long of an import. */
-const POINTER_CACHE_TTL_SECONDS = 5 * 60;
+export const OVERVIEW_POINTER_KEY = "overview/current.json";
 /** Overview files are named by their content, so they never change: browsers and the edge keep them for good. */
 const OVERVIEW_FILE_CACHE_CONTROL = "public, max-age=31536000, immutable";
 const OVERVIEW_FILE =
@@ -34,17 +31,13 @@ function overviewFilesFrom(pointerText: string): OverviewPointerFiles | null {
 }
 
 /**
- * The current overview's files: from this data centre's cache, or from R2's overview/current.json. Null if there's
- * no overview yet (before the routes import's first run with it), so the page can say so rather than fail.
+ * The current overview's files, from R2's overview/current.json. Read afresh each time (it's small, and pages are
+ * rendered rarely now they're cached), so a page never shows an older overview than the data version it's kept under
+ * (data-version.server.ts). Null if there's no overview yet, so the page can say so rather than fail.
  */
 async function currentOverviewFiles(): Promise<OverviewPointerFiles | null> {
-  const cached = await readCachedText(POINTER_CACHE_KEY);
-  if (cached) return overviewFilesFrom(cached);
-  const object = await env.ASSETS_BUCKET.get(POINTER_KEY);
-  if (!object) return null;
-  const pointerText = await object.text();
-  await writeCachedText(POINTER_CACHE_KEY, pointerText, POINTER_CACHE_TTL_SECONDS);
-  return overviewFilesFrom(pointerText);
+  const object = await env.ASSETS_BUCKET.get(OVERVIEW_POINTER_KEY);
+  return object ? overviewFilesFrom(await object.text()) : null;
 }
 
 /**

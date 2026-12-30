@@ -53,7 +53,8 @@
       "APP_ENVIRONMENT": "preview",
       "BASEMAP": "protomaps",
       "TURNSTILE_SITE_KEY": "0x4AAAAAAHGMySllb49ssgss",
-      "PAGE_CACHE": "on",
+      // Off: the Cache API does nothing on workers.dev, where previews run.
+      "PAGE_CACHE": "off",
     },
     "ratelimits": [{ "name": "PLAN_CREATIONS", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }],
     "d1_databases": [

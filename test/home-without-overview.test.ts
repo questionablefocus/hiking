@@ -15,3 +15,11 @@ describe("the home page before the routes import has written an overview", () =>
     expect(html).toContain('data-testid="map"');
   });
 });
+
+describe("the home page's notice that the routes aren't ready", () => {
+  it("is never kept in the page cache", async () => {
+    const response = await exports.default.fetch("https://hiking.test/");
+
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+  });
+});

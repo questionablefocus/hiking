@@ -41,3 +41,9 @@ export async function writeCachedResponse(key: string, response: Response): Prom
     console.warn(`Couldn't cache ${key}`, error);
   });
 }
+
+/** Drops what's kept under `key` in this data centre, so it's worked out again next time. */
+export async function forgetCached(key: string): Promise<void> {
+  const cache = await caches.open(CACHE_NAME);
+  await cache.delete(cacheKeyRequest(key));
+}

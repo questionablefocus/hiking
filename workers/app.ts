@@ -1,7 +1,7 @@
 import type { RequestHandler } from "react-router";
 
 import { handleBasemapRequest } from "./basemap-tiles";
-import { cachedPage, isCacheablePageRequest } from "./page-cache";
+import { servePage } from "./page-cache";
 
 const loadServerBuild = () => import("virtual:react-router/server-build");
 
@@ -13,12 +13,9 @@ const loadServerBuild = () => import("virtual:react-router/server-build");
  */
 let handler: Promise<RequestHandler> | undefined;
 
-function makeHandler(): Promise<RequestHandler> {
-  return import("react-router").then(async ({ createRequestHandler }) =>
-    import.meta.env.DEV
-      ? createRequestHandler(loadServerBuild, import.meta.env.MODE)
-      : createRequestHandler(await loadServerBuild(), import.meta.env.MODE),
-  );
+async function makeHandler(): Promise<RequestHandler> {
+  const { createRequestHandler } = await import("react-router");
+  return createRequestHandler(import.meta.env.DEV ? loadServerBuild : await loadServerBuild(), import.meta.env.MODE);
 }
 
 function render(request: Request): Promise<Response> {
@@ -28,8 +25,6 @@ function render(request: Request): Promise<Response> {
 
 export default {
   fetch(request, env, ctx) {
-    const basemapResponse = handleBasemapRequest(request, env, ctx);
-    if (basemapResponse) return basemapResponse;
-    return isCacheablePageRequest(request, env) ? cachedPage(request, env, ctx, render) : render(request);
+    return handleBasemapRequest(request, env, ctx) ?? servePage(request, env, ctx, render);
   },
 } satisfies ExportedHandler<Env>;
