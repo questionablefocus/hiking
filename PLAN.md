@@ -463,12 +463,14 @@ The user decides; the app shows the options.
 - [x] A map on each book page showing only the book's routes, from the overview route lines, using the map-page layout (A7). Also used by the admin preview. *(PR #139)*
 - [x] Attribution consolidated *(PR #141)*: maps carry "© OpenStreetMap", the basemap credit and "Sources and licences"; pages without a map get one footer line.
 
-**A8. Follow-ups batch** *(started 2026-12-30)*
-- [ ] Planner: type a distance for an individual day (only dragging the day's end exists).
-- [ ] Planner: give unnamed places a better label than repeating their type.
-- [ ] Route page: hide the difficulty and surface breakdowns when mostly unrecorded.
-- [ ] Home page: hovering or focusing a list item picks out its line on the map, and the other way round, as on book pages.
-- [ ] Data: the London LOOP's sections become stages of the LOOP (see D3.1).
+**A8. Follow-ups batch** ✅ *(PRs #143–#147)*
+- [x] Planner: type a distance for an individual day. A typed day can reach as far as the route's end allows, snaps to 100 m and says why a number is refused. *(PR #143; the field itself shipped in #97)*
+- [x] Planner: unnamed places are labelled from their own tags (brand or operator, then street or town), otherwise by kind and route km, e.g. "Water point at km 45.4". No new D1 reads. *(PR #144)*
+- [x] Route page: the difficulty and surface breakdowns are hidden when more than 50% is unrecorded (live since #52; README updated in #145).
+- [x] Home page: list ↔ map highlighting, sharing the book page's code. *(PR #146)*
+- [x] Data: the London LOOP's 24 sections are stages of the LOOP, with clean `london-loop-section-N` slugs (old slugs redirect). Three diversions and alternatives became variants. Production run: 290 rows written. *(PR #147)*
+- [ ] Data: Greater Manchester Ringway's 20 stages are still separate main routes; their parent superroute is tagged `route=walking`, which discovery skips.
+- [ ] Data: the E2 fragments ("E2", "E2 connector hiking trail", "E2 hiking trail Birmingham") aren't grouped.
 
 ### Later
 - **Accounts:** saved plans and "My plans", plus remembered place-type preferences (A3.1). **Waits for the shared Questionable Focus sign-in** that the user is building in a separate repo, at `auth.questionablefocus.com`; this app will use it rather than its own provider.
