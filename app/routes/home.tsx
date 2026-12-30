@@ -11,6 +11,7 @@ import { AppHeader } from "~/components/AppHeader";
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { ElevationCredit } from "~/components/ElevationCredit";
 import { HikingMap } from "~/components/HikingMap";
+import { MAP_PAGE_BODY_CLASS_NAME, MAP_PAGE_CLASS_NAME, MAP_PANE_CLASS_NAME } from "~/components/map-page-layout";
 import { RouteList } from "~/components/RouteList";
 import { RoutePanel } from "~/components/RoutePanel";
 import { RouteSearchForm } from "~/components/RouteSearchForm";
@@ -98,9 +99,9 @@ export default function Home() {
   const navigate = useNavigate();
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className={MAP_PAGE_CLASS_NAME}>
       <AppHeader />
-      <div className="relative flex min-h-0 flex-1">
+      <div className={MAP_PAGE_BODY_CLASS_NAME}>
         <RoutePanel>
           <RouteSearchForm />
           <div aria-busy={isLoading} className={isLoading ? "opacity-60 transition-opacity" : undefined}>
@@ -119,7 +120,7 @@ export default function Home() {
           </div>
           <DataSourcesFooter />
         </RoutePanel>
-        <main className="relative min-w-0 flex-1">
+        <main className={MAP_PANE_CLASS_NAME}>
           <HikingMap
             routeLines={browsing.lines}
             onViewChange={setMapView}
