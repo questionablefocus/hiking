@@ -111,6 +111,23 @@ export const NEAR_POINT_WINDOW_M = 3000;
 export const MAX_PLACES_RADIUS_M = 5000;
 
 /**
+ * Where to stock up: shops and post offices are looked up this far from any route, whatever distance is chosen for
+ * other kinds, since towns are often off the trail. It's the corridor the US trails' shops and post offices were
+ * loaded for (pipelines/places, US_TRAILS).
+ */
+export const RESUPPLY_PLACES: readonly PlaceCategory[] = ["shop", "post_office"];
+export const RESUPPLY_RADIUS_M = 20_000;
+
+export function isResupply(category: PlaceCategory): boolean {
+  return RESUPPLY_PLACES.includes(category);
+}
+
+/** How far from the route to look for a kind of place: the chosen distance, or RESUPPLY_RADIUS_M for resupply. */
+export function lookupRadiusM(category: PlaceCategory, chosenRadiusM: number): number {
+  return isResupply(category) ? RESUPPLY_RADIUS_M : chosenRadiusM;
+}
+
+/**
  * Places along a route longer than this are only looked up a stretch at a time, never along the whole route: a whole
  * Pacific Crest Trail lookup took 90-220 ms of CPU, against the free plan's 10 ms a request.
  */

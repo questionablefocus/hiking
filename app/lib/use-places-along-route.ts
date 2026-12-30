@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 
-import { DEFAULT_PLACES_RADIUS_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
+import { DEFAULT_PLACES_RADIUS_M, lookupRadiusM, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 import type { PlacesStretch } from "./places-stretches";
 import { useRememberedPlaceCategories } from "./remembered-place-categories";
 import { usePlacesLookups } from "./use-places-lookups";
@@ -19,10 +19,14 @@ export interface PlacesAlongRoute {
   isLoading: boolean;
 }
 
-/** A places-API path for one kind of place, along the whole route or (with `nearKm`) around one point on it. */
+/**
+ * A places-API path for one kind of place, along the whole route or (with `nearKm`) around one point on it, within
+ * the chosen distance (or RESUPPLY_RADIUS_M for shops and post offices).
+ */
 export function placesPath(slug: string, radiusM: number, category: PlaceCategory, nearKm?: number): string {
   const near = nearKm === undefined ? "" : `&near=${Math.round(nearKm * 2) / 2}`;
-  return `/api/routes/${encodeURIComponent(slug)}/places?radius=${radiusM}&categories=${category}${near}`;
+  const radius = lookupRadiusM(category, radiusM);
+  return `/api/routes/${encodeURIComponent(slug)}/places?radius=${radius}&categories=${category}${near}`;
 }
 
 /** A places-API path for one kind of place along a stretch of a very long route (placesStretchesOf). */

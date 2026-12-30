@@ -3,6 +3,8 @@ import {
   isPlaceCategory,
   MAX_PLACES_RADIUS_M,
   MAX_PLACES_STRETCH_KM,
+  isResupply,
+  RESUPPLY_RADIUS_M,
   PLACE_CATEGORIES,
   type PlaceCategory,
 } from "./place-data";
@@ -10,11 +12,13 @@ import type { PlacesQuery } from "./places-along-route.server";
 
 export class InvalidPlacesQuery extends Error {}
 
-function parseRadius(value: string | null): number {
+/** Resupply (shops and post offices) can be looked up as far as RESUPPLY_RADIUS_M; other kinds MAX_PLACES_RADIUS_M. */
+function parseRadius(value: string | null, categories: PlaceCategory[]): number {
   if (value === null || value === "") return DEFAULT_PLACES_RADIUS_M;
   const radiusM = Number(value);
-  if (!Number.isInteger(radiusM) || radiusM < 1 || radiusM > MAX_PLACES_RADIUS_M) {
-    throw new InvalidPlacesQuery(`radius must be a whole number of metres from 1 to ${MAX_PLACES_RADIUS_M}`);
+  const maxRadiusM = categories.every(isResupply) ? RESUPPLY_RADIUS_M : MAX_PLACES_RADIUS_M;
+  if (!Number.isInteger(radiusM) || radiusM < 1 || radiusM > maxRadiusM) {
+    throw new InvalidPlacesQuery(`radius must be a whole number of metres from 1 to ${maxRadiusM} for these kinds`);
   }
   return radiusM;
 }
@@ -61,9 +65,10 @@ function parseStretchKm(from: string | null, to: string | null): [number, number
  * MAX_PLACES_STRETCH_KM long). Throws InvalidPlacesQuery with a message if one is malformed.
  */
 export function placesQueryFromSearchParams(params: URLSearchParams): PlacesQuery {
+  const categories = parseCategories(params.get("categories"));
   return {
-    radiusM: parseRadius(params.get("radius")),
-    categories: parseCategories(params.get("categories")),
+    radiusM: parseRadius(params.get("radius"), categories),
+    categories,
     nearKm: parseNearKm(params.get("near")),
     stretchKm: parseStretchKm(params.get("from"), params.get("to")),
   };

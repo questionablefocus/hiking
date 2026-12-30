@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from "react";
 
 import { type DistanceUnits, DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
 import { distanceInUnits, formatRoundDistance, formatShortDistance } from "~/lib/format";
-import { PLACE_CATEGORY_COLOURS, PLACE_CATEGORY_LABELS, type PlaceAlongRoute, placeName } from "~/lib/place-data";
+import {
+  isResupply,
+  PLACE_CATEGORY_COLOURS,
+  PLACE_CATEGORY_LABELS,
+  type PlaceAlongRoute,
+  placeName,
+  RESUPPLY_RADIUS_M,
+} from "~/lib/place-data";
 import type { PlacesStretch } from "~/lib/places-stretches";
 import type { PlacesAlongRoute as PlacesState } from "~/lib/use-places-along-route";
 import { isWebLink } from "~/lib/web-links";
@@ -89,11 +96,13 @@ function PlaceListItem({
 }
 
 function PlacesList({
+  label,
   places,
   units,
   selectedPlaceId,
   onSelectPlace,
 }: {
+  label: string;
   places: PlaceAlongRoute[];
   units: DistanceUnits;
   selectedPlaceId: string | null;
@@ -106,7 +115,7 @@ function PlacesList({
 
   return (
     <>
-      <ul aria-label="Places along the route" className="-mx-4 divide-y divide-stone-200">
+      <ul aria-label={label} className="-mx-4 divide-y divide-stone-200">
         {places.slice(0, visibleCount).map((place) => (
           <PlaceListItem
             key={place.id}
@@ -130,14 +139,38 @@ function PlacesList({
   );
 }
 
+/** Places to stay and stops in the order you reach them; resupply (shops, post offices) nearest the trail first. */
+function placesInLists(places: PlaceAlongRoute[]): { alongRoute: PlaceAlongRoute[]; resupply: PlaceAlongRoute[] } {
+  return {
+    alongRoute: places.filter((place) => !isResupply(place.category)),
+    resupply: places
+      .filter((place) => isResupply(place.category))
+      .toSorted((a, b) => a.distanceOffRouteM - b.distanceOffRouteM),
+  };
+}
+
+function countOf(count: number, noun: string): string {
+  return `${count} ${count === 1 ? noun : `${noun}s`}`;
+}
+
 function placesSummary(state: PlacesState, units: DistanceUnits, stretch: PlacesStretch | null): string {
   const along = stretch ? `along ${stretch.label}` : "along the route";
-  const within = `within ${formatRoundDistance(state.radiusM, units)} of the route${stretch ? ` ${along}` : ""}`;
   if (state.places === null) return `Choose the kinds of place you'd like to see ${along}.`;
   if (state.isLoading && state.places.length === 0) return `Finding places ${along}…`;
-  const count = state.places.length;
-  if (count === 0) return `Nothing ${within}. Try a wider distance or other kinds of place.`;
-  return `${count} ${count === 1 ? "place" : "places"} ${within}, in the order you reach them`;
+  const where = `of the route${stretch ? ` ${along}` : ""}`;
+  const within = `within ${formatRoundDistance(state.radiusM, units)} ${where}`;
+  const resupplyWithin = `within ${formatRoundDistance(RESUPPLY_RADIUS_M, units)} ${where}`;
+  const { alongRoute, resupply } = placesInLists(state.places);
+  const wantsResupply = [...state.shownCategories].some(isResupply);
+  const wantsOthers = [...state.shownCategories].some((category) => !isResupply(category));
+  if (state.places.length === 0) {
+    return `Nothing ${wantsOthers ? within : resupplyWithin}. Try ${wantsOthers ? "a wider distance or " : ""}other kinds of place.`;
+  }
+  const parts = [
+    wantsOthers ? `${countOf(alongRoute.length, "place")} ${within}, in the order you reach them` : null,
+    wantsResupply ? `${countOf(resupply.length, "place")} to stock up ${resupplyWithin}, nearest first` : null,
+  ];
+  return parts.filter((part) => part !== null).join("; ");
 }
 
 /**
@@ -175,6 +208,32 @@ function StretchChoice({
   );
 }
 
+function PlacesLists({
+  places,
+  units,
+  selectedPlaceId,
+  onSelectPlace,
+}: {
+  places: PlaceAlongRoute[];
+  units: DistanceUnits;
+  selectedPlaceId: string | null;
+  onSelectPlace: (placeId: string) => void;
+}) {
+  const { alongRoute, resupply } = placesInLists(places);
+  const listProps = { units, selectedPlaceId, onSelectPlace };
+  return (
+    <>
+      {alongRoute.length > 0 && <PlacesList label="Places along the route" places={alongRoute} {...listProps} />}
+      {resupply.length > 0 && (
+        <>
+          <h4 className="text-sm font-semibold text-stone-900">To stock up, nearest the trail first</h4>
+          <PlacesList label="Shops and post offices" places={resupply} {...listProps} />
+        </>
+      )}
+    </>
+  );
+}
+
 export function PlacesAlongRouteSection({
   state,
   countries,
@@ -204,8 +263,8 @@ export function PlacesAlongRouteSection({
       <output aria-live="polite" className={`block text-sm text-stone-700 ${state.isLoading ? "opacity-60" : ""}`}>
         {placesSummary(state, units, stretch)}
       </output>
-      {state.places && state.places.length > 0 && (
-        <PlacesList
+      {state.places && (
+        <PlacesLists
           places={state.places}
           units={units}
           selectedPlaceId={selectedPlaceId}

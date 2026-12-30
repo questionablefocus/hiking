@@ -188,3 +188,24 @@ test("moving to a stage never shows the route's places while the stage's load", 
   await expect(placesList(page)).toBeHidden();
   await expect(placesSection(page).locator("output")).toHaveText(/^\d+ places? within/, { timeout: 10_000 });
 });
+
+test("shops are looked up 20 km from the route, whatever distance is chosen, and listed nearest the trail first", async ({
+  page,
+}) => {
+  const placesRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/places?")) placesRequests.push(new URL(request.url()).search);
+  });
+  await page.goto("/routes/south-downs-way");
+  await switchOn(page, "Shops");
+
+  const shops = page.getByRole("list", { name: "Shops and post offices" });
+  await expect(shops).toBeVisible({ timeout: 20_000 });
+  await expect(placesSection(page).locator("output")).toContainText("to stock up within 20 km");
+  const offRoute = (await shops.getByRole("listitem").allTextContents()).map((text) => {
+    const [, distance, unit] = text.match(/([\d.]+) (m|km) off the route/)!;
+    return Number(distance) * (unit === "km" ? 1000 : 1);
+  });
+  expect(offRoute).toEqual(offRoute.toSorted((a, b) => a - b));
+  expect(placesRequests).toEqual(["?radius=20000&categories=shop"]);
+});
