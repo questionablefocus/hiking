@@ -16,7 +16,7 @@ entry it touches, and the FTS triggers add a few more rows in routes_fts's shado
 
 import json
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 
 from .d1_sql import sql_literal
@@ -92,12 +92,15 @@ class ChangeUnit:
         return sum(self.changes.values())
 
 
-def plan_changes(live: LiveState, rows: list[RouteRow], now: str) -> list[ChangeUnit]:
-    """Every change the run needs, as units in the order they must be applied."""
+def plan_changes(
+    live: LiveState, rows: list[RouteRow], now: str, merged_into: Mapping[str, str] | None = None
+) -> list[ChangeUnit]:
+    """Every change the run needs, as units in the order they must be applied. merged_into: rows the run merged
+    into another (route_grouping.py), old ID → new ID; their IDs and slugs become aliases of the new row."""
     taken = sorted({row.slug for row in rows} & live.other_countries_slugs)
     if taken:
         raise ValueError(f"These slugs belong to routes in other countries' runs: {', '.join(taken)}")
-    planner = _Planner(live, rows, now)
+    planner = _Planner(live, rows, now, merged_into or {})
     return planner.delete_units() + planner.change_units()
 
 
@@ -116,7 +119,7 @@ def select_within_budget(units: list[ChangeUnit], max_rows_written: int) -> tupl
 
 
 class _Planner:
-    def __init__(self, live: LiveState, rows: list[RouteRow], now: str):
+    def __init__(self, live: LiveState, rows: list[RouteRow], now: str, merged_into: Mapping[str, str]):
         self.live = live
         self.now = sql_literal(now)
         self.new = {row.id: row for row in rows}
@@ -124,16 +127,19 @@ class _Planner:
         self.slug_holder = {row["slug"]: row_id for row_id, row in live.rows.items()}  # as the plan progresses
         leaving = {row_id: row for row_id, row in live.rows.items() if row_id not in self.new}
         arriving_slugs = {row.slug: row.id for row in rows if row.id not in live.rows}
-        # A route leaving while a new ID arrives with its slug is the same route, recreated in OSM.
-        self.recreated = {
+        # Rows replaced by another: a route leaving while a new ID arrives with its slug (the same route, recreated
+        # in OSM), and rows the run merged into another (route_grouping.py).
+        self.replaced_by = {
             old: arriving_slugs[row["slug"]] for old, row in leaving.items() if row["slug"] in arriving_slugs
         }
-        self.leaving = {row_id: row for row_id, row in leaving.items() if row_id not in self.recreated}
+        self.replaced_by |= {old: new for old, new in merged_into.items() if old in leaving and new in self.new}
+        self.leaving = {row_id: row for row_id, row in leaving.items() if row_id not in self.replaced_by}
+        self.live_parents = {row_id: row["parent_id"] for row_id, row in live.rows.items()}
 
     def delete_units(self) -> list[ChangeUnit]:
         families: dict[str, list[dict]] = {}
         for row in self.leaving.values():
-            families.setdefault(row["parent_id"] or row["id"], []).append(row)
+            families.setdefault(_top_level_id(row["id"], self.live_parents), []).append(row)
         units = []
         for family_id in sorted(families):
             unit = ChangeUnit(f"remove {family_id}")
@@ -144,13 +150,14 @@ class _Planner:
 
     def change_units(self) -> list[ChangeUnit]:
         families: dict[str, list[RouteRow]] = {}
+        new_parents = {row.id: row.parent_id for row in self.new.values()}
         for row in self.new.values():
-            families.setdefault(row.parent_id or row.id, []).append(row)
+            families.setdefault(_top_level_id(row.id, new_parents), []).append(row)
         units = []
         for family_id in sorted(families, key=lambda family_id: self._priority(families[family_id], family_id)):
             members = sorted(families[family_id], key=lambda row: (row.kind != "route", row.kind, row.position or 0))
             unit = ChangeUnit(f"route {family_id}")
-            for old_id, new_id in self.recreated.items():
+            for old_id, new_id in self.replaced_by.items():
                 if new_id in {row.id for row in members}:
                     self._delete(unit, self.live.rows[old_id], replaced_by=new_id)
             for row in members:
@@ -188,6 +195,13 @@ class _Planner:
         if has_slug_aliases:
             unit.add(
                 f"UPDATE route_slug_aliases SET route_id = {new_id} WHERE route_id = {row_id}",
+                ESTIMATED_ROWS_WRITTEN["small"],
+            )
+        if row["slug"] not in self.new_slugs:  # merged into a row with its own slug: the old one redirects to it
+            unit.add(
+                "INSERT INTO route_slug_aliases (old_slug, route_id, created_at) "
+                f"VALUES ({sql_literal(row['slug'])}, {new_id}, {self.now}) "
+                "ON CONFLICT (old_slug) DO UPDATE SET route_id = excluded.route_id, created_at = excluded.created_at",
                 ESTIMATED_ROWS_WRITTEN["small"],
             )
 
@@ -250,6 +264,15 @@ class _Planner:
             "ON CONFLICT (old_slug) DO UPDATE SET route_id = excluded.route_id, created_at = excluded.created_at",
             ESTIMATED_ROWS_WRITTEN["small"],
         )
+
+
+def _top_level_id(row_id: str, parents: Mapping[str, str | None]) -> str:
+    """The main route a row belongs to, through any stage it's nested in, so a family loads as one unit."""
+    seen = {row_id}
+    while (parent := parents.get(row_id)) and parent not in seen:
+        seen.add(parent)
+        row_id = parent
+    return row_id
 
 
 def _update_cost(changed: set[str]) -> int:

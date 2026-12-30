@@ -15,7 +15,7 @@ One row per route, stage or variant. Written only by the routes import job (`pip
 | `id` | TEXT, primary key | Source-prefixed ID: `osm:relation:<relation id>`. Not guaranteed stable (OSM relations get deleted and recreated), so public URLs use `slug`. |
 | `slug` | TEXT, unique | URL slug, e.g. `south-downs-way`. Generated deterministically from the name by the import job. |
 | `kind` | TEXT | `route` (a whole route), `stage` (a stage sub-relation of a route) or `variant` (an official alternative or deviation, from its own OSM relation). Variant ways that sit inside a route relation without a relation of their own are intentionally not imported yet. |
-| `parent_id` | TEXT or NULL | For stages and variants, the `id` of the route they belong to. NULL exactly when `kind = 'route'` (enforced by a check). Not a foreign key, so the import can write rows in any order. |
+| `parent_id` | TEXT or NULL | For stages and variants, the `id` of the route they belong to, or of the stage they sit in: routes grouped by name can nest a section under an OSM stage, or a link under a section (two levels; see the routes pipeline README, "Route families by name"). NULL exactly when `kind = 'route'` (enforced by a check). Not a foreign key, so the import can write rows in any order. |
 | `position` | INTEGER or NULL | 0-based order of a stage within its parent, in walking order. Variants may use it for display order. NULL for `kind = 'route'`. |
 | `source` | TEXT | Where the row came from: `osm`. |
 | `source_ref` | TEXT | The object in the source: `relation/<id>`. |
@@ -61,7 +61,7 @@ After each load the import job runs the index's `integrity-check` (reads only) a
 
 ### `route_aliases`
 
-Old route IDs that now point at another route, so links and saved plans survive an OSM relation being deleted and recreated under a new ID.
+Old route IDs that now point at another route, so links and saved plans survive an OSM relation being deleted and recreated under a new ID, or a route being merged into the stage it duplicates (route grouping).
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -71,7 +71,7 @@ Old route IDs that now point at another route, so links and saved plans survive 
 
 ### `route_slug_aliases`
 
-Old slugs of routes that are still there under a new slug, so `/routes/<old-slug>` can redirect. The import job adds one whenever a route keeps its ID but its slug changes (a stage or variant renamed in OSM, or a slug clash resolved differently). When OSM recreates a relation under a new ID, the old ID goes into `route_aliases` and the route usually keeps its slug; any older slug aliases are repointed at the new ID. A slug alias is dropped once that slug belongs to a route again, or when its route leaves the import.
+Old slugs of routes that are still there under a new slug, so `/routes/<old-slug>` can redirect. The import job adds one whenever a route keeps its ID but its slug changes (a stage or variant renamed in OSM, or a slug clash resolved differently), and when a route is merged into the stage it duplicates (its slug then redirects to the stage). When OSM recreates a relation under a new ID, the old ID goes into `route_aliases` and the route usually keeps its slug; any older slug aliases are repointed at the new ID. A slug alias is dropped once that slug belongs to a route again, or when its route leaves the import.
 
 | Column | Type | Meaning |
 |---|---|---|

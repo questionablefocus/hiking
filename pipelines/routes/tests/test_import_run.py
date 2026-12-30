@@ -4,6 +4,7 @@ The generated SQL runs against SQLite with the real migrations/core, the same SQ
 """
 
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -261,3 +262,30 @@ def test_search_follows_renames_without_a_rebuild(tmp_path, sampler, database):
     assert search("eastern") == ["test-way-eastern-section"]
     assert search("east") == []
     database.execute("INSERT INTO routes_fts (routes_fts) VALUES ('integrity-check')")
+
+
+def test_a_row_merged_into_another_is_deleted_and_its_id_and_slug_redirect_to_it(tmp_path, sampler, database):
+    output, _, _ = run_import(osm_for_test_way(), tmp_path, sampler, database)
+    by_slug = {row.slug: row for row in output.rows}
+    high_route, west = by_slug["test-way-high-route"], by_slug["test-way-west"]
+
+    live = read_live_state(lambda sql: [dict(row) for row in database.execute(sql)])
+    remaining = [row for row in output.rows if row.id != high_route.id]
+    batch = prepare_import(live, remaining, output.provenance, merged_into={high_route.id: west.id})
+    database.executescript(write_import_sql(batch, tmp_path / "merge.sql").read_text())
+
+    assert "test-way-high-route" not in rows_by_slug(database)
+    assert current_slug_for(database, "test-way-high-route") == "test-way-west"
+    aliases = [tuple(alias) for alias in database.execute("SELECT old_id, new_id FROM route_aliases")]
+    assert aliases == [(high_route.id, west.id)]
+
+
+def test_rows_nested_under_a_stage_load_in_the_same_unit_as_their_route(tmp_path, sampler, database):
+    output, _, _ = run_import(osm_for_test_way(), tmp_path, sampler, database)
+    west = next(row for row in output.rows if row.slug == "test-way-west")
+    nested = [replace(row, parent_id=west.id) if row.slug == "test-way-high-route" else row for row in output.rows]
+
+    live = read_live_state(lambda sql: [dict(row) for row in database.execute(sql)])
+    batch = prepare_import(live, nested, output.provenance)
+
+    assert [unit.label for unit in batch.applied] == [f"route osm:relation:{ROUTE_ID}"]
