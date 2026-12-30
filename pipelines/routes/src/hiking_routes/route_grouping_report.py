@@ -18,8 +18,9 @@ def _merges(result: GroupingResult) -> str:
     ]
     return _section(
         "Merged into the stage they duplicate",
-        "Routes that repeat one of their main route's OSM stages. Their rows go, their IDs and slugs become "
-        "aliases of the stage (old links redirect), and their own stages and variants move under the stage.",
+        "Routes that repeat one of their main route's OSM stages. Their rows go, their IDs become aliases of the "
+        "stage, the stage takes the cleaner of the two slugs (the other redirects), and their own stages and "
+        "variants move under the stage.",
         ["Merged route", "Into the stage", "Why", "Nearest end", "Alongside"],
         rows,
     )
