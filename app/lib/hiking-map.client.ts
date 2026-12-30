@@ -10,6 +10,7 @@ import {
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
 import type { Basemap } from "./basemap";
+import { OSM_ATTRIBUTION, SOURCES_AND_LICENCES_ATTRIBUTION } from "./map-overlays.client";
 import type { BoundingBox } from "./route-data";
 
 // Browser-only (.client): React Router leaves this module, and MapLibre with it, out of the Worker bundle.
@@ -60,7 +61,10 @@ export async function createHikingMap(
     attributionControl: false,
   });
   const scaleControl = new ScaleControl();
-  map.addControl(new AttributionControl({ compact: false }), "bottom-right");
+  map.addControl(
+    new AttributionControl({ compact: false, customAttribution: [OSM_ATTRIBUTION, SOURCES_AND_LICENCES_ATTRIBUTION] }),
+    "bottom-right",
+  );
   map.addControl(new NavigationControl({ showCompass: false }), "top-right");
   map.addControl(scaleControl, "bottom-left");
   return { map, scaleControl };

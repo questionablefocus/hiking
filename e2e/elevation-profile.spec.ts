@@ -30,12 +30,11 @@ function readout(page: Page) {
   return page.getByTestId("elevation-profile-readout");
 }
 
-test("the route page shows the elevation profile with the Copernicus credit", async ({ page }) => {
+test("the route page shows the elevation profile", async ({ page }) => {
   await openRoutePage(page, "south-downs-way");
 
   const section = page.getByRole("region", { name: "Elevation profile" });
   await expect(section.getByRole("slider", { name: "Elevation profile, 0 m to 246 m over 163.6 km" })).toBeVisible();
-  await expect(section).toContainText("Elevation produced using Copernicus WorldDEM-30");
 });
 
 test("pointing at the profile moves the marker on the map", async ({ page, isMobile }) => {

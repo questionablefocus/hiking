@@ -1,6 +1,7 @@
 import { useLoaderData } from "react-router";
 
 import { AppHeader } from "~/components/AppHeader";
+import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { TextLink } from "~/components/TextLink";
 import type { Basemap } from "~/lib/basemap";
 import { publishedProtomapsBuildDate } from "~/lib/basemap.server";
@@ -118,11 +119,12 @@ export default function DataSourcesAndLicences() {
             WorldDEM-30.
           </p>
           <p>
-            Elevation profiles, ascent, descent and walking times are worked out from it. Climb counts rises and falls
-            of 3 m or more.
+            The elevation profiles, ascent and descent figures on this site, and the walking times, are worked out from
+            it. Climb counts rises and falls of 3 m or more.
           </p>
         </LicenceSection>
       </main>
+      <DataSourcesFooter />
     </div>
   );
 }

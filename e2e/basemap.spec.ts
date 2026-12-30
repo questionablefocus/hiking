@@ -11,7 +11,8 @@ test.describe("the Protomaps basemap, chosen with ?basemap=protomaps", () => {
 
     expect((await tileJson).status()).toBe(200);
     await expect(mapCredits(page).getByRole("link", { name: "Protomaps" })).toBeVisible();
-    await expect(mapCredits(page).getByRole("link", { name: "OpenStreetMap" })).toBeVisible();
+    await expect(mapCredits(page).getByRole("link", { name: "© OpenStreetMap" })).toHaveCount(1);
+    await expect(mapCredits(page).getByRole("link", { name: "© OpenStreetMap" })).toBeVisible();
     await expect(mapCredits(page).getByRole("link", { name: "OpenFreeMap" })).toHaveCount(0);
   });
 

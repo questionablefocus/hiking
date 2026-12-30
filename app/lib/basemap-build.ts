@@ -18,7 +18,7 @@ export interface BasemapBuild {
 
 /**
  * The basemap's credit. Crediting Protomaps is optional, OpenStreetMap is required (docs/data-sources.md). It contains
- * our overlays' OpenStreetMap credit exactly, so MapLibre shows that only once.
+ * the maps' "© OpenStreetMap" credit exactly (map-overlays.client.ts), so MapLibre shows that only once.
  */
 export const PROTOMAPS_ATTRIBUTION =
-  '<a href="https://protomaps.com" target="_blank">Protomaps</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
+  '<a href="https://protomaps.com" target="_blank">Protomaps</a> <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a>';

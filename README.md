@@ -104,7 +104,7 @@ Routes and places to stay are **independent datasets**, each with its own source
 
 Map and trail data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright). Elevation profiles produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 
-Full licence details and attribution snippets are in [docs/data-sources.md](docs/data-sources.md).
+On the site, every map's attribution shows "© OpenStreetMap", the basemap's credit and a "Sources and licences" link to `/data`; pages without a map end with one line, "© OpenStreetMap · Elevation: Copernicus · Sources and licences" (`app/components/DataSourcesFooter.tsx`). `/data` has every source's full notice, and GPX files carry their own. Full licence details and attribution snippets are in [docs/data-sources.md](docs/data-sources.md).
 
 ## Development
 

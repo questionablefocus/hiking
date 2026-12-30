@@ -1,5 +1,7 @@
 import { Link } from "react-router";
 
+import { DataSourcesFooter } from "../DataSourcesFooter";
+
 /** The admin's header: a way back to the admin home, and a way to sign out (Access's own page). */
 export function AdminHeader() {
   return (
@@ -24,6 +26,7 @@ export function AdminPage({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-dvh flex-col">
       <AdminHeader />
       <main className="mx-auto w-full max-w-2xl flex-1 space-y-6 p-4 leading-relaxed text-stone-800">{children}</main>
+      <DataSourcesFooter />
     </div>
   );
 }

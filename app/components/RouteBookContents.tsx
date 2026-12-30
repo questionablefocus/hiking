@@ -4,8 +4,6 @@ import { RouteListLink } from "~/components/RouteList";
 import { useDistanceUnits } from "~/lib/distance-units";
 import { bookFacts, bookTotalsOf, introParagraphs, type RouteBook, type RouteBookEntry } from "~/lib/route-books";
 
-import { ElevationCredit } from "./ElevationCredit";
-
 function BookHeading({ book }: { book: RouteBook }) {
   const [units] = useDistanceUnits();
   return (
@@ -114,7 +112,6 @@ export function RouteBookContents({ book, highlight, onHighlight }: { book: Rout
       <BookHeading book={book} />
       <BookIntro intro={book.intro} />
       <BookRoutes entries={book.entries} highlight={highlight} onHighlight={onHighlight} />
-      <ElevationCredit />
     </>
   );
 }

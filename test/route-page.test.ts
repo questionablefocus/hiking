@@ -77,14 +77,6 @@ describe("route page", () => {
     expect(stages).not.toContain("days");
   });
 
-  it("credits the elevation data next to the elevation figures", async () => {
-    const { html } = await fetchRoutePage("south-downs-way");
-
-    expect(await textOf(html, "article")).toContain(
-      "Elevation produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.",
-    );
-  });
-
   it("has a title, description and Open Graph tags for link previews", async () => {
     const { html } = await fetchRoutePage("south-downs-way");
 

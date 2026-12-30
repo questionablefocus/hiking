@@ -554,8 +554,8 @@ Sources: [Limits and instance types](https://developers.cloudflare.com/container
    - Visible without interaction. It may collapse to an (i) after the user interacts or after five seconds.
    - The same applies in offline mode.
 2. **Credit the basemap as its style requires.** For OpenFreeMap that's "OpenFreeMap © OpenMapTiles Data from OpenStreetMap", where the OpenMapTiles credit is required. For self-hosted Protomaps it's "Protomaps © OpenStreetMap", where the Protomaps credit is optional but kind.
-3. **Credit the elevation source wherever a profile or ascent figure appears** (the route page and GPX). Use the "produced using Copernicus WorldDEM-30…" notice. Put the Copernicus liability sentence on the `/data` page and in GPX files. If we choose OS Terrain 50 for Great Britain, use "Contains OS data © Crown copyright and database right 2026" with a link to OGL v3 instead.
-4. **Publish a `/data` (licences) page**, linked from the footer, that:
+3. **Credit the elevation source** on `/data` and in GPX files, with the "produced using Copernicus WorldDEM-30…" notice and its liability sentence. Map pages link to `/data` from the map's attribution ("Sources and licences"), and pages without a map name Copernicus in their footer line (the user's decision on 2026-12-30, to keep the pages' credits short). If we choose OS Terrain 50 for Great Britain, use "Contains OS data © Crown copyright and database right 2026" with a link to OGL v3 instead.
+4. **Publish a `/data` (licences) page**, linked from every map's attribution and every other page's footer, that:
    - lists every source and its full notice
    - says our routes and places data is an ODbL Derivative Database built from the named Geofabrik extract and date
    - links to the method (the import scripts) or offers the data on request (ODbL 4.6)
@@ -601,13 +601,19 @@ These are the canonical strings to copy into the app. The sections above quote t
 
 ### App footer / `/data` page
 
-Short footer line, which links to the full page:
+Map pages credit the data in the map's attribution alone: "© OpenStreetMap" (linked to its copyright page), the basemap's credit, and a link to the full page:
 
 ```html
-<footer class="attribution">
-  Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL) ·
-  Elevation: Copernicus WorldDEM-30 ·
-  <a href="/data">Data sources and licences</a>
+<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a>
+<a href="/data">Sources and licences</a>
+```
+
+Pages without a map end with one short footer line, which links to the full page:
+
+```html
+<footer aria-label="Data credits">
+  <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> · Elevation: Copernicus ·
+  <a href="/data">Sources and licences</a>
 </footer>
 ```
 
