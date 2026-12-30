@@ -39,7 +39,7 @@ It's idempotent: a run with nothing to change writes only its `import_runs` row 
 The account is on Cloudflare's free plan: D1 allows **100,000 rows written a day** across every database (production and preview together), resetting at 00:00 UTC, and imports get about 60,000 of that. So the import writes only what changed, and each run has a budget, `--max-rows-written` (default **20,000**; the workflow input `max_rows_written`).
 
 - Changes are applied one route family at a time, in a fixed order: removed routes first (stages and variants before their route), then changed families with `nwn` routes first, then `iwn`, then `rwn`, by relation ID; within a family the route comes before its stages and variants, and rows nested under a stage belong to its route's family. A run stops before the first family that would go over the budget, so it never leaves a stage without its route or a family half-written.
-- A run that stops early is recorded in `import_runs` as `partial`, with `pending_changes`; the next run carries on from the live data. The workflow runs weekly (Mondays 05:17 UTC); a change bigger than one budget can be finished sooner with extra `workflow_dispatch` runs, at most one per UTC day.
+- A run that stops early is recorded in `import_runs` as `partial`, with `pending_changes`; the next run carries on from the live data. The workflow runs each config weekly (`pilot-routes.json` on Mondays, `international-routes.json` on Tuesdays, 05:17 UTC), so the two never share a day's budget; a change bigger than one budget can be finished sooner with extra `workflow_dispatch` runs, at most one per UTC day.
 - The R2 objects of rows still pending aren't uploaded yet, so a row never points at objects newer than itself.
 
 D1 counts the row plus each index entry a write touches, and the FTS triggers write to `routes_fts`'s shadow tables. The estimates used for the budget (`ESTIMATED_ROWS_WRITTEN` in `d1_diff.py`):
@@ -92,6 +92,15 @@ Each run writes `quality-report.md` to the work folder (and, in GitHub Actions, 
 
 **Several extracts.** `extracts` lists one or more Geofabrik extracts, each with its `url`, the `source` recorded in `import_runs` and its ISO 3166-1 `country`. A run reads route relations from all of them and cuts its relations out of each one, then merges the pieces (`osmium merge`), so a route that crosses from one extract into the next is joined whole: the Tour du Mont Blanc needs `france/rhone-alpes`, `italy/nord-ovest` and `switzerland`. Regional extracts keep downloads small. A row's `countries` are those of the extracts its ways were found in. Geofabrik extracts overlap by a small buffer, so a route that runs right along a border can pick up its neighbour. The weekly workflow's extract cache still assumes a single extract.
 
+**The routes abroad** ([`international-routes.json`](./international-routes.json), PLAN D5) are the Caminos to Santiago and the Tour du Mont Blanc, from 12 regional extracts (2.9 GB). Where OSM's relation doesn't match the official walk, a configured route can say:
+
+- `"cut_at_ends": true`: the relation runs on past the official ends, so its line is cut at the points nearest `start` and `end`. The Camino del Norte's relation starts in Bayonne, 42 km before Irún, and the central Camino Portugués's 115 km south of Porto.
+- `"continues_along": "<slug>"`: the route ends where it joins another configured route, and walkers carry on along it to its end. The Norte and the Primitivo join the Camino Francés at Arzúa and Melide and continue to Santiago. The route's line, distance and profile include the stretch; its stages don't.
+- A loop (one piece whose ends meet) always starts at its configured `start`, as the Tour du Mont Blanc does at Les Houches.
+- `exclude` also leaves a relation out of its route's stages and variants: the Francés and Inglés "alternatives" relations each bundle many unconnected alternatives.
+
+These live in `line_ends.py`. An unnamed stage or variant is named after its route and its `from` and `to` tags ("Camino del Norte: Ontón – Miono"), or else its relation ID.
+
 ## How climb is worked out
 
 Heights come from Copernicus GLO-30, each tile read at its native resolution, sampled bilinearly every 25 m along the full-resolution line. The profile is stored **unsmoothed**. Holes in the height data are interpolated along the profile, never filled from OSM `ele` tags.
@@ -109,6 +118,7 @@ Climb uses a **3 m hysteresis threshold**: keep a reference height, and count a 
 | `download.py`, `extract.py` | Cached, md5-checked downloads; the route relations in each extract, and the run's relations cut from each (`osmium getid`) and merged. |
 | `osm_model.py` | Reads ways (with node locations) and relations from an OSM file. |
 | `stitching.py` | Joins ways into walkable pieces in walking order, with holes and ferries as typed gaps. |
+| `line_ends.py` | A configured route's line cut at its official ends, a loop started at its start, a route continued along another. |
 | `route_family.py` | A route with its stages and variants, oriented and ordered along it. |
 | `route_grouping.py`, `line_overlap.py`, `route_grouping_report.py` | Routes whose names extend a main route's name, grouped under it as stages or alternatives, or merged into the stage they duplicate; how lines lie against each other; the report. |
 | `geo.py` | Geodesic distances, and a UTM projection for working in metres. |

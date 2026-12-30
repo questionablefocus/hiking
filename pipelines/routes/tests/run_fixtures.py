@@ -38,10 +38,10 @@ def rename_relation(osm: OsmFixture, relation_id: int, name: str) -> OsmFixture:
     return osm
 
 
-def build_test_run(osm: OsmFixture, tmp_path, sampler, routes=None, imported_at="2026-12-28T12:00:00Z"):
+def build_test_run(osm: OsmFixture, tmp_path, sampler, routes=None, imported_at="2026-12-28T12:00:00Z", exclusions=()):
     """Rows and R2 objects for the fixture, as build_run would produce them from an extract."""
     data = load_route_data(osm.write(tmp_path / "route.osm"))
-    config = run_config(routes or [configured_route()])
+    config = run_config(routes or [configured_route()], exclusions=exclusions)
     provenance = Provenance(config.source, source_timestamp="2026-12-27T21:21:36Z", started_at=imported_at)
     families, _ = stitch_families(plan_run(config, data.relations, discover=False), data)
     countries_by_way = dict.fromkeys(data.ways, ("gb",))

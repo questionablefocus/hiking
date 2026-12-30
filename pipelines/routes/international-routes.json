@@ -1,5 +1,5 @@
 {
-  "$comment": "DRAFT (D5 spike, data-spike/d5/FINDINGS.md): the Caminos to Santiago and the Tour du Mont Blanc, for `routes-import --config international-routes.json --configured-only`. Same format as pilot-routes.json. Don't run it against preview or production until the diff only removes rows in the run's own countries (FINDINGS §6): a run over these extracts would otherwise delete every UK route.",
+  "$comment": "The D5 routes abroad: the Caminos to Santiago and the Tour du Mont Blanc (PLAN D5, data-spike/d5/FINDINGS.md), for `routes-import --config international-routes.json`. Same format as pilot-routes.json, plus two per-route overrides: cut_at_ends cuts the stitched line at the configured start and end (for relations that run on past the official ends), and continues_along names the slug of a configured route this one continues along to that route's end. A loop starts at its configured start. A run owns the routes passing through its extracts' countries, so it never touches the UK's. Regional extracts keep downloads to 2.9 GB. Excluded: the Francés and Inglés 'alternatives' relations, each bundling many unconnected alternatives. The coastal Camino Portugués is left out until OSM fixes its mis-tagged relation 6100606 and its 23.5 km hole.",
   "extracts": [
     {
       "country": "pt",
@@ -65,7 +65,16 @@
   "discover": {
     "networks": []
   },
-  "exclude": [],
+  "exclude": [
+    {
+      "relation_id": 1844694,
+      "reason": "Camino Francés alternatives: 26 unconnected alternatives in one relation"
+    },
+    {
+      "relation_id": 10464208,
+      "reason": "Camino Inglés alternatives: 15 unconnected pieces in one relation"
+    }
+  ],
   "routes": [
     {
       "slug": "camino-frances",
@@ -97,7 +106,9 @@
         "name": "Santiago de Compostela Cathedral",
         "lon": -8.5446,
         "lat": 42.8806
-      }
+      },
+      "cut_at_ends": true,
+      "continues_along": "camino-frances"
     },
     {
       "slug": "camino-primitivo",
@@ -113,7 +124,8 @@
         "name": "Santiago de Compostela Cathedral",
         "lon": -8.5446,
         "lat": 42.8806
-      }
+      },
+      "continues_along": "camino-frances"
     },
     {
       "slug": "camino-ingles",
@@ -132,7 +144,7 @@
       }
     },
     {
-      "slug": "camino-finisterre-muxia",
+      "slug": "fisterra-muxia",
       "name": "Camino de Finisterre y Muxía",
       "relation_id": 385098,
       "variant_relation_ids": [],
@@ -161,23 +173,8 @@
         "name": "Santiago de Compostela Cathedral",
         "lon": -8.5446,
         "lat": 42.8806
-      }
-    },
-    {
-      "slug": "camino-portugues-coastal",
-      "name": "Camino Portugués de la Costa",
-      "relation_id": 21994264,
-      "variant_relation_ids": [],
-      "start": {
-        "name": "Porto Cathedral",
-        "lon": -8.6112,
-        "lat": 41.1428
       },
-      "end": {
-        "name": "Redondela (joins the central route)",
-        "lon": -8.6094,
-        "lat": 42.2836
-      }
+      "cut_at_ends": true
     },
     {
       "slug": "tour-du-mont-blanc",
