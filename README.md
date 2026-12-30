@@ -48,6 +48,7 @@ Items marked *(built)* are live. The rest are planned.
 - *(built)* Hand-picked collections of routes for an area, to help people discover routes near home or where they're going on holiday. `/books` lists the published books (each with its area, number of routes and total distance), and each book's page has its intro and its routes in order, with their distance, ascent, walking time or recommended days and an optional note, linked to their pages. Linked from the header of every page.
 - *(built)* Books refer to routes by ID, joined when a page is shown: a route that has left the routes import, or is no longer a main route, is left out. A renamed book's old address redirects to the new one.
 - A small admin tool to write, order and publish books (`/admin`, behind Cloudflare Access). Books are drafts, seen only in the admin, until published.
+- Three starter books are seeded as drafts for editing and publishing: England's National Trails, the Caminos to Santiago, and London's Capital Ring and LOOP (`scripts/route-books/starter-books.sql`, applied once to production).
 
 ### Planned later
 - Accounts and saved plans.
