@@ -155,11 +155,11 @@ describe("editing a route book", () => {
 
     const { html } = await adminPage(`/admin/books/${bookId}`);
 
-    expect(await textsOf(html, '[aria-label="Routes in this book"] > li')).toEqual([
-      expect.stringMatching(/^South Downs Way/),
-      "osm:relation:1 No longer in the routes data: not shown on the public page.",
-      expect.stringMatching(/Now a stage or variant, not a main route: not shown on the public page\.$/),
-    ]);
+    const entries = await textsOf(html, '[aria-label="Routes in this book"] > li');
+    expect(entries).toHaveLength(3);
+    expect(entries[0]).not.toMatch(/not shown on the public page/);
+    expect(entries[1]).toMatch(/^osm:relation:1 No longer in the routes data: not shown on the public page\./);
+    expect(entries[2]).toMatch(/Now a stage or variant, not a main route: not shown on the public page\./);
   });
 
   it("deletes a book only once the deletion is confirmed", async () => {

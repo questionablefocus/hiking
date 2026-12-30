@@ -3,14 +3,15 @@ import { data } from "react-router";
 
 import { DATA_VERSION_CACHE_KEY } from "./data-version.server";
 import { forgetCached } from "./edge-cache.server";
-import type {
-  AdminBook,
-  AdminBookEntry,
-  AdminBookListing,
-  BookRouteProblem,
-  BookStatus,
-  MoveDirection,
-  RouteBookFields,
+import {
+  type AdminBook,
+  type AdminBookEntry,
+  type AdminBookListing,
+  type BookRouteProblem,
+  type BookStatus,
+  type MoveDirection,
+  ROUTE_BOOK_LIMITS,
+  type RouteBookFields,
 } from "./route-books-admin";
 
 /**
@@ -207,38 +208,114 @@ export async function deleteBook(bookId: number): Promise<void> {
   await writeBatch([env.CORE_DB.prepare("DELETE FROM route_books WHERE id = ?").bind(bookId)]);
 }
 
-/** The ids in their new order, with `id` swapped with its neighbour; unchanged if it's already at that end. */
-function movedOne<T>(ids: T[], id: T, direction: MoveDirection): T[] {
-  const from = ids.indexOf(id);
+interface Positioned<Key> {
+  key: Key;
+  position: number;
+}
+
+/**
+ * The new positions of the items whose position changes when `key` swaps places with its neighbour above or below:
+ * none if it's already at that end. Positions come out as 0, 1, 2…, closing any gaps deletions left.
+ */
+function positionChanges<Key>(items: Positioned<Key>[], key: Key, direction: MoveDirection): Positioned<Key>[] {
+  const order = items.map((item) => item.key);
+  const from = order.indexOf(key);
   const to = direction === "up" ? from - 1 : from + 1;
-  if (from === -1 || to < 0 || to >= ids.length) return ids;
-  const moved = [...ids];
-  [moved[from], moved[to]] = [moved[to], moved[from]];
-  return moved;
+  if (from === -1 || to < 0 || to >= order.length) return [];
+  [order[from], order[to]] = [order[to], order[from]];
+  const positionOf = new Map(items.map((item) => [item.key, item.position]));
+  return order.flatMap((itemKey, position) =>
+    positionOf.get(itemKey) === position ? [] : [{ key: itemKey, position }],
+  );
 }
 
 /** Moves a book one place up or down the browsing order on /books. */
 export async function moveBook(bookId: number, direction: MoveDirection): Promise<void> {
-  const { results } = await env.CORE_DB.prepare("SELECT id, position FROM route_books ORDER BY position, title").all<{
-    id: number;
-    position: number;
-  }>();
-  const newOrder = movedOne(
-    results.map((row) => row.id),
-    bookId,
-    direction,
-  );
+  const { results } = await env.CORE_DB.prepare(
+    "SELECT id AS key, position FROM route_books ORDER BY position, title",
+  ).all<Positioned<number>>();
   const changedAt = now();
-  const repositioned = newOrder.flatMap((id, position) =>
-    results.find((row) => row.id === id)?.position === position
-      ? []
-      : [
-          env.CORE_DB.prepare("UPDATE route_books SET position = ?, updated_at = ? WHERE id = ?").bind(
-            position,
-            changedAt,
-            id,
-          ),
-        ],
+  const changes = positionChanges(results, bookId, direction);
+  if (changes.length === 0) return;
+  await writeBatch(
+    changes.map(({ key, position }) =>
+      env.CORE_DB.prepare("UPDATE route_books SET position = ?, updated_at = ? WHERE id = ?").bind(
+        position,
+        changedAt,
+        key,
+      ),
+    ),
   );
-  if (repositioned.length > 0) await writeBatch(repositioned);
+}
+
+/** A change to a book's routes that can't be made, with why, for the admin to read. */
+export class BookRoutesError extends Error {}
+
+function touchBook(bookId: number, changedAt: string): D1PreparedStatement {
+  return env.CORE_DB.prepare("UPDATE route_books SET updated_at = ? WHERE id = ?").bind(changedAt, bookId);
+}
+
+/** Adds a main route (by its slug, as search finds it) to the end of a book, if it isn't in it and there's room. */
+export async function addRouteToBook(bookId: number, routeSlug: string): Promise<void> {
+  const route = await env.CORE_DB.prepare("SELECT id, name FROM routes WHERE slug = ? AND kind = 'route'")
+    .bind(routeSlug)
+    .first<{ id: string; name: string }>();
+  if (!route) throw new BookRoutesError("That route isn't a main route in the routes data.");
+  const contents = await env.CORE_DB.prepare(
+    `SELECT count(*) AS routes, coalesce(max(route_id = ?1), 0) AS has_route
+     FROM route_book_routes WHERE book_id = ?2`,
+  )
+    .bind(route.id, bookId)
+    .first<{ routes: number; has_route: number }>();
+  if (contents?.has_route) throw new BookRoutesError(`${route.name} is already in this book.`);
+  if ((contents?.routes ?? 0) >= ROUTE_BOOK_LIMITS.routesPerBook) {
+    throw new BookRoutesError(`A book can have at most ${ROUTE_BOOK_LIMITS.routesPerBook} routes.`);
+  }
+  const changedAt = now();
+  await writeBatch([
+    env.CORE_DB.prepare(
+      `INSERT INTO route_book_routes (book_id, route_id, position)
+       VALUES (?1, ?2, (SELECT coalesce(max(position) + 1, 0) FROM route_book_routes WHERE book_id = ?1))`,
+    ).bind(bookId, route.id),
+    touchBook(bookId, changedAt),
+  ]);
+}
+
+export async function removeRouteFromBook(bookId: number, routeId: string): Promise<void> {
+  await writeBatch([
+    env.CORE_DB.prepare("DELETE FROM route_book_routes WHERE book_id = ? AND route_id = ?").bind(bookId, routeId),
+    touchBook(bookId, now()),
+  ]);
+}
+
+/** Moves a route one place up or down its book. */
+export async function moveRouteInBook(bookId: number, routeId: string, direction: MoveDirection): Promise<void> {
+  const { results } = await env.CORE_DB.prepare(
+    "SELECT route_id AS key, position FROM route_book_routes WHERE book_id = ? ORDER BY position",
+  )
+    .bind(bookId)
+    .all<Positioned<string>>();
+  const changes = positionChanges(results, routeId, direction);
+  if (changes.length === 0) return;
+  await writeBatch([
+    ...changes.map(({ key, position }) =>
+      env.CORE_DB.prepare("UPDATE route_book_routes SET position = ? WHERE book_id = ? AND route_id = ?").bind(
+        position,
+        bookId,
+        key,
+      ),
+    ),
+    touchBook(bookId, now()),
+  ]);
+}
+
+export async function setRouteNote(bookId: number, routeId: string, note: string | null): Promise<void> {
+  await writeBatch([
+    env.CORE_DB.prepare("UPDATE route_book_routes SET note = ? WHERE book_id = ? AND route_id = ?").bind(
+      note,
+      bookId,
+      routeId,
+    ),
+    touchBook(bookId, now()),
+  ]);
 }

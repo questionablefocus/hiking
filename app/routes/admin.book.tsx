@@ -6,7 +6,7 @@ import {
   PRIMARY_BUTTON_CLASS_NAME,
   TextField,
 } from "~/components/admin/admin-form";
-import { AdminBookRoutes } from "~/components/admin/AdminBookRoutes";
+import { AdminBookRoutes, type RouteSearch } from "~/components/admin/AdminBookRoutes";
 import { AdminPage } from "~/components/admin/AdminPage";
 import { TextLink } from "~/components/TextLink";
 import { requireAdmin } from "~/lib/admin.server";
@@ -16,9 +16,22 @@ import {
   hasErrors,
   invalidBookForm,
   readRouteBookFields,
+  readRouteNote,
   ROUTE_BOOK_LIMITS,
 } from "~/lib/route-books-admin";
-import { bookIdFrom, deleteBook, findBookForAdmin, SlugTakenError, updateBook } from "~/lib/route-books-admin.server";
+import {
+  addRouteToBook,
+  BookRoutesError,
+  bookIdFrom,
+  deleteBook,
+  findBookForAdmin,
+  moveRouteInBook,
+  removeRouteFromBook,
+  setRouteNote,
+  SlugTakenError,
+  updateBook,
+} from "~/lib/route-books-admin.server";
+import { listRoutes } from "~/lib/routes.server";
 
 import type { Route } from "./+types/admin.book";
 
@@ -27,11 +40,20 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
   return [{ title }, { name: "robots", content: "noindex, nofollow" }];
 }
 
-export async function loader({ context, params }: Route.LoaderArgs) {
+/** How many matching routes a search for routes to add shows. */
+const ROUTE_SEARCH_LIMIT = 10;
+
+/** Main routes whose names match `query`, with the app's route search, or none if nothing was typed. */
+async function searchRoutes(query: string): Promise<RouteSearch> {
+  return { query, results: query ? await listRoutes({ nameQuery: query, limit: ROUTE_SEARCH_LIMIT }) : [] };
+}
+
+export async function loader({ context, params, request }: Route.LoaderArgs) {
   requireAdmin(context);
-  const book = await findBookForAdmin(bookIdFrom(params));
+  const query = new URL(request.url).searchParams.get("q")?.trim() ?? "";
+  const [book, search] = await Promise.all([findBookForAdmin(bookIdFrom(params)), searchRoutes(query)]);
   if (!book) throw data(null, { status: 404 });
-  return { book };
+  return { book, search };
 }
 
 async function saveBookFrom(bookId: number, form: FormData) {
@@ -54,11 +76,56 @@ async function deleteBookIfConfirmed(bookId: number, form: FormData) {
   return redirect("/admin/books");
 }
 
+function routeIdIn(form: FormData): string {
+  return String(form.get("routeId") ?? "");
+}
+
+async function saveRouteNote(bookId: number, form: FormData): Promise<void> {
+  const { note, error } = readRouteNote(form);
+  if (error) throw new BookRoutesError(error);
+  await setRouteNote(bookId, routeIdIn(form), note);
+}
+
+/** The changes to a book's routes, by the form's `intent`. */
+const ROUTE_CHANGES: Record<string, (bookId: number, form: FormData) => Promise<void>> = {
+  "add-route": (bookId, form) => addRouteToBook(bookId, String(form.get("routeSlug") ?? "")),
+  "remove-route": (bookId, form) => removeRouteFromBook(bookId, routeIdIn(form)),
+  "move-route": (bookId, form) =>
+    moveRouteInBook(bookId, routeIdIn(form), form.get("direction") === "up" ? "up" : "down"),
+  "save-note": saveRouteNote,
+};
+
+/** The book's admin page, keeping the search for routes to add that it was showing. */
+function bookPageKeepingSearch(bookId: number, request: Request): string {
+  const query = new URL(request.url).searchParams.get("q");
+  return `/admin/books/${bookId}${query ? `?${new URLSearchParams({ q: query })}` : ""}`;
+}
+
+/** Makes a change to the book's routes, then shows the page again (with its search), or says why it can't. */
+async function changeBookRoutes(
+  bookId: number,
+  change: (typeof ROUTE_CHANGES)[string],
+  form: FormData,
+  request: Request,
+) {
+  try {
+    await change(bookId, form);
+  } catch (error) {
+    if (error instanceof BookRoutesError) return data({ errors: { routes: error.message } }, { status: 400 });
+    throw error;
+  }
+  return redirect(bookPageKeepingSearch(bookId, request));
+}
+
 export async function action({ context, params, request }: Route.ActionArgs) {
   requireAdmin(context);
   const bookId = bookIdFrom(params);
   const form = await request.formData();
-  if (form.get("intent") === "delete") return deleteBookIfConfirmed(bookId, form);
+  const intent = String(form.get("intent"));
+  if (intent === "delete") return deleteBookIfConfirmed(bookId, form);
+  if (Object.hasOwn(ROUTE_CHANGES, intent)) {
+    return changeBookRoutes(bookId, ROUTE_CHANGES[intent], form, request);
+  }
   return saveBookFrom(bookId, form);
 }
 
@@ -145,7 +212,7 @@ function DeleteBookForm({ error }: { error?: string }) {
 }
 
 export default function AdminRouteBook() {
-  const { book } = useLoaderData<typeof loader>();
+  const { book, search } = useLoaderData<typeof loader>();
   const result = useActionData<ActionResult>();
   return (
     <AdminPage>
@@ -159,7 +226,7 @@ export default function AdminRouteBook() {
         </p>
       )}
       <BookFieldsForm book={book} result={result} />
-      <AdminBookRoutes book={book} />
+      <AdminBookRoutes book={book} search={search} error={result?.errors.routes} />
       <DeleteBookForm error={result?.errors.delete} />
     </AdminPage>
   );
