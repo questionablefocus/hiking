@@ -71,7 +71,7 @@ Old route IDs that now point at another route, so links and saved plans survive 
 
 ### `route_slug_aliases`
 
-Old slugs of routes that are still there under a new slug, so `/routes/<old-slug>` can redirect. The import job adds one whenever a route keeps its ID but its slug changes (a stage or variant renamed in OSM, or a slug clash resolved differently), and when a route is merged into the stage it duplicates (its slug then redirects to the stage). When OSM recreates a relation under a new ID, the old ID goes into `route_aliases` and the route usually keeps its slug; any older slug aliases are repointed at the new ID. A slug alias is dropped once that slug belongs to a route again, or when its route leaves the import.
+Old slugs of routes that are still there under a new slug, so `/routes/<old-slug>` can redirect. The import job adds one whenever a route keeps its ID but its slug changes (a stage or variant renamed in OSM, or a slug clash resolved differently), and when a route is merged into the stage it duplicates (the stage takes the cleaner of the two slugs, and the other redirects to it). When OSM recreates a relation under a new ID, the old ID goes into `route_aliases` and the route usually keeps its slug; any older slug aliases are repointed at the new ID. A slug alias is dropped once that slug belongs to a route again, or when its route leaves the import.
 
 | Column | Type | Meaning |
 |---|---|---|

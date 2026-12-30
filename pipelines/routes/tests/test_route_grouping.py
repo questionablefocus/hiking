@@ -180,25 +180,51 @@ def test_a_copy_of_an_osm_stage_is_merged_into_it_and_its_links_move_to_the_stag
     assert output.merged_into == {"osm:relation:72": "osm:relation:60"}
 
 
-def test_a_merged_route_leaves_aliases_so_its_old_id_and_slug_find_the_stage(tmp_path):
+def test_a_merged_route_leaves_its_id_as_an_alias_and_gives_the_stage_its_cleaner_slug(tmp_path):
     database = migrated_core_database()
     osm = ring_with_an_osm_stage()
     load_into(database, grouped_run(osm, tmp_path / "before", [keep_on_its_own(72)]), tmp_path / "before")
-    old_slug = database.execute("SELECT slug FROM routes WHERE id = 'osm:relation:72'").fetchone()["slug"]
+    assert slugs_of(database, "osm:relation:72", "osm:relation:60") == ["test-ring-north", "test-ring-north-60"]
 
     load_into(database, grouped_run(osm, tmp_path / "after"), tmp_path / "after")
 
     assert database.execute("SELECT count(*) FROM routes WHERE id = 'osm:relation:72'").fetchone()[0] == 0
     aliases = database.execute("SELECT old_id, new_id FROM route_aliases").fetchall()
     assert [tuple(alias) for alias in aliases] == [("osm:relation:72", "osm:relation:60")]
-    redirect = database.execute(
-        "SELECT routes.id FROM route_slug_aliases JOIN routes ON routes.id = route_slug_aliases.route_id "
-        "WHERE route_slug_aliases.old_slug = ?",
-        (old_slug,),
-    ).fetchone()
-    assert redirect["id"] == "osm:relation:60"
+    assert slugs_of(database, "osm:relation:60") == ["test-ring-north"]
+    assert redirects(database) == {"test-ring-north-60": "osm:relation:60"}
     link = database.execute("SELECT parent_id FROM routes WHERE id = 'osm:relation:71'").fetchone()
     assert link["parent_id"] == "osm:relation:60"
+
+
+def test_a_stage_merged_before_takes_the_clean_slug_from_the_alias_that_redirected_it(tmp_path):
+    """Production's Capital Ring stages were merged before stages took the cleaner slug: the clean slug was left
+    as an alias of the stage. The next run moves it onto the stage, and the stage's old slug redirects instead."""
+    database = migrated_core_database()
+    osm = ring_with_an_osm_stage()
+    load_into(database, grouped_run(osm, tmp_path / "before", [keep_on_its_own(72)]), tmp_path / "before")
+    database.executescript(
+        "DELETE FROM routes WHERE id = 'osm:relation:72';"
+        "INSERT INTO route_aliases (old_id, new_id, created_at) VALUES ('osm:relation:72', 'osm:relation:60', 'x');"
+        "INSERT INTO route_slug_aliases (old_slug, route_id, created_at) "
+        "VALUES ('test-ring-north', 'osm:relation:60', 'x');"
+        "UPDATE routes SET parent_id = 'osm:relation:60' WHERE id = 'osm:relation:71';"
+    )
+
+    load_into(database, grouped_run(osm, tmp_path / "after"), tmp_path / "after")
+
+    assert slugs_of(database, "osm:relation:60") == ["test-ring-north"]
+    assert redirects(database) == {"test-ring-north-60": "osm:relation:60"}
+
+
+def slugs_of(database, *row_ids: str) -> list[str]:
+    return [
+        database.execute("SELECT slug FROM routes WHERE id = ?", (row_id,)).fetchone()["slug"] for row_id in row_ids
+    ]
+
+
+def redirects(database) -> dict[str, str]:
+    return dict(tuple(row) for row in database.execute("SELECT old_slug, route_id FROM route_slug_aliases"))
 
 
 def test_a_section_inside_an_osm_stage_becomes_a_stage_of_that_stage(tmp_path):
