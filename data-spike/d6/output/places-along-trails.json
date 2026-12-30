@@ -1,0 +1,1520 @@
+{
+  "states": [
+    {
+      "state": "california",
+      "extract_mb": 1343,
+      "filtered_mb": 4.8,
+      "stay_and_water": 21017,
+      "all_production_categories": 43667,
+      "by_category": {
+        "water": 11857,
+        "shop": 11689,
+        "cafe": 9247,
+        "shelter_other": 8352,
+        "hotel": 5031,
+        "settlement": 4529,
+        "campsite": 3613,
+        "post_office": 2495,
+        "shop_other": 1168,
+        "pub": 987,
+        "station": 727,
+        "water_other": 711,
+        "guesthouse": 382,
+        "hostel": 90,
+        "hut": 31,
+        "bothy": 13
+      }
+    },
+    {
+      "state": "oregon",
+      "extract_mb": 257,
+      "filtered_mb": 1.0,
+      "stay_and_water": 5688,
+      "all_production_categories": 10360,
+      "by_category": {
+        "water": 2959,
+        "shop": 2122,
+        "cafe": 1860,
+        "campsite": 1795,
+        "shelter_other": 1561,
+        "settlement": 1057,
+        "hotel": 730,
+        "pub": 563,
+        "post_office": 555,
+        "shop_other": 265,
+        "guesthouse": 137,
+        "water_other": 129,
+        "station": 127,
+        "bothy": 37,
+        "hut": 18,
+        "hostel": 12
+      }
+    },
+    {
+      "state": "washington",
+      "extract_mb": 368,
+      "filtered_mb": 1.6,
+      "stay_and_water": 5553,
+      "all_production_categories": 14133,
+      "by_category": {
+        "shop": 3959,
+        "cafe": 3757,
+        "shelter_other": 3215,
+        "water": 2407,
+        "campsite": 1997,
+        "settlement": 1946,
+        "hotel": 918,
+        "pub": 778,
+        "post_office": 682,
+        "shop_other": 443,
+        "water_other": 249,
+        "guesthouse": 169,
+        "station": 86,
+        "bothy": 33,
+        "hut": 16,
+        "hostel": 13
+      }
+    },
+    {
+      "state": "georgia",
+      "extract_mb": 360,
+      "filtered_mb": 1.1,
+      "stay_and_water": 2881,
+      "all_production_categories": 8026,
+      "by_category": {
+        "settlement": 4028,
+        "shop": 3931,
+        "shelter_other": 1788,
+        "hotel": 1570,
+        "cafe": 952,
+        "campsite": 788,
+        "post_office": 730,
+        "water": 443,
+        "shop_other": 260,
+        "pub": 192,
+        "station": 70,
+        "guesthouse": 70,
+        "water_other": 45,
+        "hostel": 6,
+        "bothy": 2,
+        "hut": 2
+      }
+    },
+    {
+      "state": "north-carolina",
+      "extract_mb": 433,
+      "filtered_mb": 1.4,
+      "stay_and_water": 3222,
+      "all_production_categories": 9369,
+      "by_category": {
+        "settlement": 5457,
+        "shop": 4598,
+        "shelter_other": 2891,
+        "hotel": 1695,
+        "cafe": 1234,
+        "post_office": 804,
+        "campsite": 759,
+        "water": 561,
+        "shop_other": 417,
+        "pub": 263,
+        "guesthouse": 181,
+        "station": 52,
+        "water_other": 50,
+        "hostel": 20,
+        "hut": 4,
+        "bothy": 2
+      }
+    },
+    {
+      "state": "tennessee",
+      "extract_mb": 193,
+      "filtered_mb": 0.9,
+      "stay_and_water": 2164,
+      "all_production_categories": 5236,
+      "by_category": {
+        "settlement": 5968,
+        "shop": 2317,
+        "shelter_other": 1492,
+        "hotel": 1223,
+        "post_office": 677,
+        "cafe": 623,
+        "campsite": 564,
+        "water": 244,
+        "shop_other": 216,
+        "pub": 106,
+        "guesthouse": 84,
+        "water_other": 53,
+        "station": 26,
+        "hostel": 19,
+        "hut": 15,
+        "bothy": 15
+      }
+    },
+    {
+      "state": "virginia",
+      "extract_mb": 431,
+      "filtered_mb": 1.5,
+      "stay_and_water": 2787,
+      "all_production_categories": 8862,
+      "by_category": {
+        "shop": 4473,
+        "settlement": 4017,
+        "shelter_other": 3085,
+        "hotel": 1389,
+        "cafe": 1299,
+        "post_office": 1101,
+        "water": 673,
+        "campsite": 529,
+        "shop_other": 339,
+        "pub": 212,
+        "guesthouse": 127,
+        "station": 91,
+        "water_other": 32,
+        "hostel": 27,
+        "hut": 23,
+        "bothy": 19
+      }
+    },
+    {
+      "state": "west-virginia",
+      "extract_mb": 100,
+      "filtered_mb": 0.4,
+      "stay_and_water": 790,
+      "all_production_categories": 1836,
+      "by_category": {
+        "settlement": 3726,
+        "shop": 828,
+        "post_office": 684,
+        "shelter_other": 668,
+        "campsite": 387,
+        "hotel": 246,
+        "cafe": 165,
+        "water": 126,
+        "shop_other": 75,
+        "pub": 37,
+        "guesthouse": 26,
+        "station": 16,
+        "water_other": 5,
+        "bothy": 2,
+        "hut": 2,
+        "hostel": 1
+      }
+    },
+    {
+      "state": "maryland",
+      "extract_mb": 219,
+      "filtered_mb": 0.9,
+      "stay_and_water": 1404,
+      "all_production_categories": 4884,
+      "by_category": {
+        "settlement": 4390,
+        "shop": 2412,
+        "shelter_other": 1913,
+        "cafe": 754,
+        "hotel": 646,
+        "post_office": 607,
+        "water": 382,
+        "campsite": 302,
+        "pub": 198,
+        "shop_other": 156,
+        "station": 116,
+        "water_other": 78,
+        "guesthouse": 57,
+        "bothy": 14,
+        "hostel": 3
+      }
+    },
+    {
+      "state": "pennsylvania",
+      "extract_mb": 353,
+      "filtered_mb": 1.8,
+      "stay_and_water": 3397,
+      "all_production_categories": 10668,
+      "by_category": {
+        "settlement": 9113,
+        "shop": 4624,
+        "shelter_other": 4590,
+        "cafe": 1652,
+        "post_office": 1473,
+        "hotel": 1302,
+        "campsite": 954,
+        "water": 895,
+        "pub": 633,
+        "shop_other": 432,
+        "station": 362,
+        "guesthouse": 206,
+        "water_other": 169,
+        "hostel": 22,
+        "bothy": 10,
+        "hut": 8
+      }
+    },
+    {
+      "state": "new-jersey",
+      "extract_mb": 167,
+      "filtered_mb": 0.8,
+      "stay_and_water": 1207,
+      "all_production_categories": 5436,
+      "by_category": {
+        "shop": 2826,
+        "settlement": 2366,
+        "shelter_other": 1667,
+        "cafe": 967,
+        "hotel": 676,
+        "post_office": 623,
+        "station": 252,
+        "water": 250,
+        "shop_other": 201,
+        "pub": 184,
+        "campsite": 167,
+        "guesthouse": 109,
+        "water_other": 41,
+        "hostel": 4,
+        "hut": 1
+      }
+    },
+    {
+      "state": "new-york",
+      "extract_mb": 502,
+      "filtered_mb": 2.3,
+      "stay_and_water": 5533,
+      "all_production_categories": 19455,
+      "by_category": {
+        "shop": 8120,
+        "settlement": 5965,
+        "cafe": 4196,
+        "shelter_other": 3987,
+        "water": 2160,
+        "hotel": 1968,
+        "post_office": 1540,
+        "campsite": 1024,
+        "pub": 825,
+        "station": 781,
+        "shop_other": 456,
+        "guesthouse": 320,
+        "water_other": 143,
+        "hostel": 33,
+        "hut": 16,
+        "bothy": 12
+      }
+    },
+    {
+      "state": "connecticut",
+      "extract_mb": 218,
+      "filtered_mb": 0.5,
+      "stay_and_water": 592,
+      "all_production_categories": 2331,
+      "by_category": {
+        "shop": 1150,
+        "settlement": 935,
+        "shelter_other": 677,
+        "cafe": 414,
+        "post_office": 332,
+        "hotel": 257,
+        "campsite": 172,
+        "water": 134,
+        "pub": 120,
+        "shop_other": 113,
+        "station": 55,
+        "water_other": 39,
+        "guesthouse": 24,
+        "hostel": 3,
+        "bothy": 2
+      }
+    },
+    {
+      "state": "massachusetts",
+      "extract_mb": 313,
+      "filtered_mb": 0.8,
+      "stay_and_water": 1558,
+      "all_production_categories": 5620,
+      "by_category": {
+        "shop": 2156,
+        "settlement": 1866,
+        "cafe": 1357,
+        "shelter_other": 1177,
+        "hotel": 650,
+        "water": 633,
+        "post_office": 562,
+        "station": 281,
+        "pub": 268,
+        "shop_other": 207,
+        "campsite": 151,
+        "guesthouse": 109,
+        "water_other": 16,
+        "hostel": 9,
+        "bothy": 5,
+        "hut": 1
+      }
+    },
+    {
+      "state": "vermont",
+      "extract_mb": 47,
+      "filtered_mb": 0.2,
+      "stay_and_water": 582,
+      "all_production_categories": 1318,
+      "by_category": {
+        "settlement": 870,
+        "shelter_other": 543,
+        "shop": 497,
+        "post_office": 239,
+        "campsite": 225,
+        "hotel": 179,
+        "cafe": 155,
+        "shop_other": 99,
+        "guesthouse": 82,
+        "pub": 68,
+        "water": 56,
+        "water_other": 38,
+        "bothy": 17,
+        "station": 16,
+        "hut": 15,
+        "hostel": 8
+      }
+    },
+    {
+      "state": "new-hampshire",
+      "extract_mb": 74,
+      "filtered_mb": 0.3,
+      "stay_and_water": 696,
+      "all_production_categories": 1988,
+      "by_category": {
+        "shop": 860,
+        "settlement": 841,
+        "cafe": 315,
+        "shelter_other": 274,
+        "hotel": 256,
+        "campsite": 242,
+        "post_office": 233,
+        "shop_other": 141,
+        "water": 106,
+        "pub": 92,
+        "guesthouse": 44,
+        "station": 25,
+        "water_other": 23,
+        "hut": 22,
+        "bothy": 16,
+        "hostel": 10
+      }
+    },
+    {
+      "state": "maine",
+      "extract_mb": 92,
+      "filtered_mb": 0.3,
+      "stay_and_water": 1088,
+      "all_production_categories": 2214,
+      "by_category": {
+        "shop": 750,
+        "settlement": 742,
+        "campsite": 508,
+        "shelter_other": 414,
+        "post_office": 355,
+        "hotel": 337,
+        "cafe": 253,
+        "shop_other": 123,
+        "water": 116,
+        "pub": 98,
+        "guesthouse": 90,
+        "station": 25,
+        "water_other": 21,
+        "bothy": 15,
+        "hostel": 14,
+        "hut": 8
+      }
+    },
+    {
+      "state": "new-mexico",
+      "extract_mb": 137,
+      "filtered_mb": 0.5,
+      "stay_and_water": 2704,
+      "all_production_categories": 4353,
+      "by_category": {
+        "shelter_other": 2537,
+        "settlement": 1663,
+        "water": 1469,
+        "shop": 1056,
+        "campsite": 653,
+        "hotel": 493,
+        "cafe": 491,
+        "post_office": 416,
+        "shop_other": 113,
+        "water_other": 81,
+        "pub": 78,
+        "guesthouse": 71,
+        "station": 24,
+        "bothy": 11,
+        "hostel": 7
+      }
+    },
+    {
+      "state": "colorado",
+      "extract_mb": 392,
+      "filtered_mb": 1.2,
+      "stay_and_water": 5170,
+      "all_production_categories": 9732,
+      "by_category": {
+        "shelter_other": 4542,
+        "campsite": 2639,
+        "shop": 2344,
+        "cafe": 1600,
+        "settlement": 1364,
+        "hotel": 1200,
+        "water": 1080,
+        "post_office": 519,
+        "pub": 503,
+        "shop_other": 448,
+        "water_other": 283,
+        "guesthouse": 151,
+        "station": 115,
+        "bothy": 48,
+        "hostel": 28,
+        "hut": 24
+      }
+    },
+    {
+      "state": "wyoming",
+      "extract_mb": 97,
+      "filtered_mb": 0.2,
+      "stay_and_water": 1879,
+      "all_production_categories": 2350,
+      "by_category": {
+        "water": 826,
+        "campsite": 667,
+        "settlement": 515,
+        "shelter_other": 433,
+        "hotel": 334,
+        "shop": 311,
+        "cafe": 143,
+        "post_office": 118,
+        "shop_other": 64,
+        "hut": 31,
+        "water_other": 20,
+        "pub": 17,
+        "guesthouse": 16,
+        "bothy": 3,
+        "hostel": 2
+      }
+    },
+    {
+      "state": "idaho",
+      "extract_mb": 132,
+      "filtered_mb": 0.4,
+      "stay_and_water": 2203,
+      "all_production_categories": 3510,
+      "by_category": {
+        "campsite": 1203,
+        "shop": 800,
+        "shelter_other": 752,
+        "water": 668,
+        "settlement": 488,
+        "cafe": 434,
+        "hotel": 269,
+        "post_office": 185,
+        "shop_other": 113,
+        "pub": 70,
+        "water_other": 25,
+        "guesthouse": 24,
+        "bothy": 18,
+        "hut": 17,
+        "hostel": 4,
+        "station": 3
+      }
+    },
+    {
+      "state": "montana",
+      "extract_mb": 102,
+      "filtered_mb": 0.3,
+      "stay_and_water": 1885,
+      "all_production_categories": 3020,
+      "by_category": {
+        "settlement": 1313,
+        "campsite": 706,
+        "water": 646,
+        "shop": 620,
+        "shelter_other": 506,
+        "cafe": 415,
+        "hotel": 405,
+        "post_office": 363,
+        "shop_other": 155,
+        "pub": 87,
+        "guesthouse": 69,
+        "water_other": 69,
+        "hut": 29,
+        "hostel": 17,
+        "station": 13,
+        "bothy": 13
+      }
+    }
+  ],
+  "trails": [
+    {
+      "slug": "pacific-crest-trail",
+      "by_radius": {
+        "1": {
+          "campsite": 501,
+          "water": 414,
+          "water_other": 30,
+          "settlement": 25,
+          "guesthouse": 20,
+          "shop": 12,
+          "bothy": 12,
+          "shop_other": 11,
+          "shelter_other": 10,
+          "cafe": 9,
+          "hotel": 8,
+          "hut": 8,
+          "post_office": 7,
+          "pub": 7,
+          "hostel": 2
+        },
+        "2": {
+          "campsite": 648,
+          "water": 615,
+          "water_other": 55,
+          "settlement": 46,
+          "shop": 22,
+          "guesthouse": 20,
+          "hotel": 16,
+          "shop_other": 15,
+          "bothy": 15,
+          "shelter_other": 14,
+          "cafe": 12,
+          "post_office": 11,
+          "hut": 11,
+          "pub": 10,
+          "hostel": 2
+        },
+        "5": {
+          "campsite": 1038,
+          "water": 1012,
+          "settlement": 120,
+          "water_other": 80,
+          "hotel": 61,
+          "shop": 61,
+          "shelter_other": 49,
+          "cafe": 47,
+          "shop_other": 34,
+          "post_office": 32,
+          "guesthouse": 31,
+          "pub": 23,
+          "bothy": 21,
+          "hut": 18,
+          "hostel": 6
+        },
+        "10": {
+          "water": 1664,
+          "campsite": 1609,
+          "settlement": 256,
+          "shop": 157,
+          "water_other": 145,
+          "hotel": 138,
+          "shelter_other": 128,
+          "cafe": 99,
+          "post_office": 69,
+          "shop_other": 67,
+          "guesthouse": 43,
+          "hut": 33,
+          "pub": 31,
+          "bothy": 27,
+          "hostel": 9,
+          "station": 1
+        },
+        "20": {
+          "water": 2934,
+          "campsite": 2325,
+          "shelter_other": 675,
+          "shop": 646,
+          "settlement": 601,
+          "hotel": 496,
+          "cafe": 345,
+          "water_other": 243,
+          "post_office": 208,
+          "shop_other": 153,
+          "guesthouse": 83,
+          "pub": 71,
+          "hut": 41,
+          "bothy": 39,
+          "hostel": 13,
+          "station": 11
+        }
+      },
+      "tagging_within_2km": {
+        "campsites": 648,
+        "campsites_backcountry_yes": 326,
+        "campsite_values": {
+          "backcountry": {
+            "yes": 326,
+            "no": 5
+          },
+          "camp_site": {
+            "basic": 117,
+            "standard": 5,
+            "serviced": 2
+          },
+          "tents": {
+            "yes": 209,
+            "2": 3,
+            "no": 2,
+            "1": 2,
+            "9": 1
+          },
+          "fee": {
+            "no": 83,
+            "yes": 52
+          },
+          "reservation": {
+            "no": 44,
+            "required": 9,
+            "yes": 4,
+            "recommended": 3
+          },
+          "access": {
+            "yes": 38,
+            "permit": 13,
+            "customers": 2,
+            "private": 2
+          },
+          "operator": {
+            "USFS": 33,
+            "United States Forest Service": 15,
+            "National Park Service": 11,
+            "US Forest Service": 6,
+            "USFS Tahoe National Forest": 6,
+            "Pacific Gas and Electric": 6,
+            "North Cascades National Park": 6,
+            "Angeles National Forest": 5,
+            "USDA Forest Service": 5,
+            "Forest Service": 2
+          },
+          "toilets": {
+            "yes": 35,
+            "no": 26,
+            "vault": 1
+          }
+        },
+        "campsites_named": 323,
+        "shelters": 20,
+        "shelter_values": {
+          "shelter_type": {
+            "basic_hut": 6,
+            "picnic_shelter": 4,
+            "weather_shelter": 2,
+            "sun_shelter": 1,
+            "gazebo": 1,
+            "warming_hut": 1
+          },
+          "operator": {},
+          "capacity": {
+            "6": 1
+          },
+          "fee": {
+            "no": 1
+          },
+          "access": {
+            "yes": 1
+          },
+          "building": {
+            "yes": 8,
+            "hut": 1,
+            "roof": 1,
+            "cabin": 1
+          }
+        },
+        "shelters_named": 11,
+        "shelters_named_shelter_or_lean_to": 8,
+        "water": 670,
+        "water_values": {
+          "amenity": {
+            "drinking_water": 105,
+            "water_point": 5
+          },
+          "natural": {
+            "spring": 510
+          },
+          "man_made": {
+            "water_tap": 79,
+            "drinking_fountain": 2
+          },
+          "drinking_water": {
+            "yes": 30,
+            "no": 10,
+            "untreated": 2
+          },
+          "seasonal": {},
+          "access": {
+            "yes": 8
+          },
+          "intermittent": {
+            "yes": 10,
+            "no": 10
+          }
+        },
+        "huts": {
+          "alpine_hut": 11,
+          "shelter": 5,
+          "wilderness_hut": 10
+        }
+      }
+    },
+    {
+      "slug": "appalachian-trail",
+      "by_radius": {
+        "1": {
+          "campsite": 440,
+          "shelter_other": 339,
+          "water": 244,
+          "settlement": 115,
+          "guesthouse": 43,
+          "shop": 42,
+          "hotel": 39,
+          "cafe": 35,
+          "hostel": 29,
+          "shop_other": 23,
+          "post_office": 22,
+          "water_other": 20,
+          "bothy": 13,
+          "pub": 9,
+          "hut": 9,
+          "station": 5
+        },
+        "2": {
+          "campsite": 553,
+          "shelter_other": 415,
+          "settlement": 283,
+          "water": 274,
+          "shop": 80,
+          "guesthouse": 57,
+          "hotel": 54,
+          "post_office": 47,
+          "cafe": 47,
+          "hostel": 36,
+          "shop_other": 24,
+          "water_other": 23,
+          "hut": 16,
+          "bothy": 15,
+          "pub": 10,
+          "station": 7
+        },
+        "5": {
+          "settlement": 927,
+          "campsite": 864,
+          "shelter_other": 615,
+          "water": 323,
+          "shop": 288,
+          "post_office": 157,
+          "hotel": 138,
+          "cafe": 107,
+          "guesthouse": 82,
+          "shop_other": 66,
+          "hostel": 47,
+          "pub": 33,
+          "water_other": 28,
+          "bothy": 27,
+          "hut": 24,
+          "station": 14
+        },
+        "10": {
+          "settlement": 2031,
+          "campsite": 1130,
+          "shelter_other": 986,
+          "shop": 807,
+          "water": 398,
+          "hotel": 364,
+          "post_office": 352,
+          "cafe": 242,
+          "shop_other": 146,
+          "guesthouse": 135,
+          "pub": 68,
+          "hostel": 51,
+          "water_other": 44,
+          "bothy": 37,
+          "hut": 32,
+          "station": 31
+        },
+        "20": {
+          "settlement": 4263,
+          "shop": 2080,
+          "shelter_other": 2044,
+          "campsite": 1541,
+          "hotel": 862,
+          "post_office": 785,
+          "cafe": 651,
+          "water": 582,
+          "shop_other": 280,
+          "guesthouse": 243,
+          "pub": 186,
+          "water_other": 77,
+          "hostel": 64,
+          "station": 64,
+          "hut": 55,
+          "bothy": 44
+        }
+      },
+      "tagging_within_2km": {
+        "campsites": 553,
+        "campsites_backcountry_yes": 169,
+        "campsite_values": {
+          "backcountry": {
+            "yes": 169,
+            "no": 14
+          },
+          "camp_site": {
+            "basic": 11,
+            "serviced": 5,
+            "standard": 2
+          },
+          "tents": {
+            "yes": 113,
+            "no": 2
+          },
+          "fee": {
+            "yes": 80,
+            "no": 48
+          },
+          "reservation": {
+            "required": 24,
+            "no": 22,
+            "yes": 13,
+            "recommended": 1
+          },
+          "access": {
+            "yes": 21,
+            "customers": 5,
+            "permit": 3,
+            "private": 1,
+            "permissive": 1
+          },
+          "operator": {
+            "Pennsylvania Department of Conservation and Natural Resources": 15,
+            "National Park Service": 12,
+            "Potomac Appalachian Trail Club": 10,
+            "State of Maine": 8,
+            "Appalachian Mountain Club": 6,
+            "Maryland Park Service": 5,
+            "USFS": 5,
+            "US Forest Service": 4,
+            "United States Department of Agriculture": 3,
+            "Weiser State Forest": 3
+          },
+          "toilets": {
+            "yes": 24,
+            "no": 3
+          }
+        },
+        "campsites_named": 260,
+        "shelters": 436,
+        "shelter_values": {
+          "shelter_type": {
+            "lean_to": 164,
+            "picnic_shelter": 50,
+            "gazebo": 15,
+            "pavilion": 10,
+            "basic_hut": 6,
+            "public_transport": 4,
+            "weather_shelter": 4,
+            "building": 2,
+            "yurt": 1
+          },
+          "operator": {
+            "Green Mountain Club": 30,
+            "Maine Appalachian Trail Club": 29,
+            "Potomac Appalachian Trail Club": 25,
+            "Appalachian Mountain Club": 21,
+            "New York-New Jersey Trail Conference": 16,
+            "Roanoke Appalachian Trail Club": 14,
+            "Georgia Appalachian Trail Club": 13,
+            "Tennessee Eastman Hiking and Canoeing Club": 13,
+            "AMC - Berkshire Chapter": 13,
+            "Nantahala Hiking Club": 11
+          },
+          "capacity": {
+            "6": 85,
+            "8": 50,
+            "0": 37,
+            "12": 19,
+            "10": 13,
+            "7": 9,
+            "5": 7,
+            "14": 6,
+            "4": 6,
+            "16": 4
+          },
+          "fee": {
+            "no": 227,
+            "yes": 24,
+            "donation": 1
+          },
+          "access": {
+            "private": 13,
+            "yes": 1,
+            "permit": 1
+          },
+          "building": {
+            "yes": 163,
+            "hut": 21,
+            "roof": 19,
+            "shelter": 3,
+            "shed": 2,
+            "gazebo": 1
+          }
+        },
+        "shelters_named": 345,
+        "shelters_named_shelter_or_lean_to": 294,
+        "water": 297,
+        "water_values": {
+          "amenity": {
+            "drinking_water": 57,
+            "water_point": 1
+          },
+          "natural": {
+            "spring": 218
+          },
+          "man_made": {
+            "water_tap": 28,
+            "water_well": 1
+          },
+          "drinking_water": {
+            "yes": 27,
+            "no": 3,
+            "boil": 2,
+            "seasonal": 1
+          },
+          "seasonal": {
+            "yes": 2,
+            "no": 1
+          },
+          "access": {
+            "yes": 13
+          },
+          "intermittent": {
+            "yes": 10,
+            "no": 1
+          }
+        },
+        "huts": {
+          "shelter": 6,
+          "wilderness_hut": 9,
+          "alpine_hut": 16
+        }
+      }
+    },
+    {
+      "slug": "continental-divide-trail",
+      "by_radius": {
+        "1": {
+          "campsite": 207,
+          "water": 145,
+          "hotel": 27,
+          "settlement": 26,
+          "shop": 17,
+          "shelter_other": 16,
+          "cafe": 11,
+          "post_office": 9,
+          "shop_other": 5,
+          "hostel": 5,
+          "bothy": 4,
+          "station": 2,
+          "hut": 1,
+          "guesthouse": 1
+        },
+        "2": {
+          "campsite": 262,
+          "water": 188,
+          "hotel": 47,
+          "settlement": 38,
+          "shop": 28,
+          "shelter_other": 19,
+          "cafe": 16,
+          "post_office": 10,
+          "bothy": 8,
+          "hostel": 7,
+          "shop_other": 5,
+          "station": 2,
+          "pub": 2,
+          "hut": 2,
+          "guesthouse": 2
+        },
+        "5": {
+          "campsite": 511,
+          "water": 316,
+          "settlement": 78,
+          "hotel": 71,
+          "shop": 48,
+          "shelter_other": 30,
+          "cafe": 25,
+          "bothy": 15,
+          "post_office": 13,
+          "shop_other": 10,
+          "hostel": 9,
+          "pub": 7,
+          "hut": 6,
+          "station": 2,
+          "guesthouse": 2,
+          "water_other": 2
+        },
+        "10": {
+          "campsite": 937,
+          "water": 511,
+          "settlement": 183,
+          "hotel": 146,
+          "shop": 109,
+          "shelter_other": 87,
+          "cafe": 75,
+          "shop_other": 57,
+          "post_office": 35,
+          "pub": 32,
+          "bothy": 27,
+          "hostel": 12,
+          "hut": 11,
+          "water_other": 9,
+          "station": 8,
+          "guesthouse": 6
+        },
+        "20": {
+          "campsite": 1410,
+          "water": 802,
+          "settlement": 427,
+          "hotel": 310,
+          "shop": 213,
+          "shelter_other": 166,
+          "cafe": 138,
+          "post_office": 102,
+          "shop_other": 81,
+          "pub": 56,
+          "guesthouse": 36,
+          "water_other": 31,
+          "bothy": 31,
+          "hut": 22,
+          "hostel": 21,
+          "station": 15
+        }
+      },
+      "tagging_within_2km": {
+        "campsites": 262,
+        "campsites_backcountry_yes": 172,
+        "campsite_values": {
+          "backcountry": {
+            "yes": 172,
+            "no": 2
+          },
+          "camp_site": {
+            "basic": 2,
+            "standard": 1
+          },
+          "tents": {
+            "yes": 70,
+            "no": 1
+          },
+          "fee": {
+            "yes": 37,
+            "no": 7
+          },
+          "reservation": {
+            "required": 29
+          },
+          "access": {
+            "yes": 3,
+            "customers": 1
+          },
+          "operator": {
+            "National Park Service": 29,
+            "USFS": 9,
+            "US Forest Service": 3,
+            "Carson National Forest": 1,
+            "Bureau of Land Management": 1,
+            "Rio Grande National Forest": 1,
+            "United States Forest Service": 1,
+            "Pike - San Isabel National Forest": 1,
+            "Bridger National Forest": 1,
+            "NPS": 1
+          },
+          "toilets": {
+            "yes": 5,
+            "no": 1
+          }
+        },
+        "campsites_named": 131,
+        "shelters": 19,
+        "shelter_values": {
+          "shelter_type": {
+            "gazebo": 3,
+            "picnic_shelter": 3,
+            "weather_shelter": 2
+          },
+          "operator": {},
+          "capacity": {},
+          "fee": {},
+          "access": {
+            "yes": 1
+          },
+          "building": {
+            "yes": 8,
+            "roof": 6,
+            "shed": 1
+          }
+        },
+        "shelters_named": 3,
+        "shelters_named_shelter_or_lean_to": 0,
+        "water": 188,
+        "water_values": {
+          "amenity": {
+            "drinking_water": 25
+          },
+          "natural": {
+            "spring": 163
+          },
+          "man_made": {
+            "water_cache": 1
+          },
+          "drinking_water": {
+            "no": 5,
+            "yes": 1
+          },
+          "seasonal": {},
+          "access": {
+            "yes": 2,
+            "customers": 1
+          },
+          "intermittent": {
+            "no": 2,
+            "yes": 2
+          }
+        },
+        "huts": {
+          "alpine_hut": 2,
+          "wilderness_hut": 8
+        }
+      }
+    },
+    {
+      "slug": "john-muir-trail",
+      "by_radius": {
+        "1": {
+          "water": 50,
+          "campsite": 20,
+          "shelter_other": 2,
+          "shop": 1,
+          "post_office": 1,
+          "settlement": 1,
+          "hut": 1,
+          "shop_other": 1,
+          "cafe": 1,
+          "water_other": 1
+        },
+        "2": {
+          "water": 61,
+          "campsite": 28,
+          "settlement": 2,
+          "shop_other": 2,
+          "hut": 2,
+          "shelter_other": 2,
+          "shop": 1,
+          "post_office": 1,
+          "cafe": 1,
+          "water_other": 1
+        },
+        "5": {
+          "water": 94,
+          "campsite": 59,
+          "settlement": 5,
+          "shop": 5,
+          "shelter_other": 5,
+          "post_office": 3,
+          "cafe": 3,
+          "hotel": 3,
+          "shop_other": 2,
+          "hut": 2,
+          "water_other": 1,
+          "guesthouse": 1,
+          "pub": 1
+        },
+        "10": {
+          "water": 174,
+          "campsite": 121,
+          "hotel": 26,
+          "cafe": 14,
+          "shop_other": 11,
+          "shop": 11,
+          "settlement": 10,
+          "shelter_other": 10,
+          "post_office": 5,
+          "guesthouse": 3,
+          "hut": 2,
+          "pub": 2,
+          "hostel": 1,
+          "water_other": 1
+        },
+        "20": {
+          "water": 458,
+          "campsite": 229,
+          "hotel": 31,
+          "settlement": 29,
+          "water_other": 29,
+          "shop_other": 20,
+          "shop": 20,
+          "cafe": 19,
+          "shelter_other": 13,
+          "post_office": 7,
+          "guesthouse": 3,
+          "hut": 2,
+          "pub": 2,
+          "hostel": 1
+        }
+      },
+      "tagging_within_2km": {
+        "campsites": 28,
+        "campsites_backcountry_yes": 12,
+        "campsite_values": {
+          "backcountry": {
+            "yes": 12
+          },
+          "camp_site": {
+            "basic": 1
+          },
+          "tents": {
+            "yes": 4,
+            "no": 1
+          },
+          "fee": {
+            "yes": 7
+          },
+          "reservation": {
+            "no": 3,
+            "required": 3
+          },
+          "access": {
+            "yes": 2,
+            "customers": 2,
+            "permissive": 1
+          },
+          "operator": {
+            "Yosemite National Park": 2,
+            "USFS": 1,
+            "DNC": 1,
+            "National Park Service": 1,
+            "US National Park service": 1
+          },
+          "toilets": {
+            "yes": 2
+          }
+        },
+        "campsites_named": 17,
+        "shelters": 2,
+        "shelter_values": {
+          "shelter_type": {
+            "weather_shelter": 2
+          },
+          "operator": {},
+          "capacity": {},
+          "fee": {},
+          "access": {},
+          "building": {
+            "yes": 1,
+            "hut": 1
+          }
+        },
+        "shelters_named": 2,
+        "shelters_named_shelter_or_lean_to": 2,
+        "water": 62,
+        "water_values": {
+          "amenity": {
+            "drinking_water": 32
+          },
+          "natural": {
+            "spring": 29
+          },
+          "man_made": {
+            "water_tap": 2
+          },
+          "drinking_water": {
+            "no": 1
+          },
+          "seasonal": {},
+          "access": {
+            "yes": 1
+          },
+          "intermittent": {
+            "yes": 1
+          }
+        },
+        "huts": {
+          "alpine_hut": 2
+        }
+      }
+    }
+  ],
+  "all_trails_corridor": {
+    "1": {
+      "by_category": {
+        "campsite": 1152,
+        "water": 811,
+        "shelter_other": 366,
+        "settlement": 166,
+        "hotel": 74,
+        "shop": 71,
+        "guesthouse": 64,
+        "cafe": 55,
+        "water_other": 50,
+        "shop_other": 39,
+        "post_office": 38,
+        "hostel": 36,
+        "bothy": 29,
+        "hut": 18,
+        "pub": 16,
+        "station": 7
+      },
+      "stay_and_water": {
+        "rows": 2184,
+        "size_mb": 0.48,
+        "first_load_rows_written": 6552,
+        "days_at_40k": 1
+      },
+      "stay_water_shops": {
+        "rows": 2255,
+        "size_mb": 0.49,
+        "first_load_rows_written": 6765,
+        "days_at_40k": 1
+      }
+    },
+    "2": {
+      "by_category": {
+        "campsite": 1471,
+        "water": 1092,
+        "shelter_other": 449,
+        "settlement": 368,
+        "shop": 130,
+        "hotel": 117,
+        "guesthouse": 79,
+        "water_other": 78,
+        "cafe": 75,
+        "post_office": 68,
+        "shop_other": 45,
+        "hostel": 45,
+        "bothy": 38,
+        "hut": 30,
+        "pub": 22,
+        "station": 9
+      },
+      "stay_and_water": {
+        "rows": 2872,
+        "size_mb": 0.62,
+        "first_load_rows_written": 8616,
+        "days_at_40k": 1
+      },
+      "stay_water_shops": {
+        "rows": 3002,
+        "size_mb": 0.66,
+        "first_load_rows_written": 9006,
+        "days_at_40k": 1
+      }
+    },
+    "5": {
+      "by_category": {
+        "campsite": 2429,
+        "water": 1692,
+        "settlement": 1128,
+        "shelter_other": 698,
+        "shop": 401,
+        "hotel": 272,
+        "post_office": 204,
+        "cafe": 181,
+        "guesthouse": 115,
+        "shop_other": 111,
+        "water_other": 110,
+        "pub": 64,
+        "bothy": 63,
+        "hostel": 62,
+        "hut": 49,
+        "station": 16
+      },
+      "stay_and_water": {
+        "rows": 4682,
+        "size_mb": 1.02,
+        "first_load_rows_written": 14046,
+        "days_at_40k": 1
+      },
+      "stay_water_shops": {
+        "rows": 5083,
+        "size_mb": 1.13,
+        "first_load_rows_written": 15249,
+        "days_at_40k": 1
+      }
+    },
+    "10": {
+      "by_category": {
+        "campsite": 3695,
+        "water": 2629,
+        "settlement": 2474,
+        "shelter_other": 1204,
+        "shop": 1077,
+        "hotel": 650,
+        "post_office": 458,
+        "cafe": 418,
+        "shop_other": 271,
+        "water_other": 198,
+        "guesthouse": 184,
+        "pub": 132,
+        "bothy": 91,
+        "hut": 77,
+        "hostel": 72,
+        "station": 40
+      },
+      "stay_and_water": {
+        "rows": 7398,
+        "size_mb": 1.63,
+        "first_load_rows_written": 22194,
+        "days_at_40k": 1
+      },
+      "stay_water_shops": {
+        "rows": 8475,
+        "size_mb": 1.91,
+        "first_load_rows_written": 25425,
+        "days_at_40k": 1
+      }
+    },
+    "20": {
+      "by_category": {
+        "settlement": 5297,
+        "campsite": 5289,
+        "water": 4383,
+        "shop": 2943,
+        "shelter_other": 2890,
+        "hotel": 1672,
+        "cafe": 1136,
+        "post_office": 1097,
+        "shop_other": 515,
+        "guesthouse": 362,
+        "water_other": 352,
+        "pub": 314,
+        "hut": 119,
+        "bothy": 114,
+        "hostel": 98,
+        "station": 90
+      },
+      "stay_and_water": {
+        "rows": 12037,
+        "size_mb": 2.68,
+        "first_load_rows_written": 36111,
+        "days_at_40k": 1
+      },
+      "stay_water_shops": {
+        "rows": 14980,
+        "size_mb": 3.47,
+        "first_load_rows_written": 44940,
+        "days_at_40k": 2
+      }
+    }
+  },
+  "whole_states_stay_and_water": {
+    "rows": 73623,
+    "size_mb": 17.66,
+    "first_load_rows_written": 220869,
+    "days_at_40k": 6
+  },
+  "whole_states_all_production_categories": {
+    "rows": 177872,
+    "size_mb": 47.25,
+    "first_load_rows_written": 533616,
+    "days_at_40k": 14
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "find route relations in every extract": 6.5,
+  "cut and merge the planned relations": 55.9,
+  "stitch": 37.0,
+  "tiles_along_lines": 94,
+  "tiles_in_route_bounding_boxes": 510,
+  "download and mosaic Copernicus tiles": 942.0,
+  "measure (profiles and rows)": 520.4,
+  "climb at several thresholds": 412.9
+}

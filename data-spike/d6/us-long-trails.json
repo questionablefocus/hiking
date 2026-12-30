@@ -1,0 +1,190 @@
+{
+  "$comment": "D6 spike draft (data-spike/d6/FINDINGS.md): the Triple Crown and the John Muir Trail, for routes_report.py. Not a production config.",
+  "extracts": [
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/california",
+      "url": "https://download.geofabrik.de/north-america/us/california/california-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/oregon",
+      "url": "https://download.geofabrik.de/north-america/us/oregon/oregon-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/washington",
+      "url": "https://download.geofabrik.de/north-america/us/washington/washington-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/georgia",
+      "url": "https://download.geofabrik.de/north-america/us/georgia/georgia-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/north-carolina",
+      "url": "https://download.geofabrik.de/north-america/us/north-carolina/north-carolina-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/tennessee",
+      "url": "https://download.geofabrik.de/north-america/us/tennessee/tennessee-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/virginia",
+      "url": "https://download.geofabrik.de/north-america/us/virginia/virginia-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/west-virginia",
+      "url": "https://download.geofabrik.de/north-america/us/west-virginia/west-virginia-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/maryland",
+      "url": "https://download.geofabrik.de/north-america/us/maryland/maryland-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/pennsylvania",
+      "url": "https://download.geofabrik.de/north-america/us/pennsylvania/pennsylvania-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/new-jersey",
+      "url": "https://download.geofabrik.de/north-america/us/new-jersey/new-jersey-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/new-york",
+      "url": "https://download.geofabrik.de/north-america/us/new-york/new-york-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/connecticut",
+      "url": "https://download.geofabrik.de/north-america/us/connecticut/connecticut-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/massachusetts",
+      "url": "https://download.geofabrik.de/north-america/us/massachusetts/massachusetts-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/vermont",
+      "url": "https://download.geofabrik.de/north-america/us/vermont/vermont-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/new-hampshire",
+      "url": "https://download.geofabrik.de/north-america/us/new-hampshire/new-hampshire-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/maine",
+      "url": "https://download.geofabrik.de/north-america/us/maine/maine-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/new-mexico",
+      "url": "https://download.geofabrik.de/north-america/us/new-mexico/new-mexico-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/colorado",
+      "url": "https://download.geofabrik.de/north-america/us/colorado/colorado-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/wyoming",
+      "url": "https://download.geofabrik.de/north-america/us/wyoming/wyoming-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/idaho",
+      "url": "https://download.geofabrik.de/north-america/us/idaho/idaho-latest.osm.pbf"
+    },
+    {
+      "country": "us",
+      "source": "geofabrik:north-america/us/montana",
+      "url": "https://download.geofabrik.de/north-america/us/montana/montana-latest.osm.pbf"
+    }
+  ],
+  "discover": {
+    "networks": []
+  },
+  "exclude": [],
+  "routes": [
+    {
+      "slug": "pacific-crest-trail",
+      "name": "Pacific Crest Trail",
+      "relation_id": 1225378,
+      "variant_relation_ids": [],
+      "start": {
+        "name": "Southern Terminus, Campo",
+        "lon": -116.4669,
+        "lat": 32.5897
+      },
+      "end": {
+        "name": "Northern Terminus, Monument 78",
+        "lon": -120.7988,
+        "lat": 49.0001
+      },
+      "cut_at_ends": true
+    },
+    {
+      "slug": "appalachian-trail",
+      "name": "Appalachian Trail",
+      "relation_id": 156553,
+      "variant_relation_ids": [20655392],
+      "start": {
+        "name": "Springer Mountain",
+        "lon": -84.1938,
+        "lat": 34.6268
+      },
+      "end": {
+        "name": "Katahdin (Baxter Peak)",
+        "lon": -68.9213,
+        "lat": 45.9044
+      }
+    },
+    {
+      "slug": "continental-divide-trail",
+      "name": "Continental Divide Trail",
+      "display_name": "Continental Divide Trail",
+      "relation_id": 921198,
+      "variant_relation_ids": [
+        7917427, 7920292, 8082741, 7896111, 7937701, 7937900, 8067605, 8094418, 8094502, 8367261, 967525, 1330516,
+        1330433, 1330432, 7873429, 8034122, 8107272
+      ],
+      "start": {
+        "name": "Crazy Cook Monument",
+        "lon": -108.2087,
+        "lat": 31.497
+      },
+      "end": {
+        "name": "Canadian border, Waterton Lake",
+        "lon": -113.904,
+        "lat": 48.9996
+      }
+    },
+    {
+      "slug": "john-muir-trail",
+      "name": "John Muir Trail",
+      "relation_id": 1244828,
+      "variant_relation_ids": [],
+      "start": {
+        "name": "Happy Isles, Yosemite Valley",
+        "lon": -119.5577,
+        "lat": 37.7322
+      },
+      "end": {
+        "name": "Mount Whitney",
+        "lon": -118.2923,
+        "lat": 36.5785
+      }
+    }
+  ]
+}
