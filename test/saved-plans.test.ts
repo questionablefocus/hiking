@@ -48,6 +48,11 @@ function textAfter(html: string, marker: string): string {
   return start === -1 ? "" : html.slice(start, html.indexOf("</ul>", start));
 }
 
+/** `count` walking days of equal length over the whole stretch, built here rather than by the planner. */
+function equalDays({ fromKm, toKm }: TripInputs, count: number): TripInputs["days"] {
+  return Array.from({ length: count }, (_, index) => ({ endKm: fromKm + ((toKm - fromKm) * (index + 1)) / count }));
+}
+
 function nearest(places: PlaceAlongRoute[], km: number): PlaceAlongRoute {
   return places.reduce((best, place) =>
     Math.abs(place.kmAlongRoute - km) < Math.abs(best.kmAlongRoute - km) ? place : best,
@@ -145,10 +150,10 @@ describe("saving a plan", () => {
       }),
     ],
     [
-      "hundreds of days",
+      "more days than the stretch has room for, at 0.5 km a day or more",
       (request) => ({
         ...request,
-        inputs: { ...request.inputs, days: Array.from({ length: 300 }, (_, index) => ({ endKm: index * 0.5 })) },
+        inputs: { ...request.inputs, days: equalDays(request.inputs, 400) },
       }),
     ],
     ["a made-up place ID", (request) => ({ ...request, starred: [{ ...request.starred[0], id: "<script>" }] })],
@@ -173,7 +178,7 @@ describe("saving a plan", () => {
   });
 
   it("refuses anything far bigger than a plan", async () => {
-    const response = await postPlan({ ...requestToSave, padding: "x".repeat(200 * 1024) });
+    const response = await postPlan({ ...requestToSave, padding: "x".repeat(600 * 1024) });
 
     expect(response.status).toBe(413);
   });
@@ -201,13 +206,40 @@ describe("a saved plan's page", () => {
     expect(html).toContain("<title>8-day trip on the South Downs Way · Hiking</title>");
     expect(html).toContain('<meta property="og:title" content="8-day trip on the South Downs Way"/>');
     expect(html).toContain(`<meta property="og:url" content="https://hiking.test/plans/${body.id}"/>`);
-    expect(html).toMatch(
-      /<meta name="description" content="163\.6 km in 8 days, about 36 h of walking\. Places to consider: /,
-    );
+    expect(html).toMatch(/<meta name="description" content="163\.6 km in 8 days\. Places to consider: /);
     expect(html).toContain("Day 4: rest day");
     expect(textAfter(html, 'aria-label="Options for night 2"')).toContain(inHtml(starredForNight2.name!));
     expect(textAfter(html, 'aria-label="Other starred places"')).toContain(inHtml(starredNearNoNight.name!));
     expect(html).toContain(`href="/routes/south-downs-way/plan?from=${body.id}"`);
+  });
+
+  it("saves a whole long-distance trip: 200 walking days with five starred places a night", async () => {
+    const inputs = { ...requestToSave.inputs, days: equalDays(requestToSave.inputs, 200) };
+    const starred = nightKmsOf(inputs.days).flatMap((km, night) =>
+      Array.from({ length: 5 }, (_, index) => ({
+        ...starredForNight2,
+        id: `osm:node:${9_000_000 + night * 5 + index}`,
+        kmAlongRoute: km,
+      })),
+    );
+
+    const { response, body } = await savePlan({ inputs, starred });
+
+    expect(response.status).toBe(201);
+    const { html } = await fetchPage(`/plans/${body.id}`);
+    expect(html).toContain("<title>200-day trip on the South Downs Way · Hiking</title>");
+    expect(html).toContain('aria-label="Day 200"');
+  });
+
+  it("lists every day's stretch and distance from the plan alone, and leaves the climb and time to the browser", async () => {
+    const { body } = await savePlan();
+
+    const { html } = await fetchPage(`/plans/${body.id}`);
+
+    const firstDay = textAfter(html, 'aria-label="Day 1"');
+    expect(firstDay).toContain("0.0 km to 23.4 km along the route");
+    expect(firstDay).toContain("23.4 km · ↑ … · ↓ … · about …");
+    expect(html).toContain("8 days · including 1 rest day · 163.6 km · about … walking");
   });
 
   it("is shown from the plan alone, even after its places have gone from the places data", async () => {

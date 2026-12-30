@@ -1,5 +1,5 @@
 import { type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
-import type { DayStats, StarredByNight, StarredPlace, WalkingDayStats } from "~/lib/trip-plan";
+import type { DayOutline, StarredByNight, StarredPlace, WalkingDayOutline } from "~/lib/trip-plan";
 
 import { PlaceContactLinks, PlaceSummary } from "../PlaceDetails";
 import { DayHeading, RestDayHeading } from "./DayProfile";
@@ -17,7 +17,15 @@ function StarredOptions({ places, label, units }: { places: StarredPlace[]; labe
   );
 }
 
-function SummaryDay({ day, starred, units }: { day: WalkingDayStats; starred: StarredPlace[]; units: DistanceUnits }) {
+function SummaryDay({
+  day,
+  starred,
+  units,
+}: {
+  day: WalkingDayOutline;
+  starred: StarredPlace[];
+  units: DistanceUnits;
+}) {
   const night = day.walkingDayNumber;
   return (
     <li className="break-inside-avoid space-y-1 border-t border-stone-200 py-3" aria-label={`Day ${day.dayNumber}`}>
@@ -39,7 +47,7 @@ function SummaryDay({ day, starred, units }: { day: WalkingDayStats; starred: St
 }
 
 /** A saved plan, night by night: each day's walk, then the places starred as options for the night after it. */
-export function PlanSummary({ days, starred }: { days: DayStats[]; starred: StarredByNight }) {
+export function PlanSummary({ days, starred }: { days: DayOutline[]; starred: StarredByNight }) {
   const [units] = useDistanceUnits();
   return (
     <section aria-label="Itinerary" className="space-y-2">
