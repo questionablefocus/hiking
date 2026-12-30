@@ -176,19 +176,19 @@ describe("route page", () => {
     );
   });
 
-  it("lists a route's stages in walking order and its variants, and links each back to its route", async () => {
+  it("lists a route's stages in walking order and its alternatives and links, and links each back to its route", async () => {
     const routePage = await fetchRoutePage("west-highland-way");
     expect(await textOf(routePage.html, '[aria-label="Stages"]')).toMatch(
       /^West Highland Way \(Milngavie to Drymen\).*West Highland Way \(Drymen to Rowardennan\).*West Highland Way \(Kinlochleven to Fort William\)/,
     );
-    expect(await textOf(routePage.html, '[aria-label="Variants"]')).toContain(
-      "West Highland Way (High Route to Fort William)",
+    expect(await textOf(routePage.html, '[aria-label="Alternatives and links"]')).toMatch(
+      /West Highland Way \(High Route to Fort William\)2\.9 km · 72 m ascent · about 39 min/,
     );
 
     const stagePage = await fetchRoutePage("west-highland-way-milngavie-to-drymen");
-    expect(await textOf(stagePage.html, "article header")).toContain("A stage of West Highland Way");
+    expect(await textOf(stagePage.html, "article header")).toContain("Part of West Highland Way");
     const variantPage = await fetchRoutePage("west-highland-way-high-route-to-fort-william");
-    expect(await textOf(variantPage.html, "article header")).toContain("A variant of West Highland Way");
+    expect(await textOf(variantPage.html, "article header")).toContain("Part of West Highland Way");
   });
 
   it("doesn't link to a website that isn't a web address", async () => {

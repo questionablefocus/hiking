@@ -69,27 +69,32 @@ def stitch_route_family(plan: RoutePlan, data: OsmRouteData) -> RouteFamily:
     along_route = _PositionAlong(route.line)
     stages = [stage for rid in plan.stage_ids if (stage := _stitch_along(rid, "stage", data, along_route))]
     variants = [variant for rid in plan.variant_ids if (variant := _stitch_along(rid, "variant", data, along_route))]
-    if _is_loop(route):
-        along_route.count_from(_loop_numbering_start(plan, stages, along_route))
-    return RouteFamily(plan, route, _in_walking_order(stages, along_route), _in_walking_order(variants, along_route))
+    origin = _loop_origin(plan, route, stages)
+    return RouteFamily(
+        plan, route, _in_walking_order(stages, along_route, origin), _in_walking_order(variants, along_route, origin)
+    )
 
 
-def _is_loop(route: StitchedRelation) -> bool:
-    pieces = route.line.pieces
-    closes = geodesic_distance_m(pieces[0].coords[0], pieces[-1].coords[-1]) <= LOOP_CLOSES_WITHIN_M
-    return route.relation.tags.get("roundtrip") == "yes" or closes
-
-
-def _loop_numbering_start(plan: RoutePlan, stages: list[StitchedRelation], along: "_PositionAlong") -> LonLat:
-    """Where a loop's numbering starts: the start of the stage nearest its configured start, or of its
-    first-listed stage, or else wherever its line starts."""
-    if not stages:
-        return along.start
+def _loop_origin(plan: RoutePlan, route: StitchedRelation, stages: list[StitchedRelation]) -> LonLat | None:
+    """Where a loop's numbering starts: the start of the stage nearest its configured start, or else of its
+    first-listed stage. None for a route that isn't a loop (or has no stages), numbered from its line's start."""
+    if not stages or not _is_loop(route):
+        return None
     if plan.configured:
         official = plan.configured.start.lonlat
         nearest = min(stages, key=lambda stage: min(geodesic_distance_m(official, c) for c in _coords(stage)))
-        return nearest.line.pieces[0].coords[0]
-    return stages[0].line.pieces[0].coords[0]
+        return _start_of(nearest)
+    return _start_of(stages[0])
+
+
+def _is_loop(route: StitchedRelation) -> bool:
+    coords = _coords(route)
+    closes = geodesic_distance_m(coords[0], coords[-1]) <= LOOP_CLOSES_WITHIN_M
+    return route.relation.tags.get("roundtrip") == "yes" or closes
+
+
+def _start_of(stitched: StitchedRelation) -> LonLat:
+    return stitched.line.pieces[0].coords[0]
 
 
 def _coords(stitched: StitchedRelation) -> list[LonLat]:
@@ -130,13 +135,16 @@ def _stitch_along(relation_id: int, kind: Kind, data: OsmRouteData, along: "_Pos
     return stitched
 
 
-def _in_walking_order(found: list[StitchedRelation], along: "_PositionAlong") -> list[StitchedRelation]:
-    found = sorted(
-        found, key=lambda relation: (along.walked_to(relation.line.pieces[0].coords[0]), relation.relation.id)
+def _in_walking_order(
+    relations: list[StitchedRelation], along: "_PositionAlong", loop_origin: LonLat | None
+) -> list[StitchedRelation]:
+    origin_m = along.distance_to(loop_origin) if loop_origin else None
+    in_order = sorted(
+        relations, key=lambda relation: (along.walked_to(_start_of(relation), origin_m), relation.relation.id)
     )
-    for position, relation in enumerate(found):
+    for position, relation in enumerate(in_order):
         relation.position = position
-    return found
+    return in_order
 
 
 class _PositionAlong:
@@ -147,17 +155,13 @@ class _PositionAlong:
         self.projection = MetricProjection.around(coords)
         self.start = line.pieces[0].coords[0]
         self.line = shapely.MultiLineString([self.projection.to_metres(piece.coords) for piece in line.pieces])
-        self.loop_origin_m: float | None = None
 
     def distance_to(self, point: LonLat) -> float:
         return float(shapely.line_locate_point(self.line, shapely.Point(self.projection.to_metres([point])[0])))
 
-    def count_from(self, point: LonLat) -> None:
-        """Count distances round a loop from this point instead of from the line's start."""
-        self.loop_origin_m = self.distance_to(point)
-
-    def walked_to(self, point: LonLat) -> float:
-        """The distance to the point from where walking is counted: the line's start, or a loop's origin."""
-        if self.loop_origin_m is None:
+    def walked_to(self, point: LonLat, loop_origin_m: float | None) -> float:
+        """The distance to the point from where walking is counted: the line's start, or round a loop from its
+        origin."""
+        if loop_origin_m is None:
             return self.distance_to(point)
-        return (self.distance_to(point) - self.loop_origin_m + LOOP_ORIGIN_TOLERANCE_M) % self.line.length
+        return (self.distance_to(point) - loop_origin_m + LOOP_ORIGIN_TOLERANCE_M) % self.line.length

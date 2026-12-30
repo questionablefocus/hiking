@@ -177,7 +177,7 @@ test("moving to a stage never shows the route's places while the stage's load", 
     .getByRole("link", { name: /Milngavie to Drymen/ })
     .click();
 
-  await expect(page.getByText("A stage of West Highland Way")).toBeVisible();
+  await expect(page.getByText("Part of West Highland Way")).toBeVisible();
   await expect(placesSection(page).locator("output")).toHaveText("Finding places along the route…");
   await expect(placesList(page)).toBeHidden();
   await expect(placesSection(page).locator("output")).toHaveText(/^\d+ places? within/, { timeout: 10_000 });
