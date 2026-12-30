@@ -184,7 +184,9 @@ export default function RoutePage() {
   const locator = routeProfile?.locator ?? null;
   const placesStretches = useMemo(() => placesStretchesOf(route), [route]);
   const [placesStretchKey, setPlacesStretchKey] = useState(placesStretches?.[0].key ?? null);
-  const placesStretch = placesStretches?.find((stretch) => stretch.key === placesStretchKey) ?? null;
+  // Falls back to the first stretch when the key is another route's (after moving between routes on the client).
+  const placesStretch =
+    placesStretches?.find((stretch) => stretch.key === placesStretchKey) ?? placesStretches?.[0] ?? null;
   const placesAlongRoute = usePlacesAlongRoute(route.slug, placesStretch);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
 
