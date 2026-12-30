@@ -15,6 +15,7 @@ Items marked *(built)* are live. The rest are planned.
 ### Trail discovery
 - *(built)* Browse official, waymarked hiking routes on a map, or search by route name, or by the name of one of its stages, sections or variants ("pennine edale" finds the Pennine Way, noting "matches Edale to Crowden"). The map draws every main route at once (national and international trails bold, regional ones lighter until you zoom in), and the list follows the map: national trails first, then by name, 50 at a time with "Show more".
 - *(built)* Filter by distance, total ascent, trails (national or regional) and route type (loop or linear).
+- *(built)* Pointing at a route in the list (or focusing its link) picks out its line on the map, and pointing at a line picks out its list item, as on route book pages. A click on a line opens its route; on a touchscreen the first tap picks it out and a second opens it.
 - *(built)* Browsing costs no database reads: the routes import writes an overview of every main route (summaries and lines simplified to 50 m) to R2, which the page fetches once per visit and filters in the browser. Moving the map sends no requests.
 - Filter by difficulty, and tell point-to-point from out-and-back routes.
 - *(Bonus, later)* Show which trails suit cycling or mountain biking.
