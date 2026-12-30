@@ -16,7 +16,7 @@ import { RouteList, type WalkingEstimate } from "~/components/RouteList";
 import { RoutePanel } from "~/components/RoutePanel";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
-import { latestImportRun } from "~/lib/import-runs.server";
+import { latestImportRunForRoute } from "~/lib/import-runs.server";
 import { difficultyLabel, surfaceLabel } from "~/lib/osm-tag-labels";
 import type { ParentLink, RouteDetail, RouteSummary } from "~/lib/route-data";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
@@ -36,8 +36,9 @@ const NETWORK_LABELS: Record<string, string> = {
 };
 
 export async function loader({ params, request }: Route.LoaderArgs) {
-  const [route, routesImport] = await Promise.all([findRouteBySlug(params.slug), latestImportRun("routes")]);
+  const route = await findRouteBySlug(params.slug);
   if (!route) throw (await redirectFromOldSlug(request, params.slug)) ?? data(null, { status: 404 });
+  const routesImport = await latestImportRunForRoute(route.importedAt);
   return data(
     { route, routesImport, pageUrl: new URL(`/routes/${route.slug}`, request.url).href },
     { headers: { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },

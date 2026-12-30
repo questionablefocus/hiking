@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 
 import { readCachedText, writeCachedText } from "./edge-cache.server";
-import { latestImportRun } from "./import-runs.server";
+import { latestImportChange } from "./import-runs.server";
 import { NEAR_POINT_WINDOW_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 import { profileDistancesOfPoints } from "./route-measure";
 import {
@@ -38,10 +38,23 @@ const SHOWN_ATTRIBUTES = [
   "operator",
 ];
 
-/** The places database for each country, by ISO code. More bindings join as countries launch. */
+/**
+ * The places database for each country, by ISO code. Every country shares one database (decision 2026-12-29: D1's
+ * free plan allows 10), still bound as PLACES_GB_DB because the UK came first.
+ */
 const PLACES_DATABASES: Record<string, () => D1Database> = {
   gb: () => env.PLACES_GB_DB,
+  es: () => env.PLACES_GB_DB,
+  pt: () => env.PLACES_GB_DB,
+  fr: () => env.PLACES_GB_DB,
+  it: () => env.PLACES_GB_DB,
+  ch: () => env.PLACES_GB_DB,
 };
+
+/** The databases holding a route's places, each once however many of the route's countries share it. */
+function placesDatabasesFor(countries: string[]): D1Database[] {
+  return [...new Set(countries.flatMap((country) => PLACES_DATABASES[country]?.() ?? []))];
+}
 
 export interface PlacesQuery {
   radiusM: number;
@@ -178,7 +191,7 @@ async function queryPlacesAlongRoute(
   chunks: RouteChunk[],
   query: PlacesQuery,
 ): Promise<{ places: PlaceAlongRoute[]; rowsRead: number }> {
-  const databases = route.countries.flatMap((country) => PLACES_DATABASES[country]?.() ?? []);
+  const databases = placesDatabasesFor(route.countries);
   const bands = latitudeBands(chunks, query.radiusM);
   const resultsByDatabase = await Promise.all(
     databases.map((database) =>
@@ -213,14 +226,17 @@ async function queryPlacesAlongRoute(
   };
 }
 
-/** Changes whenever either dataset is re-imported, so cached answers never outlive their data. */
+/**
+ * Changes whenever either dataset is re-imported, so cached answers never outlive their data. Partial imports count:
+ * while a new country's places load over several days, each day's run adds some.
+ */
 async function cacheKeyFor(route: RouteFiles, { radiusM, categories, nearKm }: PlacesQuery): Promise<string> {
-  const [routesImport, placesImport] = await Promise.all([latestImportRun("routes"), latestImportRun("places")]);
+  const [routesImport, placesImport] = await Promise.all([latestImportChange("routes"), latestImportChange("places")]);
   return [
-    "places-along-route/v2",
+    "places-along-route/v3",
     route.id,
-    routesImport?.finishedAt ?? "no-routes-import",
-    placesImport?.finishedAt ?? "no-places-import",
+    routesImport ?? "no-routes-import",
+    placesImport ?? "no-places-import",
     radiusM,
     categories.toSorted().join(","),
     nearKm === undefined ? "whole-route" : `near-${nearKm}`,

@@ -5,9 +5,9 @@ import { PLACES_RADIUS_CHOICES_M } from "~/lib/use-places-along-route";
 
 const CHIP_LABELS: Record<PlaceCategory, string> = {
   campsite: "Campsites",
-  bothy: "Bothies",
-  hut: "Huts",
-  hostel: "Hostels",
+  bothy: "Bothies and shelters",
+  hut: "Mountain huts",
+  hostel: "Hostels and albergues",
   guesthouse: "B&Bs",
   hotel: "Hotels",
   water: "Water",

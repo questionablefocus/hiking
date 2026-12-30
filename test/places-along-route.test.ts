@@ -57,6 +57,17 @@ describe("GET /api/routes/:slug/places", () => {
     expect(truleighHill.distanceOffRouteM).toBeLessThan(200);
   });
 
+  it("looks a route through several countries up once in the shared places database", async () => {
+    const ukOnly = (await placesAlong("south-downs-way", "categories=hostel&radius=1900")).places;
+    await env.CORE_DB.prepare(`UPDATE routes SET countries = '["gb","es","fr"]' WHERE slug = 'south-downs-way'`).run();
+
+    const crossBorder = (await placesAlong("south-downs-way", "categories=hostel&radius=1901")).places;
+
+    const ids = crossBorder.map((place) => place.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.toSorted()).toEqual(ukOnly.map((place) => place.id).toSorted());
+  });
+
   it("leaves out places beyond the radius", async () => {
     await insertPlaces([THREE_KM_OFF_THE_DOWNS]);
 

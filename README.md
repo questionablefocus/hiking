@@ -217,7 +217,7 @@ All in the **Questionable Focus** account (`0ac8324553f5b1429dcffdb31b30a309`), 
 
 | `PLAN_CREATIONS` | Rate limiting | 10 plan saves a minute per IP | Same |
 
-The D1 databases live in Western Europe (`weur`). Add a migration with `pnpm exec wrangler d1 migrations create CORE_DB <name>` (or `PLACES_GB_DB`).
+`PLACES_GB_DB` holds every country's places (a `country` column says whose), not just the UK's: D1's free plan allows 10 databases per account, so the countries share one (decision 2026-12-29). The `gb` in its names is historical. The D1 databases live in Western Europe (`weur`). Add a migration with `pnpm exec wrangler d1 migrations create CORE_DB <name>` (or `PLACES_GB_DB`).
 
 ### Turnstile
 

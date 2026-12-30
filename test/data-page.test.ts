@@ -105,6 +105,22 @@ describe("data sources and licences page", () => {
     );
   });
 
+  it("lists the routes imported from each config: the UK's extract and the extracts abroad", async () => {
+    await recordImportRun(env.CORE_DB, "routes", "2026-12-27T21:21:02Z", "2026-12-28T16:40:11Z");
+    await env.CORE_DB.prepare(
+      `INSERT INTO import_runs (dataset, source, source_timestamp, started_at, finished_at, row_count, status)
+       VALUES ('routes', 'geofabrik:europe/portugal + geofabrik:europe/spain/galicia + geofabrik:europe/switzerland',
+               '2026-12-29T21:00:00Z', '2026-12-30T05:17:00Z', '2026-12-30T05:30:00Z', 160, 'succeeded')`,
+    ).run();
+
+    const text = readableTextOf((await fetchPage("/data")).html);
+
+    expect(text).toContain("Routes built from 3 Geofabrik extracts dated 29 December 2026, imported 30 December 2026.");
+    expect(text).toContain(
+      "Routes built from the Geofabrik europe/united-kingdom extract dated 27 December 2026, imported 28 December 2026.",
+    );
+  });
+
   it("says when a dataset hasn't been imported yet", async () => {
     await Promise.all([env.CORE_DB.exec("DELETE FROM import_runs"), env.PLACES_GB_DB.exec("DELETE FROM import_runs")]);
 
