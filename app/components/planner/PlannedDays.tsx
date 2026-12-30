@@ -1,3 +1,5 @@
+import { useRef } from "react";
+
 import { DISTANCE_UNITS, type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
 import { formatDistance } from "~/lib/format";
 import { placeName } from "~/lib/place-data";
@@ -9,6 +11,7 @@ import {
   type WalkingDayStats,
 } from "~/lib/trip-plan";
 import { formatTripSummary } from "~/lib/trip-summary";
+import { useInView } from "~/lib/use-in-view";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 import type { ElevationProfile } from "~/lib/walking-time";
 
@@ -56,14 +59,23 @@ function placesForNight(starred: StarredPlace[], nearby: StarredPlace[]): Starre
   return [...starred, ...nearby.filter((place) => !starredIds.has(place.id))];
 }
 
-function NightPlacesHint({ plan, hasStarred }: { plan: TripPlanState; hasStarred: boolean }) {
+function NightPlacesHint({
+  plan,
+  hasStarred,
+  isLookedUp,
+}: {
+  plan: TripPlanState;
+  hasStarred: boolean;
+  /** Whether every kind switched on has been looked up for this night. */
+  isLookedUp: boolean;
+}) {
   const hintClassName = "text-sm text-stone-600 print:hidden";
   if (plan.shownCategories.size === 0) {
     return hasStarred ? null : <p className={hintClassName}>Switch on kinds of place to see what's near this stop.</p>;
   }
-  if (plan.isLoadingPlaces) return <p className={hintClassName}>Looking for places…</p>;
+  if (isLookedUp) return <p className={hintClassName}>Nothing of those kinds near this stop.</p>;
   if (plan.hasFailedPlaces) return <p className={hintClassName}>Couldn't load some places. Try again later.</p>;
-  return <p className={hintClassName}>Nothing of those kinds near this stop.</p>;
+  return <p className={hintClassName}>Looking for places…</p>;
 }
 
 function NightStop({
@@ -79,9 +91,12 @@ function NightStop({
 }) {
   const night = day.walkingDayNumber;
   const starred = plan.starredGroups.byNight.get(night) ?? [];
-  const places = placesForNight(starred, plan.placesNearNight.get(night) ?? []);
+  const nearby = plan.placesNearNight.get(night);
+  const places = placesForNight(starred, nearby ?? []);
+  const stopRef = useRef<HTMLDivElement>(null);
+  useInView(stopRef, (isInView) => plan.setNightInView(night, isInView));
   return (
-    <div className="space-y-2 rounded-md bg-stone-50 p-2">
+    <div ref={stopRef} className="space-y-2 rounded-md bg-stone-50 p-2">
       <p className="font-semibold text-stone-900">{`Night ${night}`}</p>
       <p className="text-sm text-stone-700">{`Near ${formatDistance(day.toKm * 1000, units)} along the route`}</p>
       {places.length > 0 ? (
@@ -91,7 +106,7 @@ function NightStop({
           ))}
         </ul>
       ) : (
-        <NightPlacesHint plan={plan} hasStarred={starred.length > 0} />
+        <NightPlacesHint plan={plan} hasStarred={starred.length > 0} isLookedUp={nearby !== undefined} />
       )}
       <label className="flex min-h-11 items-center gap-2 text-sm text-stone-800 print:hidden">
         <input
@@ -174,7 +189,7 @@ function WalkingDayCard({
       {day.isLastDay ? (
         <p className="text-sm font-semibold text-stone-900">You've arrived.</p>
       ) : (
-        <NightStop day={day} plan={plan} hasRestAfter={hasRestAfter} units={units} />
+        <NightStop key={day.walkingDayNumber} day={day} plan={plan} hasRestAfter={hasRestAfter} units={units} />
       )}
     </li>
   );
