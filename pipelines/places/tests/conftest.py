@@ -18,7 +18,7 @@ def extract(osm, tmp_path):
     """Run the GB extraction over the `osm` fixture, returning the places by ID."""
 
     def run():
-        places = extract_places(osm.write(tmp_path / "fixture.osm"), COUNTRIES["gb"])
+        places = extract_places([osm.write(tmp_path / "fixture.osm")], COUNTRIES["gb"])
         return {place.id: place for place in places}
 
     return run

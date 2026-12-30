@@ -1,56 +1,83 @@
-"""places-import: build a country's places from its OSM extract and write what changed to D1."""
+"""places-import: build the countries' places from their OSM extracts and write what changed to D1."""
 
 import argparse
 from collections import Counter
 from datetime import UTC, datetime
-from pathlib import Path
 
 from .categories import CATEGORIES
-from .countries import COUNTRIES
-from .country_extract import (
-    CACHE_DIR,
-    download_country_extract,
-    filter_to_places_and_boundary,
-    local_country_extract,
-)
-from .d1 import Target, places_database
+from .countries import COUNTRIES, Country
+from .country_extract import CACHE_DIR, download_region_extract, filter_to_places_and_boundary, region_source
+from .d1 import PlacesDatabase, Target, places_database
 from .diff import PlacesDiff
 from .extract import extract_places
 from .load import DEFAULT_MAX_ROWS_WRITTEN, LoadReport, load_places
 from .place import Place
+from .schedule import LATEST_RUN_SQL, why_due
 from .sql import ImportRun
 
 
 def main(argv: list[str] | None = None) -> None:
     arguments = _parse_arguments(argv)
-    country = COUNTRIES[arguments.country]
-    started_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    countries = [country for code, country in COUNTRIES.items() if code in arguments.country]
+    started_at = datetime.now(UTC)
+    database = places_database(arguments.target)
+    source = run_source(countries)
+    if arguments.only_if_due:
+        reason = why_due(_latest_run(database), source, now=started_at)
+        if reason is None:
+            print("The places are caught up and the weekly import isn't due yet: nothing to do.")
+            return
+        print(f"Importing: {reason}.")
 
-    if arguments.extract:
-        extract = local_country_extract(country, arguments.extract)
-    else:
-        extract = download_country_extract(country)
-    print(f"Extract: {extract.path} (OSM data up to {extract.source_timestamp or 'an unknown time'})")
-    places = extract_places(filter_to_places_and_boundary(extract, country), country)
-
-    database = places_database(country, arguments.target)
-    print(f"Comparing {len(places):,} places with {database}")
+    places, source_timestamp = extract_countries(countries)
+    print(f"Comparing {len(places):,} places in {', '.join(c.code for c in countries)} with {database}")
     run = ImportRun(
-        source=extract.source,
-        source_timestamp=extract.source_timestamp,
-        started_at=started_at,
-        countries=(country.code,),
+        source=source,
+        source_timestamp=source_timestamp,
+        started_at=started_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        countries=tuple(country.code for country in countries),
     )
     report = load_places(
         database,
         places,
         run,
-        work_dir=CACHE_DIR / "work" / f"places-{country.code}-sql",
+        work_dir=CACHE_DIR / "work" / "places-sql",
         max_rows_written=arguments.max_rows_written,
         allow_shrink=arguments.allow_shrink,
         dry_run=arguments.dry_run,
     )
     print_summary(places, report)
+
+
+def run_source(countries: list[Country]) -> str:
+    """The run's provenance: every extract it reads, in order."""
+    return " + ".join(region_source(region) for country in countries for region in country.geofabrik_regions)
+
+
+def extract_countries(countries: list[Country]) -> tuple[list[Place], str | None]:
+    """Every country's places, and when the oldest extract's data was cut. A place in two countries' extracts
+    (they overlap a little at borders) belongs to the first, so ownership doesn't change from run to run."""
+    places_by_id: dict[str, Place] = {}
+    timestamps = []
+    for country in countries:
+        paths = []
+        for region in country.geofabrik_regions:
+            extract = download_region_extract(region)
+            print(f"Extract: {extract.path} (OSM data up to {extract.source_timestamp or 'an unknown time'})")
+            timestamps.append(extract.source_timestamp)
+            paths.append(filter_to_places_and_boundary(extract, country))
+        country_places = extract_places(paths, country)
+        print(f"{country.code}: {len(country_places):,} places")
+        for place in country_places:
+            places_by_id.setdefault(place.id, place)
+    known_timestamps = [timestamp for timestamp in timestamps if timestamp]
+    oldest = min(known_timestamps) if len(known_timestamps) == len(timestamps) else None
+    return sorted(places_by_id.values(), key=lambda place: place.id), oldest
+
+
+def _latest_run(database: PlacesDatabase) -> dict | None:
+    rows = database.query(LATEST_RUN_SQL)
+    return rows[0] if rows else None
 
 
 def print_summary(places: list[Place], report: LoadReport) -> None:
@@ -87,11 +114,14 @@ def _describe(diff: PlacesDiff) -> str:
 
 def _parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="places-import", description=__doc__)
-    parser.add_argument("--country", required=True, choices=sorted(COUNTRIES))
-    parser.add_argument("--target", required=True, type=Target, choices=list(Target))
     parser.add_argument(
-        "--extract", type=Path, help="use this .osm.pbf instead of downloading the country's Geofabrik extract"
+        "--country",
+        required=True,
+        action="append",
+        choices=list(COUNTRIES),
+        help="a country to import (repeat for several); one run owns all of their rows",
     )
+    parser.add_argument("--target", required=True, type=Target, choices=list(Target))
     parser.add_argument(
         "--max-rows-written",
         type=int,
@@ -100,6 +130,11 @@ def _parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         "the next run carries on",
     )
     parser.add_argument("--dry-run", action="store_true", help="print what would change, without writing anything")
+    parser.add_argument(
+        "--only-if-due",
+        action="store_true",
+        help="skip the run if the last one finished everything less than a week ago (for the daily schedule)",
+    )
     parser.add_argument(
         "--allow-shrink", action="store_true", help="load a run even if it deletes over 20%% of the live places"
     )
