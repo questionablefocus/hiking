@@ -317,6 +317,14 @@ Results are in [data-spike/FINDINGS.md](data-spike/FINDINGS.md), and the approac
 **D4. UK local routes**
 - [ ] Add `lwn` routes, checking data quality, since local routes vary a lot.
 
+**D3.1 Route families** *(in progress)*
+In OSM, sections, links and alternatives are often separate relations, not members of the main route. Production has 46 of them across 14 main routes, e.g. Capital Ring (Section 01–15), "1066 Country Walk - Hastings Link", "Thames Path - northern bank".
+- [ ] The routes import groups a relation under a main route when its name extends the main route's name **and** its line touches the main route.
+  - Lying along the main route → **stage**, ordered along it.
+  - Otherwise → **alternative or link** (`variant`).
+  - An overrides list handles exceptions, and each run produces a report.
+- [ ] The main list shows main routes only. The route page lists stages and **"Alternatives and links"**. Child pages say "Part of [main route]". IDs and slugs stay unchanged.
+
 **D5. First routes outside the UK: the Caminos to Santiago and the Tour du Mont Blanc** *(next on the data track)*
 The first test of the global design:
 - routes that cross borders (`countries` lists them all)
@@ -515,3 +523,4 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | Next data-track routes: the **Caminos to Santiago** and the **Tour du Mont Blanc** (D5). | 2026-12-29 |
 | Q28 (revised) | **Places for every country go in one shared places database** with a `country` column. A database per country won't fit D1's free limit of 10 databases. | 2026-12-29 |
 | — | D5: the **Norte and Primitivo continue to Santiago** along the Francés. The **coastal Portugués is skipped** until OSM is fixed. The 3 m climb rule stays for now (Camino climbs come out 20–35% above Gronze's figures; check against GPS tracks later). | 2026-12-29 |
+| — | **Route families:** name-matched, geometry-confirmed sections become stages, and links become "alternatives and links" under their main route. Only main routes appear in the main list. | 2026-12-30 |
