@@ -4,7 +4,7 @@
 
 A web app for finding hiking trails and planning hikes, especially multi-day trips. Search or browse trails on a map, check how long they are and how hilly, then break a long route into daily stages with somewhere to sleep at the end of each one.
 
-It's for anyone from occasional day hikers to experienced long-distance walkers. It covers official, named routes (for example the West Highland Way or the Pennine Way). It starts with the UK, with global coverage as the long-term goal.
+It's for anyone from occasional day hikers to experienced long-distance walkers. It covers official, named routes (for example the West Highland Way or the Pennine Way). It started with the UK, then the Caminos to Santiago and the Tour du Mont Blanc, and the USA's long trails (the Pacific Crest, Appalachian and Continental Divide Trails and the John Muir Trail), with global coverage as the long-term goal.
 
 > Status: **early development.** Live for the 9 pilot routes: browse them on the map or search by name, filter the list, and open a route page with its stats, walking time, an elevation profile linked to the map, stages and variants, and a GPX download. Multi-day planning and places to stay come next. See [PLAN.md](./PLAN.md) for the roadmap.
 
@@ -23,7 +23,7 @@ Items marked *(built)* are live. The rest are planned.
 ### Trail details
 - *(built)* Total distance (and the official distance where it differs), ascent and descent, highest and lowest point.
 - *(built)* An elevation profile chart linked to the map in both directions: point at the chart to see that spot on the trail, or at the trail to see it on the chart. Works with a mouse, a finger or the arrow keys.
-- *(built)* A recommended number of days for multi-day routes (about 5.5 hours of walking a day, so the South Downs Way is 7 days), with the distance a day and the total walking time (Tobler's hiking function along the elevation profile). Day routes and stages show their walking time. The routes import works every route's time out from its profile and writes them to R2 with the browsing overview, so no page parses profiles to show them.
+- *(built)* A recommended number of days for multi-day routes (about 5.5 hours of walking a day, so the South Downs Way is 7 days), with the distance a day and the total walking time (Tobler's hiking function along the elevation profile). Day routes and stages show their walking time. Routes too long for that (over 40 days at 5.5 hours, the US long trails) show how long a thru-hike takes instead, in months: 7.5 hours of walking a day and a rest day a week, so the Pacific Crest Trail is about 5 months, with the Appalachian Trail slowed by a configured factor for its rocky tread (about 5½ months). The routes import works every route's time out from its profile and writes them to R2 with the browsing overview, so no page parses profiles to show them.
 - *(built)* Difficulty (`sac_scale`) and surface breakdowns by share of the route's length, with the share OSM doesn't record shown as "Not recorded". A breakdown is left out when more than half of the route is unrecorded.
 - *(built)* Stages and "alternatives and links" of a route, each with its own page saying which route it's part of. Sections, links and alternatives that OSM keeps as separate routes (the Capital Ring's and the London LOOP's sections, the 1066 Country Walk's links) are grouped under their main route by the routes import, so the main list shows main routes only. A stage with smaller sections inside it lists them behind a "N sections" disclosure.
 - *(built)* GPX download, with the data licence notices inside.
@@ -31,7 +31,8 @@ Items marked *(built)* are live. The rest are planned.
 
 ### Places along a route
 - *(built)* A route opens with just the route. Switch on the kinds of place you want (campsites, bothies, huts, hostels, B&Bs, hotels, and useful stops: water, shops, pubs, cafés, stations) to see them within 1, 2 or 5 km, listed in the order you reach them with the distance off the route, and marked on the map. Choosing one in the list marks it on the map, and the other way round. Each place links to its website, or to OpenStreetMap when it has none. A place with no name is called by who runs it and where it is when OSM says ("National Trust campsite on Mill Lane", "Co-op shop in Lewes"), or else by its kind and route km ("Water point at km 45.4"), here, in the planner and in a saved plan's summary.
-- Each kind of place is looked up on its own, only when switched on, and cached, to keep database reads low (PLAN 1.14). Signed out, choices aren't remembered between visits; signed in, they are (see Accounts).
+- *(built)* Along the US long trails, shelters (the Appalachian Trail's lean-tos) are places to stay too, and post offices (for mailed resupply) useful stops. Only places near the trails are loaded: places to stay, shelters and water within 5 km, shops and post offices within 20 km.
+- Each kind of place is looked up on its own, only when switched on, and cached, to keep database reads low (PLAN 1.14). Lookups along a US route read only US places (they have an index of their own), and a lookup near one night's stop on a route over 200 km reads only the 50 km sections of its line around the stop, so a 4,000 km trail costs no more CPU than a short one. Signed out, choices aren't remembered between visits; signed in, they are (see Accounts).
 
 ### Multi-day planning
 - *(built)* Split a route (or part of it, either way round) into days: set the number of days or a distance a day (each sets the other), and add rest days. There's no fixed limit on days: as many as fit with none shorter than 0.5 km, so a whole Pacific Crest Trail in 150 to 200 days works. You decide where each day ends; the planner never picks for you. A rest day stays put when the days are re-split.
@@ -100,7 +101,7 @@ Routes and places to stay are **independent datasets**, each with its own source
 |---|---|
 | Trails and routes | [OpenStreetMap](https://www.openstreetmap.org) hiking route relations, from [Geofabrik](https://download.geofabrik.de/) extracts. Cross-checked against Natural England and Natural Resources Wales National Trails data (OGL). |
 | Elevation | [Copernicus GLO-30 DEM](https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model) (30 m, global, free). OS Terrain 50 is being evaluated for the UK. |
-| Campsites, bothies, huts, hostels, B&Bs, water, shops, pubs, transport | OpenStreetMap |
+| Campsites, bothies, huts, hostels, B&Bs, water, shops, pubs, transport (and along the US trails, shelters and post offices) | OpenStreetMap. The UK and Europe by country or region; the USA only within a corridor of its long trails |
 | Cycling suitability | OpenStreetMap tags (`bicycle`, `mtb:scale`, `surface`, cycle route relations) |
 | Basemap | OpenStreetMap-derived vector tiles: [OpenFreeMap](https://openfreemap.org/) (hosted), or our own extract of the [Protomaps](https://docs.protomaps.com/basemaps/downloads) daily build (self-hosted on R2) |
 
