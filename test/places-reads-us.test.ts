@@ -33,7 +33,11 @@ function trailProfile(lengthM: number) {
 async function insertTrail() {
   const lengthM = (NORTH_LAT - SOUTH_LAT) * METRES_PER_DEGREE_OF_LATITUDE;
   const prefix = "routes/osm-relation-990001";
-  const geometry = { type: "Feature", properties: {}, geometry: { type: "MultiLineString", coordinates: [trailLine()] } };
+  const geometry = {
+    type: "Feature",
+    properties: {},
+    geometry: { type: "MultiLineString", coordinates: [trailLine()] },
+  };
   await env.ASSETS_BUCKET.put(`${prefix}/geometry.geojson`, JSON.stringify(geometry));
   await env.ASSETS_BUCKET.put(`${prefix}/profile.json`, JSON.stringify(trailProfile(lengthM)));
   await insertRoutes([
