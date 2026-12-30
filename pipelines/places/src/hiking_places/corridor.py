@@ -89,7 +89,10 @@ def trail_lines(osm_paths: Iterable[Path], relation_ids: Iterable[int]) -> list[
         for relation in osmium.FileProcessor(str(path), osmium.osm.RELATION):
             ways, relations = members.setdefault(relation.id, (set(), set()))
             for member in relation.members:
-                (ways if member.type == "w" else relations if member.type == "r" else set()).add(member.ref)
+                if member.type == "w":
+                    ways.add(member.ref)
+                elif member.type == "r":
+                    relations.add(member.ref)
     way_ids = _ways_of(relation_ids, members)
     lines: dict[int, list[tuple[float, float]]] = {}
     for path in osm_paths:
