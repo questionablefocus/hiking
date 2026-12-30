@@ -25,6 +25,12 @@
     "TURNSTILE_SITE_KEY": "0x4AAAAAAHGMySllb49ssgss",
     // Rendered pages kept in the edge cache (workers/page-cache.ts). The Worker tests turn it off.
     "PAGE_CACHE": "on",
+    // The Cloudflare Access application "Hiking admin" in front of /admin (workers/admin-gate.ts): the Zero Trust team
+    // domain and the application's audience (AUD) tag. Neither is secret. Admin requests are refused while either is empty.
+    "ACCESS_TEAM_DOMAIN": "questionablefocus.cloudflareaccess.com",
+    "ACCESS_AUD": "f736c6233d721d3f2ec4b561fcb14e4f4e463a788998b89330a30964f0618dd2",
+    // Local development's admin sign-in, set only in .dev.vars (and only honoured on localhost). Always empty here.
+    "ADMIN_DEV_EMAIL": "",
   },
   "secrets": { "required": ["TURNSTILE_SECRET_KEY"] },
   // Saving trip plans: at most 10 a minute from one IP address.
@@ -55,6 +61,10 @@
       "TURNSTILE_SITE_KEY": "0x4AAAAAAHGMySllb49ssgss",
       // Off: the Cache API does nothing on workers.dev, where previews run.
       "PAGE_CACHE": "off",
+      // No Access application covers previews, so their admin is always refused.
+      "ACCESS_TEAM_DOMAIN": "",
+      "ACCESS_AUD": "",
+      "ADMIN_DEV_EMAIL": "",
     },
     "ratelimits": [{ "name": "PLAN_CREATIONS", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }],
     "d1_databases": [

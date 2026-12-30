@@ -50,6 +50,9 @@ Items marked *(built)* are live. The rest are planned.
 - A small admin tool to write, order and publish books (`/admin`, behind Cloudflare Access). Books are drafts, seen only in the admin, until published.
 - Three starter books are seeded as drafts for editing and publishing: England's National Trails, the Caminos to Santiago, and London's Capital Ring and LOOP (`scripts/route-books/starter-books.sql`, applied once to production).
 
+### Admin
+- *(built)* A private admin at `/admin` for the site's one admin, behind Cloudflare Access (sign-in with a one-time code sent by email). It's the home for the route books editor, which comes next.
+
 ### Planned later
 - Accounts and saved plans.
 
@@ -67,7 +70,7 @@ Everything runs on Cloudflare:
 | Routes, plans, route books | D1: one global `core` database |
 | Places to stay and other points of interest | D1: one database per country |
 | Route geometry, elevation profiles, the browsing overview, map tiles (PMTiles) | R2 |
-| Admin tool (route books) | Cloudflare Access |
+| Admin (`/admin`, `/api/admin`): the route books editor | Cloudflare Access (one-time code by email) in front, and the Worker checks Access's token on every admin request (`workers/admin-gate.ts`) |
 | Response caching | The Cache API (free on the Workers Free plan, unlike KV writes), including rendered pages: each page is kept under its URL, the deployed version and the data version (the latest import runs, the count of route book changes and the overview and basemap pointers; `workers/page-cache.ts`), so a repeat visit skips rendering and any import or book edit shows within a minute |
 
 Data import jobs run on a schedule in GitHub Actions to start with. They may move to Cloudflare Containers and Workflows later.
@@ -123,9 +126,9 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 | `pnpm db:seed:local` | Load the seed data into local D1 and R2: the routes (`fixtures/seed/routes/`: the 9 pilot routes with their stages and variants) and the places within 5 km of the South Downs Way and the West Highland Way (`fixtures/seed/places/`). It always points the browsing overview at the seed's 9 routes (so `pnpm e2e`, which seeds, replaces a full overview from `routes-import --target local`; re-run the import to get it back), while previews keep a real one. Unless a basemap is already loaded, it also loads a tiny Protomaps basemap (`fixtures/basemap/`: three tiles near Ditchling Beacon), so `?basemap=protomaps` works in the Playwright tests. For the real one, run `node scripts/basemap/refresh-basemap.ts local` (3.2 GB). Run it once after `db:migrate:local` so `pnpm dev` has data to show (the Worker tests and Playwright seed themselves). `db:seed:preview` loads the same routes into the PR preview resources, by hand. The import workflows normally keep those up to date. Never production. |
 | `pnpm deploy:production` | Build and deploy to production by hand, tagged with the current commit. Normally CI does this. |
 
-Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`, walking time and the climb rule in `app/lib/walking-time.ts`), `workers/app.ts` is the Worker entry (it answers basemap requests itself, in `workers/basemap-tiles.ts`, and hands everything else to React Router), `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests. Every map page (home, route, planner, saved plan) uses the same frame (`app/components/map-page-layout.ts`): exactly the screen's height, so the page itself never scrolls, only the route panel's content (`app/components/RoutePanel.tsx`, a bottom sheet on phones and a side panel on desktop).
+Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`, walking time and the climb rule in `app/lib/walking-time.ts`), `workers/app.ts` is the Worker entry (it sends admin requests through the gate in `workers/admin-gate.ts`, answers basemap requests itself, in `workers/basemap-tiles.ts`, and hands everything else to React Router), `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests. Every map page (home, route, planner, saved plan) uses the same frame (`app/components/map-page-layout.ts`): exactly the screen's height, so the page itself never scrolls, only the route panel's content (`app/components/RoutePanel.tsx`, a bottom sheet on phones and a side panel on desktop).
 
-Pages: `/` (browse and search, from the browsing overview: `GET /api/overview/:file` serves its files, named by content, for browsers to keep for good), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner; `?from=<plan id>` starts from a saved plan), `/plans/:id` (a saved plan's summary), `/books` (the published route books) and `/books/:slug` (a route book; drafts are 404s, and a book's old slug redirects). The routes API, all cacheable for a few minutes or revalidated by ETag:
+Pages: `/` (browse and search, from the browsing overview: `GET /api/overview/:file` serves its files, named by content, for browsers to keep for good), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner; `?from=<plan id>` starts from a saved plan), `/plans/:id` (a saved plan's summary), `/books` (the published route books), `/books/:slug` (a route book; drafts are 404s, and a book's old slug redirects) and `/admin` (the admin, see [Admin and Cloudflare Access](#admin-and-cloudflare-access)). The routes API, all cacheable for a few minutes or revalidated by ETag:
 
 | Endpoint | Returns |
 |---|---|
@@ -208,6 +211,16 @@ Branch protection on `main` enforces this:
 - The rules apply to admins too, so nothing lands on `main` without a PR whose **CI result** passed.
 
 To change them, use Settings → Branches, or `gh api repos/questionablefocus/hiking/branches/main/protection`.
+
+### Admin and Cloudflare Access
+
+`/admin`, everything under it and `/api/admin/*` sit behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/). Access asks for the sign-in (a one-time code by email, for the one allowed address), then adds a signed token to each request. The Worker doesn't trust Access to have run: `workers/admin-gate.ts` checks that token on every admin request (its signature against the team's published keys, the application's audience tag, the issuer and expiry), because a request can reach the Worker without Access, through a workers.dev URL.
+- In Cloudflare: the Zero Trust team `questionablefocus` (Free plan) has a self-hosted Access application, "Hiking admin", for `hiking.questionablefocus.com` paths `admin`, `admin.data` (React Router's data requests for `/admin`) and `api/admin`. Sessions last 24 hours, sign-in is the One-time PIN login method, and an Allow policy includes only the admin's email address (kept in Cloudflare, not in the repo). Change who can sign in under Zero Trust → Access → Applications.
+- The Worker knows the application from two variables in `wrangler.jsonc`, neither secret: `ACCESS_TEAM_DOMAIN` (`questionablefocus.cloudflareaccess.com`) and `ACCESS_AUD` (the application's audience tag). While either is empty, as on PR previews, every admin request gets a 404.
+- Admin pages are `Cache-Control: private, no-store`, never go into the page cache, and aren't indexed. Form posts must come from the site itself (`Origin`), since Access's cookie goes with requests from any site.
+- Admin loaders and actions get the signed-in address with `requireAdmin(context)` (`app/lib/admin.server.ts`), which also refuses (404) any request the gate didn't check. New admin routes must call it.
+- **Locally**, `.dev.vars` (copied from `.dev.vars.example`) sets `ADMIN_DEV_EMAIL`, which signs that address in on localhost without Access: run `pnpm dev` (or `pnpm preview`, which copies `.dev.vars` into the build) and open `/admin`. It works only on localhost, so it does nothing in a deployed Worker, and `wrangler.jsonc` keeps it empty (a Worker test checks). An older `.dev.vars` without it gets a 403 for `/admin`.
+- The Worker tests sign their own Access tokens with a key pair made for each run (`vitest.config.ts`, `test/support/access-tokens.ts`).
 
 ### Cloudflare resources
 

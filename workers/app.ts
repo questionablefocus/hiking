@@ -1,5 +1,7 @@
-import type { RequestHandler } from "react-router";
+import type { RequestHandler, RouterContextProvider } from "react-router";
 
+import type { SignedInAdmin } from "../app/lib/admin.server";
+import { isAdminRequest, serveAdminRequest } from "./admin-gate";
 import { handleBasemapRequest } from "./basemap-tiles";
 import { servePage } from "./page-cache";
 
@@ -18,13 +20,20 @@ async function makeHandler(): Promise<RequestHandler> {
   return createRequestHandler(import.meta.env.DEV ? loadServerBuild : await loadServerBuild(), import.meta.env.MODE);
 }
 
-function render(request: Request): Promise<Response> {
+function render(request: Request, context?: RouterContextProvider): Promise<Response> {
   handler ??= makeHandler();
-  return handler.then((handle) => handle(request));
+  return handler.then((handle) => handle(request, context));
+}
+
+/** Renders an admin page with the signed-in admin for its loaders and actions (app/lib/admin.server.ts). */
+async function renderForAdmin(request: Request, admin: SignedInAdmin): Promise<Response> {
+  const { adminRequestContext } = await import("../app/lib/admin.server");
+  return render(request, adminRequestContext(admin));
 }
 
 export default {
   fetch(request, env, ctx) {
+    if (isAdminRequest(request)) return serveAdminRequest(request, env, renderForAdmin);
     return handleBasemapRequest(request, env, ctx) ?? servePage(request, env, ctx, render);
   },
 } satisfies ExportedHandler<Env>;
