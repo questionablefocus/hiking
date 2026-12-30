@@ -65,7 +65,8 @@ def build_run(config: RunConfig, cache_dir: Path, *, discover: bool = True) -> R
         for extract in config.extracts
     ]
     provenance = Provenance(config.source, _oldest_extract_timestamp(extracts), started_at)
-    plan = plan_run(config, read_route_relations(extracts, work_dir), discover=discover)
+    configured_ids = [route.relation_id for route in config.routes]
+    plan = plan_run(config, read_route_relations(extracts, work_dir, configured_ids), discover=discover)
     print(f"Planned {len(plan.routes)} routes; {len(plan.excluded)} relations excluded")
     run_pbf, countries_by_way = cut_run_relations(extracts, plan.relation_ids, work_dir)
     families, failed = stitch_families(plan, load_route_data(run_pbf))

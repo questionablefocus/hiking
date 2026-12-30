@@ -17,7 +17,7 @@ from .discovery import RoutePlan
 from .geo import MetricProjection, geodesic_distance_m
 from .line_ends import configured_line, cut_near_ends
 from .osm_model import LonLat, OsmRelation, OsmRouteData, OsmWay
-from .stitching import StitchedLine, collect_route_members, stitch_ways
+from .stitching import ENDPOINT_MATCH_TOLERANCE_M, Gap, Piece, StitchedLine, collect_route_members, stitch_ways
 
 Kind = Literal["route", "stage", "variant"]
 
@@ -65,6 +65,8 @@ def stitch_route_family(plan: RoutePlan, data: OsmRouteData) -> RouteFamily:
     start = plan.configured.start.lonlat if plan.configured else _outer_end_of_first_way(plan.relation_id, data)
     if start is None:
         raise UnjoinableRouteError(f"relation {plan.relation_id} has no ways in the extract")
+    if plan.configured and plan.configured.stages_in_member_order:
+        return _stitch_stage_by_stage(plan, data, start)
     route = _stitch_relation(plan.relation_id, "route", data, start)
     if not route.line.pieces:
         raise UnjoinableRouteError(f"relation {plan.relation_id} has no ways to stitch")
@@ -81,6 +83,57 @@ def stitch_route_family(plan: RoutePlan, data: OsmRouteData) -> RouteFamily:
     return RouteFamily(
         plan, route, _in_walking_order(stages, along_route, origin), _in_walking_order(variants, along_route, origin)
     )
+
+
+def _stitch_stage_by_stage(plan: RoutePlan, data: OsmRouteData, start: LonLat) -> RouteFamily:
+    """A configured route walked stage by stage in the order its relation lists them (stages_in_member_order): each
+    stage is stitched from where the last one ended, numbered in that order, and the route's line is theirs end to
+    end, with a gap wherever one stage doesn't start where the last ended."""
+    stages: list[StitchedRelation] = []
+    segments: list[Piece | Gap] = []
+    position = start
+    for relation_id in plan.stage_ids:
+        stage = _stitch_member(relation_id, "stage", data, position)
+        if stage is None:
+            continue
+        stage.position = len(stages)
+        stages.append(stage)
+        segments = _continued(segments, stage.line.segments, position)
+        position = stage.line.pieces[-1].coords[-1]
+    if not stages:
+        raise UnjoinableRouteError(f"relation {plan.relation_id} has no stages to stitch")
+    members = collect_route_members(plan.relation_id, data)
+    route_ways = [data.ways[way_id] for way_id in dict.fromkeys(members.main_way_ids)]
+    nested = [data.relations[rid] for rid in members.stage_relation_ids if rid in data.relations]
+    route_line = StitchedLine("stages-in-member-order", segments)
+    route = StitchedRelation(data.relations[plan.relation_id], "route", route_line, route_ways, nested)
+    along_route = _PositionAlong(route.line)
+    variants = [variant for rid in plan.variant_ids if (variant := _stitch_along(rid, "variant", data, along_route))]
+    return RouteFamily(plan, route, stages, _in_walking_order(variants, along_route, None))
+
+
+def _stitch_member(relation_id: int, kind: Kind, data: OsmRouteData, start: LonLat) -> StitchedRelation | None:
+    """A stage or variant stitched from start, or None (with a warning) if it's missing or has nothing to stitch."""
+    if relation_id not in data.relations:
+        print(f"  WARNING: {kind} relation {relation_id} isn't in the extract; skipped")
+        return None
+    stitched = _stitch_relation(relation_id, kind, data, start)
+    if not stitched.line.pieces:
+        print(f"  WARNING: {kind} relation {relation_id} has no ways to stitch; skipped")
+        return None
+    return stitched
+
+
+def _continued(segments: list[Piece | Gap], more: list[Piece | Gap], position: LonLat) -> list[Piece | Gap]:
+    """The line so far carried on with the next stage's segments: joined where it starts at the line's end, or after
+    a missing gap where it doesn't."""
+    if not segments:
+        return list(more)
+    first_piece = more[0]
+    distance = geodesic_distance_m(position, first_piece.coords[0])
+    if distance <= ENDPOINT_MATCH_TOLERANCE_M:
+        return [*segments[:-1], segments[-1].joined(first_piece), *more[1:]]
+    return [*segments, Gap(position, first_piece.coords[0], distance), *more]
 
 
 def _without_a_lone_stage_that_is_the_route(
@@ -143,12 +196,8 @@ def _stitch_relation(relation_id: int, kind: Kind, data: OsmRouteData, start: Lo
 
 def _stitch_along(relation_id: int, kind: Kind, data: OsmRouteData, along: "_PositionAlong") -> StitchedRelation | None:
     """Stitch a stage or variant so it runs in the same direction as the route it belongs to."""
-    if relation_id not in data.relations:
-        print(f"  WARNING: {kind} relation {relation_id} isn't in the extract; skipped")
-        return None
-    stitched = _stitch_relation(relation_id, kind, data, along.start)
-    if not stitched.line.pieces:
-        print(f"  WARNING: {kind} relation {relation_id} has no ways to stitch; skipped")
+    stitched = _stitch_member(relation_id, kind, data, along.start)
+    if stitched is None:
         return None
     first, last = stitched.line.pieces[0].coords[0], stitched.line.pieces[-1].coords[-1]
     if along.distance_to(last) < along.distance_to(first):
