@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from hiking_places.countries import COUNTRIES
 from hiking_places.country_extract import extract_url
 from hiking_places.d1 import WranglerD1
 
@@ -60,6 +59,6 @@ def test_a_query_returns_its_rows(wrangler_prints):
 
 
 def test_the_uk_extract_is_downloaded_from_its_region_folder():
-    assert extract_url(COUNTRIES["gb"]) == (
+    assert extract_url("europe/united-kingdom") == (
         "https://download.geofabrik.de/europe/united-kingdom/united-kingdom-latest.osm.pbf"
     )

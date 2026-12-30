@@ -6,8 +6,6 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
-from .countries import Country
-
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
 
@@ -71,12 +69,14 @@ def _rows_written_reported(wrangler_output: str) -> int | None:
     return first_results[0].get("Rows written") if first_results else None
 
 
-def places_database(country: Country, target: Target) -> WranglerD1:
-    """Production and preview names match wrangler.jsonc. Local uses the binding, so Wrangler finds its local state."""
+def places_database(target: Target) -> WranglerD1:
+    """Every country's places share one database (decision 2026-12-29: D1's free plan allows 10 databases). Its name
+    says gb because the UK came first. Production and preview names match wrangler.jsonc; local uses the binding,
+    so Wrangler finds its local state."""
     match target:
         case Target.LOCAL:
-            return WranglerD1(f"PLACES_{country.code.upper()}_DB", remote=False)
+            return WranglerD1("PLACES_GB_DB", remote=False)
         case Target.PREVIEW:
-            return WranglerD1(f"hiking-preview-places-{country.code}", remote=True)
+            return WranglerD1("hiking-preview-places-gb", remote=True)
         case Target.PRODUCTION:
-            return WranglerD1(f"hiking-places-{country.code}", remote=True)
+            return WranglerD1("hiking-places-gb", remote=True)

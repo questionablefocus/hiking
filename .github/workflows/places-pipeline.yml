@@ -11,10 +11,11 @@ on:
       - "pipelines/places/**"
       - ".github/workflows/places-pipeline.yml"
   schedule:
-    # Weekly import into production, Mondays 04:17 UTC. Geofabrik builds its extracts each evening,
-    # so this picks up OSM data up to Sunday night. Only what changed is written, within the 40,000-row budget.
+    # Daily at 04:17 UTC into production, but the import only runs when it's due (--only-if-due): every day while
+    # a first load is catching up (the last run stopped at its 40,000-row budget), then weekly once it has.
+    # Geofabrik builds its extracts each evening. Only what changed is written.
     # Preview is never imported on a schedule: it shares the account's D1 limits with production.
-    - cron: "17 4 * * 1"
+    - cron: "17 4 * * *"
   workflow_dispatch:
     inputs:
       target:
@@ -65,11 +66,11 @@ jobs:
       - run: uv run pytest
 
   import:
-    name: Import UK places (${{ inputs.target || 'production' }})
+    name: Import places (${{ inputs.target || 'production' }})
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: checks
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     concurrency:
       # Two imports into the same database would diff against the same live data and write the same changes twice.
       # Never cancel one mid-write.
@@ -81,6 +82,10 @@ jobs:
       DRY_RUN: ${{ inputs.dry_run || false }}
       MAX_ROWS_WRITTEN: ${{ inputs.max_rows_written || 40000 }}
       ALLOW_SHRINK: ${{ inputs.allow_shrink || false }}
+      # Every country in one run, in this order, so a place in two countries' extracts always has the same owner.
+      COUNTRIES: gb es pt fr it ch
+      # Only the UK extract is cached (the routes import falls back to this cache too). The others are downloaded
+      # each run: they change daily, and together they'd crowd the repository's 10 GB cache.
       EXTRACT_URL: https://download.geofabrik.de/europe/united-kingdom/united-kingdom-latest.osm.pbf
       EXTRACT_CACHE_PATH: ~/.cache/hiking-data/osm/united-kingdom-latest.osm.pbf # where places-import looks for it
     steps:
@@ -107,7 +112,9 @@ jobs:
       - name: Import
         working-directory: pipelines/places
         run: |
-          arguments=(--country gb --target "$TARGET" --max-rows-written "$MAX_ROWS_WRITTEN")
+          arguments=(--target "$TARGET" --max-rows-written "$MAX_ROWS_WRITTEN")
+          for country in $COUNTRIES; do arguments+=(--country "$country"); done
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then arguments+=(--only-if-due); fi
           if [ "$DRY_RUN" = "true" ]; then arguments+=(--dry-run); fi
           if [ "$ALLOW_SHRINK" = "true" ]; then arguments+=(--allow-shrink); fi
           uv run places-import "${arguments[@]}"

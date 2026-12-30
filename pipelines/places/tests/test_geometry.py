@@ -49,7 +49,7 @@ def test_without_the_country_boundary_every_place_is_kept_with_a_warning(osm, ex
     osm.node(11, lon=COUNTRY_EAST + 0.01, lat=INSIDE_LAT, amenity="cafe")
 
     assert set(extract()) == {"osm:node:10", "osm:node:11"}
-    assert "keeping every place in it unclipped" in capsys.readouterr().out
+    assert "keeping every place unclipped" in capsys.readouterr().out
 
 
 def test_another_countrys_boundary_is_not_clipped_to(osm, extract, capsys):
