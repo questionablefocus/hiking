@@ -317,15 +317,15 @@ Results are in [data-spike/FINDINGS.md](data-spike/FINDINGS.md), and the approac
 **D4. UK local routes**
 - [ ] Add `lwn` routes, checking data quality, since local routes vary a lot.
 
-**D3.1 Route families** *(in progress)*
+**D3.1 Route families** ✅ *(PRs #107, #109, #111, #112, #114)*
 In OSM, sections, links and alternatives are often separate relations, not members of the main route. Production has 46 of them across 14 main routes, e.g. Capital Ring (Section 01–15), "1066 Country Walk - Hastings Link", "Thames Path - northern bank".
-- [ ] The routes import groups a relation under a main route when its name extends the main route's name **and** its line touches the main route.
+- [x] The routes import groups a relation under a main route when its name extends the main route's name **and** its line touches the main route.
   - Lying along the main route → **stage**, ordered along it.
   - Otherwise → **alternative or link** (`variant`).
   - An overrides list handles exceptions, and each run produces a report.
-- [ ] The main list shows main routes only. The route page lists stages and **"Alternatives and links"**. Child pages say "Part of [main route]". IDs and slugs stay unchanged.
+- [x] The main list shows main routes only. The route page lists stages and **"Alternatives and links"**. Child pages say "Part of [main route]". IDs and slugs stay unchanged.
 
-**D5. First routes outside the UK: the Caminos to Santiago and the Tour du Mont Blanc** *(next on the data track)*
+**D5. First routes outside the UK: the Caminos to Santiago and the Tour du Mont Blanc** ✅ *(routes live; places loading until ~2027-01-08. PRs #104, #106, #110, #113, #117)*
 The first test of the global design:
 - routes that cross borders (`countries` lists them all)
 - one places database per country
@@ -377,6 +377,13 @@ Steps:
 - [ ] Ireland, and others as needed. Each new country gets a `places-<cc>` database, and its routes go into `core`.
 
 ### App track
+**A1.1 Browsing at UK scale** ✅ *(PRs #99, #101, #108, #116, #119, #122)*
+- [x] The routes import writes two static overview files to R2: route summaries, and every main route line simplified to 50 m.
+- [x] The home page browses from them: about 3 Worker requests per visit, and **no D1 reads or Worker requests per map move or filter change**.
+- [x] National routes are drawn bold, with regional ones fading in. There's a national/regional filter, an honest count and "Show 50 more".
+- [x] Walking times come from the import. Search also matches stage, section and link names (`partNames`).
+- [ ] Server-rendering CPU is 15–89 ms against the Free plan's 10 ms. Next: an edge HTML cache and profiling.
+
 **A1. Browse and search** ✅ *(PRs #29, #32, #35)*
 - [x] Map shows the main routes in view.
 - [x] Route name search (FTS) across everywhere. Without a search, the list follows the map view.
@@ -432,6 +439,11 @@ The user decides; the app shows the options.
 - [ ] "Save for offline" on a plan: stores the plan, route geometry, profile, places, and map tiles for a corridor along the route (e.g. ±3 km, up to zoom 15). Shows the download size first.
 - [ ] Manage saved trips and storage. Ask the browser for persistent storage so iOS doesn't clear it.
 - [ ] Works with no signal: map, itinerary, and your position on the route (GPS).
+
+**A7. Mobile layout** ✅ *(PRs #115, #118)*
+- [x] Fixed: the planner scrolled the whole page off screen on mobile, because hidden radio inputs escaped the sheet. Map pages now sit in a frame that never scrolls; the sheet is the only scroll container.
+- [x] Mobile layout tests on desktop, Android (Pixel 7) and iPhone Safari (iPhone 15).
+- [ ] Check keyboard behaviour on real phones; it can't be emulated.
 
 **A6. Route books + admin**
 - [ ] `/admin` behind Cloudflare Access.
@@ -524,3 +536,5 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | Q28 (revised) | **Places for every country go in one shared places database** with a `country` column. A database per country won't fit D1's free limit of 10 databases. | 2026-12-29 |
 | — | D5: the **Norte and Primitivo continue to Santiago** along the Francés. The **coastal Portugués is skipped** until OSM is fixed. The 3 m climb rule stays for now (Camino climbs come out 20–35% above Gronze's figures; check against GPS tracks later). | 2026-12-29 |
 | — | **Route families:** name-matched, geometry-confirmed sections become stages, and links become "alternatives and links" under their main route. Only main routes appear in the main list. | 2026-12-30 |
+| — | **Home browsing reads static overview files from R2**, written by the routes import, not D1 per map move. Walking times are computed at import. | 2026-12-30 |
+| — | Merged duplicate stages use the clean slug; the old one redirects. D5 titles use English common names, with the local OSM name as a subtitle. | 2026-12-30 |
