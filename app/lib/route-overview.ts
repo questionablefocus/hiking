@@ -160,11 +160,10 @@ function matches(route: OverviewRoute, criteria: BrowseCriteria, typedWords: str
 
 const byName = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
-/** The routes matching the criteria: national and international trails first, then by name. */
 /** Each routes list in browsing order, sorted once: filtering keeps the order, so every search reuses it. */
-const browsingOrders = new WeakMap<OverviewRoute[], OverviewRoute[]>();
+const browsingOrders = new WeakMap<readonly OverviewRoute[], OverviewRoute[]>();
 
-function inBrowsingOrder(routes: OverviewRoute[]): OverviewRoute[] {
+function inBrowsingOrder(routes: readonly OverviewRoute[]): OverviewRoute[] {
   let ordered = browsingOrders.get(routes);
   if (!ordered) {
     ordered = routes.toSorted(
@@ -176,7 +175,8 @@ function inBrowsingOrder(routes: OverviewRoute[]): OverviewRoute[] {
   return ordered;
 }
 
-export function browseRoutes(routes: OverviewRoute[], criteria: BrowseCriteria): OverviewRoute[] {
+/** The routes matching the criteria: national and international trails first, then by name. */
+export function browseRoutes(routes: readonly OverviewRoute[], criteria: BrowseCriteria): OverviewRoute[] {
   const typedWords = criteria.nameQuery ? wordsOf(criteria.nameQuery) : [];
   return inBrowsingOrder(routes).filter((route) => matches(route, criteria, typedWords));
 }
