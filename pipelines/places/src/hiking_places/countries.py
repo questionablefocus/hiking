@@ -13,6 +13,7 @@ The order matters: a place in two countries' extracts (they overlap a little at 
 from dataclasses import dataclass
 
 from .categories import CATEGORIES
+from .corridor import Corridor
 
 PLACES_TO_STAY_AND_WATER = frozenset({"campsite", "bothy", "hut", "hostel", "guesthouse", "hotel", "water"})
 
@@ -22,6 +23,8 @@ class Country:
     code: str  # ISO 3166-1 alpha-2, lower case, as stored in places.country
     geofabrik_regions: tuple[str, ...]  # e.g. ("europe/spain/galicia", …): each region's folder and source name
     categories: frozenset[str] = frozenset(CATEGORIES)
+    # Only the places along these trails, instead of everything inside the country's boundary (corridor.py).
+    corridor: Corridor | None = None
 
     @property
     def iso3166_1(self) -> str:

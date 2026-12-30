@@ -6,7 +6,13 @@ from datetime import UTC, datetime
 
 from .categories import CATEGORIES
 from .countries import COUNTRIES, Country
-from .country_extract import CACHE_DIR, download_region_extract, filter_to_places_and_boundary, region_source
+from .country_extract import (
+    CACHE_DIR,
+    cut_corridor_trails,
+    download_region_extract,
+    filter_to_places_and_boundary,
+    region_source,
+)
 from .d1 import PlacesDatabase, Target, places_database
 from .diff import PlacesDiff
 from .extract import extract_places
@@ -29,7 +35,7 @@ def main(argv: list[str] | None = None) -> None:
             return
         print(f"Importing: {reason}.")
 
-    places, source_timestamp = extract_countries(countries)
+    places, source_timestamp = extract_countries(countries, delete_extracts=arguments.delete_extracts)
     print(f"Comparing {len(places):,} places in {', '.join(c.code for c in countries)} with {database}")
     run = ImportRun(
         source=source,
@@ -54,19 +60,24 @@ def run_source(countries: list[Country]) -> str:
     return " + ".join(region_source(region) for country in countries for region in country.geofabrik_regions)
 
 
-def extract_countries(countries: list[Country]) -> tuple[list[Place], str | None]:
+def extract_countries(countries: list[Country], *, delete_extracts: bool = False) -> tuple[list[Place], str | None]:
     """Every country's places, and when the oldest extract's data was cut. A place in two countries' extracts
-    (they overlap a little at borders) belongs to the first, so ownership doesn't change from run to run."""
+    (they overlap a little at borders) belongs to the first, so ownership doesn't change from run to run.
+    delete_extracts deletes each download once it's cut down, so 22 US states never fill a runner's disk."""
     places_by_id: dict[str, Place] = {}
     timestamps = []
     for country in countries:
-        paths = []
+        paths, trail_paths = [], []
         for region in country.geofabrik_regions:
             extract = download_region_extract(region)
             print(f"Extract: {extract.path} (OSM data up to {extract.source_timestamp or 'an unknown time'})")
             timestamps.append(extract.source_timestamp)
             paths.append(filter_to_places_and_boundary(extract, country))
-        country_places = extract_places(paths, country)
+            if country.corridor:
+                trail_paths.append(cut_corridor_trails(extract, country.corridor))
+            if delete_extracts:
+                extract.path.unlink()
+        country_places = extract_places(paths, country, trail_paths)
         print(f"{country.code}: {len(country_places):,} places")
         for place in country_places:
             places_by_id.setdefault(place.id, place)
@@ -130,6 +141,11 @@ def _parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         "the next run carries on",
     )
     parser.add_argument("--dry-run", action="store_true", help="print what would change, without writing anything")
+    parser.add_argument(
+        "--delete-extracts",
+        action="store_true",
+        help="delete each downloaded extract once it's cut down (saves disk on CI; the next run downloads it again)",
+    )
     parser.add_argument(
         "--only-if-due",
         action="store_true",
