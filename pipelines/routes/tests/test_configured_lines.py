@@ -1,0 +1,108 @@
+"""Configured routes whose OSM relation doesn't match the official walk: cut at the official ends, loops started
+at the official start, a route continued along another, and variants left out or named from their ends."""
+
+from dataclasses import replace
+
+import pytest
+
+from hiking_routes.config import Exclusion, NamedPoint
+
+from .dem_fixtures import write_dem
+from .osm_fixtures import LAT, OsmFixture, configured_route
+from .run_fixtures import build_test_run, osm_for_test_way
+
+METRES_PER_0_001_DEGREES = 70  # along the fixtures' line of latitude
+
+
+@pytest.fixture
+def sampler(tmp_path):
+    return write_dem(tmp_path / "dem.tif", lambda lons: 100 + 0 * lons)
+
+
+def rows_by_slug(osm, tmp_path, sampler, routes) -> dict:
+    output, _ = build_test_run(osm, tmp_path, sampler, routes=routes)
+    return {row.slug: row for row in output.rows}
+
+
+def test_a_route_can_be_cut_at_its_official_ends(tmp_path, sampler):
+    route = replace(
+        configured_route(),
+        start=NamedPoint("Official start", 0.002, LAT),
+        end=NamedPoint("Official end", 0.008, LAT),
+        cut_at_ends=True,
+    )
+    osm = osm_for_test_way()
+    osm.path_along(10, 500, [0.000, 0.001, 0.002, 0.003, 0.004, 0.005])  # vertices to cut at
+    osm.path_along(11, 600, [0.005, 0.006, 0.007, 0.008, 0.009, 0.010])
+
+    rows = rows_by_slug(osm, tmp_path, sampler, [route])
+
+    assert rows["test-way"].distance_m == pytest.approx(6 * METRES_PER_0_001_DEGREES, rel=0.02)
+    assert rows["test-way"].min_lon == pytest.approx(0.002)
+    assert rows["test-way"].max_lon == pytest.approx(0.008)
+
+
+def test_without_the_flag_the_whole_relation_is_kept(tmp_path, sampler):
+    route = replace(configured_route(), start=NamedPoint("Official start", 0.002, LAT))
+
+    rows = rows_by_slug(osm_for_test_way(), tmp_path, sampler, [route])
+
+    assert rows["test-way"].distance_m == pytest.approx(10 * METRES_PER_0_001_DEGREES, rel=0.02)
+
+
+def a_square_loop() -> OsmFixture:
+    """A loop round a square: south side drawn west to east from (0, LAT), then up, back and down."""
+    osm = OsmFixture()
+    corners = [(0.0, LAT), (0.004, LAT), (0.004, LAT + 0.004), (0.0, LAT + 0.004)]
+    for node_id, (lon, lat) in enumerate(corners, start=1):
+        osm.node(node_id, lon, lat)
+    osm.way(10, [1, 2, 3, 4, 1])
+    osm.relation(1, [("w", 10, "")], type="route", route="hiking", network="rwn", name="Test Loop", roundtrip="yes")
+    return osm
+
+
+def test_a_loop_starts_at_its_official_start(tmp_path, sampler):
+    start = NamedPoint("Official start", 0.004, LAT + 0.004)  # the north-east corner
+    route = replace(configured_route(slug="test-loop"), start=start, end=start)
+
+    output, files = build_test_run(a_square_loop(), tmp_path, sampler, routes=[route])
+
+    geometry = (files.objects_root / output.rows[0].geometry_key).read_text()
+    assert '"coordinates":[[[0.004,51.004]' in geometry.replace(" ", "")
+    assert output.rows[0].distance_m == pytest.approx(2 * 280 + 2 * 445, rel=0.01)  # the whole loop, once
+
+
+def test_a_route_can_continue_along_another_to_its_end(tmp_path, sampler):
+    osm = osm_for_test_way()
+    osm.path_along(30, 300, [0.000, 0.003, 0.005])  # a feeder route joining Test Way halfway along
+    osm.relation(20, [("w", 30, "")], type="route", route="hiking", network="nwn", name="Feeder Way")
+    feeder = replace(
+        configured_route(relation_id=20, slug="feeder-way"),
+        end=NamedPoint("Test Way's end", 0.01, LAT),
+        continues_along="test-way",
+    )
+
+    rows = rows_by_slug(osm, tmp_path, sampler, [configured_route(), feeder])
+
+    assert rows["feeder-way"].distance_m == pytest.approx(rows["test-way"].distance_m, rel=0.02)
+    assert rows["feeder-way"].piece_count == 1
+    assert rows["feeder-way"].max_lon == pytest.approx(0.01)
+
+
+def test_an_excluded_variant_is_left_out_of_its_family(tmp_path, sampler):
+    output, _ = build_test_run(osm_for_test_way(), tmp_path, sampler, exclusions=[Exclusion(4, "every alternative")])
+
+    assert sorted(row.slug for row in output.rows) == ["test-way", "test-way-east", "test-way-west"]
+
+
+def test_an_unnamed_variant_is_named_from_where_it_runs(tmp_path, sampler):
+    osm = osm_for_test_way()
+    members, tags = osm.relations[4]
+    osm.relations[4] = (
+        members,
+        {key: value for key, value in tags.items() if key != "name"} | {"from": "Ontón", "to": "Miono"},
+    )
+
+    rows = rows_by_slug(osm, tmp_path, sampler, [configured_route()])
+
+    assert rows["test-way-onton-miono"].name == "Test Way: Ontón \u2013 Miono"

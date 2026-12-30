@@ -15,6 +15,7 @@ import shapely
 
 from .discovery import RoutePlan
 from .geo import MetricProjection, geodesic_distance_m
+from .line_ends import configured_line
 from .osm_model import LonLat, OsmRelation, OsmRouteData, OsmWay
 from .stitching import StitchedLine, collect_route_members, stitch_ways
 
@@ -66,6 +67,8 @@ def stitch_route_family(plan: RoutePlan, data: OsmRouteData) -> RouteFamily:
     route = _stitch_relation(plan.relation_id, "route", data, start)
     if not route.line.pieces:
         raise UnjoinableRouteError(f"relation {plan.relation_id} has no ways to stitch")
+    if plan.configured:
+        route.line = configured_line(route.line, plan.configured)
     along_route = _PositionAlong(route.line)
     stages = [stage for rid in plan.stage_ids if (stage := _stitch_along(rid, "stage", data, along_route))]
     variants = [variant for rid in plan.variant_ids if (variant := _stitch_along(rid, "variant", data, along_route))]

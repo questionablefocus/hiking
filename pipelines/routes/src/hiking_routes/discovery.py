@@ -84,6 +84,9 @@ def plan_run(config: RunConfig, relations: dict[int, OsmRelation], *, discover: 
         overrides = configured.get(rid)
         if overrides:
             variant_ids = list(dict.fromkeys([*variant_ids, *overrides.variant_relation_ids]))
+        # An excluded stage or variant is left out of its family too, e.g. a relation bundling every alternative.
+        stage_ids = [child for child in stage_ids if child not in excluded]
+        variant_ids = [child for child in variant_ids if child not in excluded]
         routes.append(RoutePlan(rid, stage_ids, variant_ids, overrides))
     return RunPlan(routes, sorted(excluded.values(), key=lambda exclusion: exclusion.relation_id))
 

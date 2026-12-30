@@ -15,12 +15,22 @@ on:
       - "fixtures/seed/routes/**"
       - ".github/workflows/routes-pipeline.yml"
   schedule:
-    # Weekly import into production, Mondays 05:17 UTC (an hour after the places import, so it can reuse the UK
-    # extract that run cached). Each run writes at most max_rows_written D1 rows; changes beyond that wait for the
-    # next run. A run with nothing to change only reads. Preview is never imported on a schedule.
+    # Weekly imports into production, one config a day so they never share a day's write budget:
+    # - Mondays 05:17 UTC, the UK (pilot-routes.json), an hour after the places import, so it can reuse the UK
+    #   extract that run cached;
+    # - Tuesdays 05:17 UTC, the routes abroad (international-routes.json: the Caminos and the Tour du Mont Blanc).
+    # Each run writes at most max_rows_written D1 rows; changes beyond that wait for the next run. A run owns only
+    # the routes in its config's countries. A run with nothing to change only reads. Preview is never imported
+    # on a schedule.
     - cron: "17 5 * * 1"
+    - cron: "17 5 * * 2"
   workflow_dispatch:
     inputs:
+      config:
+        description: Which routes to import
+        type: choice
+        options: [pilot-routes.json, international-routes.json]
+        default: pilot-routes.json
       target:
         description: Where to import the routes
         type: choice
@@ -70,7 +80,7 @@ jobs:
       - run: uv run pytest
 
   import:
-    name: Import UK routes (${{ inputs.target || 'production' }})
+    name: Import routes (${{ inputs.target || 'production' }}, ${{ inputs.config || (github.event.schedule == '17 5 * * 2' && 'international-routes.json') || 'pilot-routes.json' }})
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: check
     runs-on: ubuntu-latest
@@ -84,6 +94,7 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       TARGET: ${{ inputs.target || 'production' }}
+      CONFIG: ${{ inputs.config || (github.event.schedule == '17 5 * * 2' && 'international-routes.json') || 'pilot-routes.json' }}
       PYTHONUNBUFFERED: "1" # so log timestamps show when each step happened
     steps:
       - uses: actions/checkout@v7
@@ -97,20 +108,33 @@ jobs:
           enable-cache: true
       - name: Install osmium-tool and GDAL
         run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool gdal-bin
-      - name: Look up the extract's checksum
+      - name: Look up the extracts' checksums
         id: extract
         run: |
-          url=$(jq -er '.extracts | if length == 1 then .[0].url else error("cache only knows one extract") end' pipelines/routes/pilot-routes.json)
-          echo "path=$CACHE_DIR/osm/${url##*/}" >> "$GITHUB_OUTPUT"
-          echo "md5=$(curl --fail --silent --show-error --location "$url.md5" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      # Keyed on Geofabrik's checksum: a weekly run always gets a fresh extract, but a retry the same day doesn't.
-      # The places import caches the same file under its own key, so fall back to that.
+          config="pipelines/routes/$CONFIG"
+          paths=""
+          md5s=""
+          for url in $(jq -er '.extracts[].url' "$config"); do
+            paths+="$CACHE_DIR/osm/${url##*/}"$'\n'
+            md5s+="$(curl --fail --silent --show-error --location "$url.md5" | cut -d' ' -f1) "
+          done
+          {
+            echo "paths<<END_OF_PATHS"
+            printf '%s' "$paths"
+            echo "END_OF_PATHS"
+            echo "key=routes-osm-${CONFIG%.json}-$(printf '%s' "$md5s" | sha256sum | cut -c1-16)"
+            # The places import caches the UK extract under its own key, so a UK-only config falls back to that.
+            if [ "$(jq '.extracts | length' "$config")" = 1 ] && [[ "$paths" == *"/united-kingdom-latest.osm.pbf"* ]]; then
+              echo "fallback=places-osm-united-kingdom-${md5s% }"
+            fi
+          } >> "$GITHUB_OUTPUT"
+      # Keyed on Geofabrik's checksums: a weekly run always gets fresh extracts, but a retry the same day doesn't.
       - uses: actions/cache/restore@v6
         id: cached-extract
         with:
-          path: ${{ steps.extract.outputs.path }}
-          key: routes-osm-united-kingdom-${{ steps.extract.outputs.md5 }}
-          restore-keys: places-osm-united-kingdom-${{ steps.extract.outputs.md5 }}
+          path: ${{ steps.extract.outputs.paths }}
+          key: ${{ steps.extract.outputs.key }}
+          restore-keys: ${{ steps.extract.outputs.fallback }}
       # Copernicus tiles never change. Restore the latest set; it's saved again only when routes reach new tiles.
       - uses: actions/cache/restore@v6
         id: cached-tiles
@@ -124,15 +148,15 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run || false }}
           MAX_ROWS_WRITTEN: ${{ inputs.max_rows_written || 20000 }}
         run: |
-          arguments=(--config pilot-routes.json --target "$TARGET" --max-rows-written "$MAX_ROWS_WRITTEN")
+          arguments=(--config "$CONFIG" --target "$TARGET" --max-rows-written "$MAX_ROWS_WRITTEN")
           if [ "$DRY_RUN" = "true" ]; then arguments+=(--dry-run); fi
           uv sync --locked && uv run routes-import "${arguments[@]}"
       # Saved even when the import fails (e.g. a D1 error), which is exactly when a retry would want them.
       - uses: actions/cache/save@v6
         if: always() && steps.cached-extract.outputs.cache-matched-key == ''
         with:
-          path: ${{ steps.extract.outputs.path }}
-          key: routes-osm-united-kingdom-${{ steps.extract.outputs.md5 }}
+          path: ${{ steps.extract.outputs.paths }}
+          key: ${{ steps.extract.outputs.key }}
       - name: Name the tile set
         id: tiles
         if: always()

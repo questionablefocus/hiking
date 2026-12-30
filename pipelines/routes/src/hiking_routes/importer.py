@@ -14,6 +14,7 @@ from .download import download_verified
 from .elevation import build_profile
 from .extract import DownloadedExtract, cut_run_relations, read_route_relations
 from .geo import geodesic_distance_m
+from .line_ends import continued_along
 from .osm_model import OsmRouteData, OsmWay, extract_timestamp, load_route_data, utc_iso
 from .quality import QualityInputs, quality_report
 from .r2_objects import R2Object, route_objects, write_objects
@@ -24,6 +25,7 @@ from .route_rows import RouteRow, build_route_row, route_id
 from .slugs import CONFIGURED_TIER, DISCOVERED_TIER, SlugRequest, assign_slugs
 
 ENDS_WARNING_M = 1000
+EN_DASH = "\u2013"
 
 CountriesByWay = Mapping[int, Iterable[str]]  # way ID → the countries of the extracts it's in
 
@@ -94,9 +96,24 @@ def stitch_families(plan: RunPlan, data: OsmRouteData) -> tuple[list[RouteFamily
             reason = f"mostly holes: {line.length_m / 1000:.1f} km walked, {line.total_gap_m / 1000:.1f} km missing"
             failed.append(Exclusion(route_plan.relation_id, reason, family.route.relation.tags.get("name")))
             continue
-        _warn_if_ends_are_off(family)
         families.append(family)
+    _continue_along_configured_routes(families)
+    for family in families:
+        _warn_if_ends_are_off(family)
     return families, failed
+
+
+def _continue_along_configured_routes(families: list[RouteFamily]) -> None:
+    """Routes the config says continue along another (the Norte and the Primitivo, on along the Camino Francés to
+    Santiago) get the rest of that route's line after their own."""
+    by_slug = {family.plan.configured.slug: family for family in families if family.plan.configured}
+    for family in families:
+        target_slug = family.plan.configured.continues_along if family.plan.configured else None
+        if target_slug is None:
+            continue
+        if target_slug not in by_slug:
+            raise LookupError(f"{family.plan.configured.slug} continues along {target_slug}, which isn't in the run")
+        family.route.line = continued_along(family.route.line, by_slug[target_slug].route.line)
 
 
 def measure_families(
@@ -173,7 +190,7 @@ def _slug_requests(families: list[RouteFamily], names: dict[int, str]) -> list[S
 
 def _name(member: StitchedRelation, family: RouteFamily) -> str:
     """The OSM name; for a route without one, the config's name or the ref; for a stage or variant without one,
-    its route's name and the relation ID."""
+    its route's name and where it runs (its from and to tags), or else its relation ID."""
     tags = member.relation.tags
     if tags.get("name"):
         return tags["name"]
@@ -185,6 +202,8 @@ def _name(member: StitchedRelation, family: RouteFamily) -> str:
     )
     if member.kind == "route":
         return route_name
+    if tags.get("from") and tags.get("to"):
+        return f"{route_name}: {tags['from']} {EN_DASH} {tags['to']}"
     return f"{route_name} ({member.kind} {member.relation.id})"
 
 
