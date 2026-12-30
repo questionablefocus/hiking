@@ -1,16 +1,22 @@
 import { useMemo, useState } from "react";
-import { data, Link, useLoaderData } from "react-router";
+import { data, Form, isRouteErrorResponse, Link, redirect, useLoaderData, useLocation } from "react-router";
 
 import { HikingMap } from "~/components/HikingMap";
 import { PlanPage } from "~/components/planner/PlanPage";
 import { PlanSummary } from "~/components/planner/PlanSummary";
 import { TripExports } from "~/components/planner/TripExports";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
-import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
+import { TextLink } from "~/components/TextLink";
+import { TextPage } from "~/components/TextPage";
+import { SAVED_PLAN_CACHE_CONTROL } from "~/lib/cache-control";
 import { useDistanceUnits } from "~/lib/distance-units";
 import { formatDate, formatDistance } from "~/lib/format";
 import { placeName } from "~/lib/place-data";
-import { findSavedPlan, renderSavedPlan } from "~/lib/saved-plans.server";
+import { isWithinPlanCreationLimit } from "~/lib/plan-creation-limit.server";
+import { planExists, SHOWS_PLAN_HEADER } from "~/lib/plan-existence.server";
+import { copyPlanTo, deleteOwnedPlan, findStoredPlan, renderSavedPlan } from "~/lib/saved-plans.server";
+import { sessionContext } from "~/lib/session-context";
+import { requireSignedInPostFromThisSite } from "~/lib/signed-in-post.server";
 import { plannedTripGpx } from "~/lib/trip-gpx";
 import { tripOverlayOfDays } from "~/lib/trip-overlay";
 import {
@@ -30,24 +36,69 @@ import type { Route } from "./+types/saved-plan";
 /** How many starred places a link preview names before "and N more". */
 const PLACES_NAMED_IN_DESCRIPTION = 4;
 
-export async function loader({ params, request }: Route.LoaderArgs) {
-  const saved = await findSavedPlan(params.id);
-  const rendered = saved ? await renderSavedPlan(saved) : null;
-  if (!saved || !rendered) throw data(null, { status: 404 });
+/**
+ * Who's looking at the plan: its `owner` (it's in their My plans, and theirs to delete), a signed-in `visitor` (who can
+ * save a copy), or someone `signed-out`, whose page is the same as everyone's, so the page cache can keep it.
+ */
+type Viewer = "owner" | "visitor" | "signed-out";
+
+function viewerOf(ownerAccountId: string | null, accountId: string | undefined): Viewer {
+  if (!accountId) return "signed-out";
+  return ownerAccountId === accountId ? "owner" : "visitor";
+}
+
+export async function loader({ params, request, context }: Route.LoaderArgs) {
+  const stored = await findStoredPlan(params.id);
+  const rendered = stored ? await renderSavedPlan(stored.plan) : null;
+  if (!stored || !rendered) throw data(null, { status: 404 });
   return data(
     {
       id: params.id,
-      saved,
+      saved: stored.plan,
+      viewer: viewerOf(stored.ownerAccountId, context.get(sessionContext)?.accountId),
       route: rendered.route,
       days: rendered.days,
       pageUrl: new URL(`/plans/${params.id}`, request.url).href,
     },
-    { headers: { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
+    { headers: { "Cache-Control": SAVED_PLAN_CACHE_CONTROL, [SHOWS_PLAN_HEADER]: params.id } },
   );
 }
 
 export function headers({ loaderHeaders }: Route.HeadersArgs): Headers {
   return loaderHeaders;
+}
+
+/** "Delete plan": the owner's own plan, once confirmed, so its link stops working for everyone. */
+async function deletePlan(planId: string, accountId: string, form: FormData): Promise<Response> {
+  if (form.get("confirm") !== "yes")
+    throw data("Tick the box to confirm you want to delete the plan.", { status: 400 });
+  if (await deleteOwnedPlan(planId, accountId)) return redirect("/my-plans");
+  if (await planExists(planId)) throw data("Only the plan's owner can delete it.", { status: 403 });
+  throw data(null, { status: 404 });
+}
+
+/** "Save a copy to My plans": copies the plan, as it is, to the person's account and opens the copy. */
+async function saveACopy(planId: string, accountId: string): Promise<Response> {
+  if (!(await isWithinPlanCreationLimit({ accountId }))) {
+    throw data("Too many plans saved just now. Try again in a minute.", { status: 429 });
+  }
+  const copyId = await copyPlanTo(planId, accountId);
+  if (!copyId) throw data(null, { status: 404 });
+  return redirect(`/plans/${copyId}`);
+}
+
+/** A signed-in person's changes to a plan, from its page: deleting their own, or saving a copy of anyone's. */
+export async function action({ params, request, context }: Route.ActionArgs) {
+  const session = requireSignedInPostFromThisSite(request, context);
+  const form = await request.formData();
+  switch (form.get("intent")) {
+    case "delete":
+      return deletePlan(params.id, session.accountId, form);
+    case "save-copy":
+      return saveACopy(params.id, session.accountId);
+    default:
+      throw data("That isn't something you can do to a plan.", { status: 400 });
+  }
 }
 
 /**
@@ -80,13 +131,62 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
   ];
 }
 
+const SECONDARY_BUTTON_CLASS_NAME =
+  "flex min-h-11 flex-1 items-center justify-center rounded-lg border border-stone-300 px-3 font-semibold text-stone-800 hover:bg-stone-100";
+const DELETE_BUTTON_CLASS_NAME =
+  "flex min-h-11 items-center justify-center rounded-lg border border-red-700 px-3 font-semibold text-red-700 hover:bg-red-50";
+
+/** Deleting your own plan, behind a confirmation tick. */
+function DeletePlan() {
+  return (
+    <details className="text-sm text-stone-700">
+      <summary className="cursor-pointer font-semibold text-stone-800">Delete this plan</summary>
+      <Form method="post" className="mt-2 space-y-2">
+        <input type="hidden" name="intent" value="delete" />
+        <label className="flex items-start gap-2">
+          <input type="checkbox" name="confirm" value="yes" required className="mt-1" />
+          Yes, delete it. Its link will stop working for everyone.
+        </label>
+        <button type="submit" className={DELETE_BUTTON_CLASS_NAME}>
+          Delete plan
+        </button>
+      </Form>
+    </details>
+  );
+}
+
+/** Where the plan stands for a signed-in person: in their My plans (and theirs to delete), or theirs to copy. */
+function MyPlansStatus({ viewer }: { viewer: Viewer }) {
+  if (viewer === "owner") {
+    return (
+      <div className="space-y-2 print:hidden">
+        <p className="text-sm text-stone-700">
+          In <TextLink href="/my-plans">My plans</TextLink>
+        </p>
+        <DeletePlan />
+      </div>
+    );
+  }
+  if (viewer === "visitor") {
+    return (
+      <Form method="post" className="flex print:hidden">
+        <input type="hidden" name="intent" value="save-copy" />
+        <button type="submit" className={SECONDARY_BUTTON_CLASS_NAME}>
+          Save a copy to My plans
+        </button>
+      </Form>
+    );
+  }
+  return null;
+}
+
 function CopyLinkButton({ url }: { url: string }) {
   const [isCopied, setIsCopied] = useState(false);
   return (
     <button
       type="button"
       onClick={() => navigator.clipboard.writeText(url).then(() => setIsCopied(true))}
-      className="flex min-h-11 flex-1 items-center justify-center rounded-lg border border-stone-300 px-3 font-semibold text-stone-800 hover:bg-stone-100"
+      className={SECONDARY_BUTTON_CLASS_NAME}
     >
       {isCopied ? "Link copied" : "Copy link"}
     </button>
@@ -94,7 +194,7 @@ function CopyLinkButton({ url }: { url: string }) {
 }
 
 export default function SavedPlan() {
-  const { id, saved, route, days: outlines, pageUrl } = useLoaderData<typeof loader>();
+  const { id, saved, viewer, route, days: outlines, pageUrl } = useLoaderData<typeof loader>();
   const [units] = useDistanceUnits();
   const routesOnMap = useMemo(() => [route], [route]);
   const routeLines = useRouteLines(routesOnMap);
@@ -158,6 +258,7 @@ export default function SavedPlan() {
           Edit a copy
         </Link>
       </div>
+      <MyPlansStatus viewer={viewer} />
       <PlanSummary days={days} starred={starred} />
       {routeProfile && locator && dayStats && (
         <TripExports
@@ -177,5 +278,36 @@ export default function SavedPlan() {
         />
       )}
     </PlanPage>
+  );
+}
+
+/**
+ * A plan link that leads nowhere (the plan was deleted by its owner, or there never was one), or a change to the plan
+ * that couldn't be made, with what to do about it.
+ */
+export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  const { pathname } = useLocation();
+  if (!isRouteErrorResponse(error)) throw error;
+  if (error.status === 404) {
+    return (
+      <TextPage>
+        <h2 className="text-2xl font-bold text-stone-900">This plan was deleted, or doesn&apos;t exist</h2>
+        <p>Its owner may have deleted it, or the link may be wrong.</p>
+        <p>
+          <TextLink href="/">Find a route to plan a trip on</TextLink>
+        </p>
+      </TextPage>
+    );
+  }
+  return (
+    <TextPage>
+      <h2 className="text-2xl font-bold text-stone-900">That didn&apos;t work</h2>
+      <p>{typeof error.data === "string" ? error.data : "Something went wrong. Please try again."}</p>
+      <p>
+        <TextLink href={pathname} reloadDocument>
+          Back to the plan
+        </TextLink>
+      </p>
+    </TextPage>
   );
 }

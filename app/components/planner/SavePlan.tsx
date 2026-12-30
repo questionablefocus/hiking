@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
+import { useAccount } from "~/lib/account";
 import type { SavePlanRequest } from "~/lib/saved-plan";
 import type { StarredPlace, TripInputs } from "~/lib/trip-plan";
 
@@ -38,6 +39,19 @@ function loadTurnstile(): Promise<TurnstileApi> {
     document.head.appendChild(script);
   });
   return turnstileScript;
+}
+
+/**
+ * What happens to a saved plan: anyone with the link can see it, it can't be changed, and signed in, it's kept in My
+ * plans. (Signed out, it doesn't suggest signing in first: signing in reloads the page, which would lose the plan.)
+ */
+function AboutSavedPlans({ isSignedIn }: { isSignedIn: boolean }) {
+  return (
+    <p className="text-xs text-stone-600">
+      Anyone with the link can see the plan. {isSignedIn && "It's kept in My plans. "}A saved plan can't be changed:
+      editing it saves a new copy.
+    </p>
+  );
 }
 
 type SaveState = { step: "idle" } | { step: "checking" } | { step: "saving" } | { step: "failed"; message: string };
@@ -94,6 +108,7 @@ export function SavePlan({
 }) {
   const navigate = useNavigate();
   const [state, setState] = useState<SaveState>({ step: "idle" });
+  const account = useAccount();
 
   async function save(turnstileToken: string) {
     setState({ step: "saving" });
@@ -135,10 +150,7 @@ export function SavePlan({
         {state.step === "saving" && "Saving…"}
         {state.step === "failed" && state.message}
       </output>
-      <p className="text-xs text-stone-600">
-        Anyone with the link can see the plan. There are no accounts, so a saved plan can't be changed: editing it saves
-        a new copy.
-      </p>
+      <AboutSavedPlans isSignedIn={account.canSignIn && account.signedIn !== null} />
     </section>
   );
 }

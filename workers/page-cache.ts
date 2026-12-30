@@ -1,4 +1,5 @@
 import { currentDataVersion } from "../app/lib/data-version.server";
+import { planExists, SHOWS_PLAN_HEADER } from "../app/lib/plan-existence.server";
 import { carriesSessionCookie } from "../app/lib/session-cookie";
 import { isAdminRequest } from "./admin-gate";
 
@@ -12,6 +13,10 @@ import { isAdminRequest } from "./admin-gate";
  * its page may be personal (the account menu, "My plans"), and within 15 minutes of a check a signed-in page sets no
  * cookie, so the response alone can't tell. Signed-out visitors, who carry no session cookie, are served as before.
  * What browsers may keep follows the same rule (`forBrowsers`).
+ *
+ * A page showing a saved plan names it (`SHOWS_PLAN_HEADER`), and its kept copy is served only while the plan exists,
+ * checked on every hit (one row read), since its owner can delete it: a deleted plan stops at once everywhere, under
+ * whatever URL its page was kept.
  *
  * A page is kept under its URL, the deployed version and the data version (data-version.server.ts), so a deploy, an
  * import or a basemap refresh never serves an older page: it misses and renders afresh. Off in development, where
@@ -94,9 +99,16 @@ function asServed(cached: Response): Response {
 function forBrowsers(request: Request, response: Response): Response {
   if (API_PATH.test(new URL(request.url).pathname)) return response;
   const sent = new Response(response.body, response);
+  sent.headers.delete(SHOWS_PLAN_HEADER);
   if (carriesSessionCookie(request)) sent.headers.set("Cache-Control", SIGNED_IN_CACHE_CONTROL);
   else sent.headers.append("Vary", "Cookie");
   return sent;
+}
+
+/** Whether a kept copy can still be served: one showing a saved plan only while the plan exists. */
+async function isStillServable(kept: Response): Promise<boolean> {
+  const planId = kept.headers.get(SHOWS_PLAN_HEADER);
+  return planId === null || (await planExists(planId));
 }
 
 /**
@@ -125,7 +137,8 @@ async function servePageFromTheCache(
     cache = await caches.open(CACHE_NAME);
     key = pageCacheKey(request, env.VERSION_METADATA.id, await currentDataVersion());
     const cached = await cache.match(key);
-    if (cached) return asServed(cached);
+    if (cached && (await isStillServable(cached))) return asServed(cached);
+    if (cached) ctx.waitUntil(cache.delete(key));
   } catch (error) {
     console.warn("Page cache unavailable; rendering", error);
     return render(request);

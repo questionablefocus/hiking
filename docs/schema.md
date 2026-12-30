@@ -4,7 +4,7 @@ The D1 tables, by database. Migrations live in `migrations/<database>/` and are 
 
 ## core
 
-The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country, saved trip plans and route books live here. Migrations: [`0002_routes.sql`](../migrations/core/0002_routes.sql) and [`0003_routes_import.sql`](../migrations/core/0003_routes_import.sql), [`0004_route_slug_aliases.sql`](../migrations/core/0004_route_slug_aliases.sql), [`0005_routes_diff_load.sql`](../migrations/core/0005_routes_diff_load.sql), [`0006_plans.sql`](../migrations/core/0006_plans.sql), [`0007_route_local_names.sql`](../migrations/core/0007_route_local_names.sql) and [`0008_route_books.sql`](../migrations/core/0008_route_books.sql).
+The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country, saved trip plans and route books live here. Migrations: [`0002_routes.sql`](../migrations/core/0002_routes.sql) and [`0003_routes_import.sql`](../migrations/core/0003_routes_import.sql), [`0004_route_slug_aliases.sql`](../migrations/core/0004_route_slug_aliases.sql), [`0005_routes_diff_load.sql`](../migrations/core/0005_routes_diff_load.sql), [`0006_plans.sql`](../migrations/core/0006_plans.sql), [`0007_route_local_names.sql`](../migrations/core/0007_route_local_names.sql), [`0008_route_books.sql`](../migrations/core/0008_route_books.sql) and [`0009_plan_owners.sql`](../migrations/core/0009_plan_owners.sql).
 
 ### `routes`
 
@@ -125,7 +125,7 @@ Index `import_runs_dataset_finished_at (dataset, finished_at)`. The latest compl
 
 ### `plans`
 
-Saved trip plans from the multi-day planner (`/routes/<slug>/plan`), shared by link at `/plans/<id>`. Anonymous: there are no accounts, so nobody owns a plan. Editing a shared plan saves a new one; rows are only ever inserted. Written by `POST /api/plans`, which needs a Cloudflare Turnstile token and allows 10 saves a minute from one IP address. Migration: [`0006_plans.sql`](../migrations/core/0006_plans.sql).
+Saved trip plans from the multi-day planner (`/routes/<slug>/plan`), shared by link at `/plans/<id>`. A plan saved while signed in belongs to that account ("My plans"); one saved while signed out belongs to nobody. Editing a shared plan saves a new one, so rows are never updated, but an owner can delete theirs. Written by `POST /api/plans`, which needs a Cloudflare Turnstile token and allows 10 saves a minute from one IP address, and by "Save a copy to My plans" (`POST /plans/<id>`), which copies a row to the signed-in account (10 a minute per account). Migrations: [`0006_plans.sql`](../migrations/core/0006_plans.sql) and [`0009_plan_owners.sql`](../migrations/core/0009_plan_owners.sql).
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -135,6 +135,7 @@ Saved trip plans from the multi-day planner (`/routes/<slug>/plan`), shared by l
 | `version` | INTEGER | The version of the `plan` JSON format. Currently `2`. Version 1 plans, from the first planner, aren't shown any more (the page answers 404 for them). |
 | `plan` | TEXT (JSON) | The plan, below. |
 | `created_at`, `updated_at` | TEXT | ISO 8601 UTC. The same for now, since plans aren't edited in place. |
+| `owner_account_id` | TEXT, nullable | The account the plan was saved under: the shared Questionable Focus sign-in's account ID (`session.accountId`), never an email. Null for plans saved while signed out, which can't be claimed. Indexed with `created_at` (where set) for "My plans". |
 
 `plan`, version 2:
 

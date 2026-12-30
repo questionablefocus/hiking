@@ -1,4 +1,4 @@
-import { env, exports } from "cloudflare:workers";
+import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -9,7 +9,7 @@ import {
   signedInHeaders,
   type TokenOptions,
 } from "./support/access-tokens";
-import { deployedSettings, SITE } from "./support/site";
+import { deployedSettings, SITE, withSettings } from "./support/site";
 
 function base64UrlJson(value: unknown): string {
   return btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -18,17 +18,6 @@ const TWO_HOURS = 2 * 60 * 60;
 
 function fetchFromSite(path: string, init?: RequestInit, site = SITE) {
   return exports.default.fetch(`${site}${path}`, init);
-}
-
-/** Runs with some Worker settings changed, as if deployed with them, then puts them back. */
-async function withSettings<T>(settings: Partial<Record<keyof Env, string>>, run: () => Promise<T>): Promise<T> {
-  const before = Object.fromEntries(Object.keys(settings).map((name) => [name, env[name as keyof Env]]));
-  Object.assign(env, settings);
-  try {
-    return await run();
-  } finally {
-    Object.assign(env, before);
-  }
 }
 
 async function adminPageWith(options: TokenOptions) {

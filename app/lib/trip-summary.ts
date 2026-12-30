@@ -40,7 +40,12 @@ export function formatTripSummary(days: DayOutline[], units: DistanceUnits): str
 
 /** "8-day trip on the South Downs Way" */
 export function tripTitle(days: DayOutline[], routeName: string): string {
-  return `${days.length}-day trip on the ${routeName}`;
+  return tripTitleOf(days.length, routeName);
+}
+
+/** "8-day trip on the South Downs Way", from the number of days (walking and rest). */
+export function tripTitleOf(dayCount: number, routeName: string): string {
+  return `${dayCount}-day trip on the ${routeName}`;
 }
 
 /** Each walking day as distances along the route, for the profile's day bands. */

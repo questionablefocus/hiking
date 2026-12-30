@@ -24,3 +24,8 @@ export function accountOf(session: Session | null, canSignIn: boolean): Account 
   if (!session) return { canSignIn: true, signedIn: null };
   return { canSignIn: true, signedIn: { name: session.name ?? session.email, picture: session.picture } };
 }
+
+/** Where "Sign in" goes, to come back to `returnTo` (a path on hiking) once signed in. */
+export function signInPath(returnTo: string): string {
+  return `/auth/sign-in?return_to=${encodeURIComponent(returnTo)}`;
+}
