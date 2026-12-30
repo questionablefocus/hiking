@@ -62,16 +62,25 @@ function withoutRepeatedRoutes(entries: RouteBookEntry[]): RouteBookEntry[] {
   });
 }
 
-/** A published book and its routes, in order. Null for a draft or an unknown slug. */
-export async function findPublishedBook(slug: string): Promise<RouteBook | null> {
-  const publishedBookId = "SELECT id FROM route_books WHERE slug = ?1 AND status = 'published'";
+/** Which book to read: a published one by its slug, for the public page, or any by its ID, for the admin's preview. */
+type BookLookup = { publishedSlug: string } | { id: number };
+
+function bookCondition(lookup: BookLookup): { where: string; value: string | number } {
+  return "publishedSlug" in lookup
+    ? { where: "slug = ?1 AND status = 'published'", value: lookup.publishedSlug }
+    : { where: "id = ?1", value: lookup.id };
+}
+
+/** A book and the routes it can show, in order, or null if there's no such book. */
+async function findBook(lookup: BookLookup): Promise<RouteBook | null> {
+  const { where, value } = bookCondition(lookup);
   const [bookResult, routesResult] = await env.CORE_DB.batch([
-    env.CORE_DB.prepare(`SELECT slug, title, area, intro FROM route_books WHERE id = (${publishedBookId})`).bind(slug),
+    env.CORE_DB.prepare(`SELECT slug, title, area, intro FROM route_books WHERE ${where}`).bind(value),
     env.CORE_DB.prepare(
       `SELECT ${ROUTE_SUMMARY_COLUMNS}, route_book_routes.note FROM route_book_routes ${CURRENT_MAIN_ROUTE_JOIN}
-       WHERE route_book_routes.book_id = (${publishedBookId})
+       WHERE route_book_routes.book_id = (SELECT id FROM route_books WHERE ${where})
        ORDER BY route_book_routes.position`,
-    ).bind(slug),
+    ).bind(value),
   ]);
   const book = (bookResult.results as BookRow[])[0];
   if (!book) return null;
@@ -79,6 +88,16 @@ export async function findPublishedBook(slug: string): Promise<RouteBook | null>
   const routes = await routeSummariesFrom(routeRows);
   const entries = routes.map((route, index) => ({ route, note: routeRows[index].note }));
   return { ...book, entries: withoutRepeatedRoutes(entries) };
+}
+
+/** A published book and its routes, in order. Null for a draft or an unknown slug. */
+export function findPublishedBook(slug: string): Promise<RouteBook | null> {
+  return findBook({ publishedSlug: slug });
+}
+
+/** Any book, draft or published, as its public page would show it, for the admin's preview. */
+export function findBookForPreview(bookId: number): Promise<RouteBook | null> {
+  return findBook({ id: bookId });
 }
 
 /** The current slug of a published book that used to be at `oldSlug`, or null if none did. */
