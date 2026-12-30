@@ -13,7 +13,7 @@ import {
   nearestPointOnChunk,
   type RouteChunk,
 } from "./route-proximity";
-import { readRouteGeometry, readRouteProfile, type RouteFiles } from "./routes.server";
+import { readAlongRouteSection, readRouteGeometry, readRouteProfile, type RouteFiles } from "./routes.server";
 
 /** Short enough that a chunk's box (grown by the radius) holds little that isn't near the route. */
 const CHUNK_LENGTH_M = 7500;
@@ -114,7 +114,46 @@ function shownAttributesOf(attributes: Record<string, unknown>): Record<string, 
   );
 }
 
-async function loadRouteChunks(route: RouteFiles): Promise<RouteChunk[] | null> {
+/**
+ * Routes longer than this also have their line in sections of SECTION_LENGTH_M along it (the routes import's
+ * along_sections.py; docs/schema.md), so a lookup near one night's stop reads a few kilometres of line rather than
+ * parsing a 4,000 km trail's whole line and profile, which alone costs most of a free-plan Worker's 10 ms of CPU.
+ */
+const LONG_ROUTE_M = 200_000;
+const SECTION_LENGTH_M = 50_000;
+
+/** The chunks of the route a lookup needs: from the sections covering its stretch when it has them, else all. */
+async function loadRouteChunks(route: RouteFiles, query: PlacesQuery): Promise<RouteChunk[] | null> {
+  if (query.nearKm !== undefined && route.distanceM > LONG_ROUTE_M) {
+    const chunks = await loadSectionChunks(route, alongRangeOf(query));
+    if (chunks) return chunks;
+  }
+  return loadWholeRouteChunks(route);
+}
+
+/** Chunks from the sections covering `fromM` to `toM`, or null if any of them is missing. */
+async function loadSectionChunks(route: RouteFiles, [fromM, toM]: [number, number]): Promise<RouteChunk[] | null> {
+  const lastSection = Math.ceil(route.distanceM / SECTION_LENGTH_M) - 1;
+  const first = Math.max(0, Math.floor(fromM / SECTION_LENGTH_M));
+  const last = Math.min(lastSection, Math.floor(toM / SECTION_LENGTH_M));
+  const folder = route.geometryKey.slice(0, route.geometryKey.lastIndexOf("/"));
+  const sections = await Promise.all(
+    Array.from({ length: last - first + 1 }, (_, offset) =>
+      readAlongRouteSection(`${folder}/along/${first + offset}.json`),
+    ),
+  );
+  const found = sections.filter((section) => section !== null);
+  if (found.length < sections.length) return null;
+  return found.flatMap(({ pieces }) =>
+    chunkRouteLine(
+      pieces.map((piece) => piece.points),
+      pieces.map((piece) => piece.along_m),
+      CHUNK_LENGTH_M,
+    ),
+  );
+}
+
+async function loadWholeRouteChunks(route: RouteFiles): Promise<RouteChunk[] | null> {
   const [geometry, profile] = await Promise.all([
     readRouteGeometry(route.geometryKey),
     readRouteProfile(route.profileKey),
@@ -279,7 +318,7 @@ export async function placesAlongRouteJson(route: RouteFiles, query: PlacesQuery
     return cached;
   }
 
-  const chunks = await loadRouteChunks(route);
+  const chunks = await loadRouteChunks(route, query);
   if (!chunks) return null;
   const { places, rowsRead } = await queryPlacesAlongRoute(route, chunksBetween(chunks, ...alongRangeOf(query)), query);
   logPlacesLookup(route, query, { cache: "miss", rowsRead, places: places.length });
