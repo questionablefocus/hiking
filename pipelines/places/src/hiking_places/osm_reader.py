@@ -65,7 +65,16 @@ class _PlacesAndBoundaryHandler(osmium.SimpleHandler):
         self, osm_type: str, osm_id: int, category: str, tags, lon: float, lat: float, timestamp: datetime
     ) -> None:
         self.result.places.append(
-            place_from_osm(osm_type, osm_id, category, dict(tags), float(lon), float(lat), _utc_iso(timestamp))
+            place_from_osm(
+                osm_type,
+                osm_id,
+                category,
+                dict(tags),
+                float(lon),
+                float(lat),
+                _utc_iso(timestamp),
+                self.country.code,
+            )
         )
 
 

@@ -35,7 +35,12 @@ def main(argv: list[str] | None = None) -> None:
 
     database = places_database(country, arguments.target)
     print(f"Comparing {len(places):,} places with {database}")
-    run = ImportRun(source=extract.source, source_timestamp=extract.source_timestamp, started_at=started_at)
+    run = ImportRun(
+        source=extract.source,
+        source_timestamp=extract.source_timestamp,
+        started_at=started_at,
+        countries=(country.code,),
+    )
     report = load_places(
         database,
         places,

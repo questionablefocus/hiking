@@ -19,7 +19,7 @@ One row per route, stage or variant. Written only by the routes import job (`pip
 | `position` | INTEGER or NULL | 0-based order of a stage within its parent, in walking order. Variants may use it for display order. NULL for `kind = 'route'`. |
 | `source` | TEXT | Where the row came from: `osm`. |
 | `source_ref` | TEXT | The object in the source: `relation/<id>`. |
-| `countries` | TEXT (JSON array) | ISO 3166-1 alpha-2 codes, lower case, of the countries the route passes through, e.g. `["gb"]`. Tells the app which `places-<cc>` databases to query. |
+| `countries` | TEXT (JSON array) | ISO 3166-1 alpha-2 codes, lower case, of the countries the route passes through, e.g. `["gb"]` or `["es", "fr"]`: those of the Geofabrik extracts its ways were found in. |
 | `name` | TEXT | Route name (OSM `name`). |
 | `ref` | TEXT or NULL | Short reference (OSM `ref`), e.g. `SWCP`. |
 | `network` | TEXT or NULL | OSM `network`: `iwn`, `nwn`, `rwn` or `lwn` (international, national, regional, local). |
@@ -158,7 +158,7 @@ Saved trip plans from the multi-day planner (`/routes/<slug>/plan`), shared by l
 
 ## places
 
-One database per country: `places-<cc>` (`hiking-places-gb` in production, `hiking-preview-places-gb` for previews). Places to stay and other points of interest from OpenStreetMap, written only by the places import job (`pipelines/places`). Nothing here refers to routes.
+One database for every country: `hiking-places-gb` in production, `hiking-preview-places-gb` for previews. The `-gb` in the name is historical: the UK came first, and since D5 (decision 2026-12-29) the other countries share this database, each row marked with its `country`, because D1's free plan allows only 10 databases. Places to stay and other points of interest from OpenStreetMap, written only by the places import job (`pipelines/places`). Nothing here refers to routes.
 
 Migrations: [`migrations/places-gb/`](../migrations/places-gb/).
 
@@ -176,6 +176,7 @@ Migrations: [`migrations/places-gb/`](../migrations/places-gb/).
 | `attributes` | TEXT (JSON object) | Other useful OSM tags, keyed by tag name: `fee`, `capacity`, `opening_hours`, `phone`, `reservation`, `backcountry` and so on. Keys are absent rather than null. |
 | `imported_at` | TEXT | ISO 8601 UTC time of the import run that last changed the row. A run that finds a place unchanged doesn't rewrite it (D1 limits rows written), so this is when its data last changed, not the latest run; that's in `import_runs`. |
 | `source_updated_at` | TEXT, nullable | ISO 8601 UTC time the OSM object was last edited. |
+| `country` | TEXT | ISO 3166-1 alpha-2, lower case: the country whose import owns the row, e.g. `es`. An import reads, changes and deletes only its own countries' rows. Rows from before migration `0005` are `gb`. Queries don't need it: lookups are by position. |
 
 Index `places_category_lat_lon (category, lat, lon)` serves bounding-box lookups by category:
 
@@ -200,7 +201,7 @@ One row per import run that wrote to D1, so the `/data` page can say which extra
 | `source` | TEXT | The extract, e.g. `geofabrik:europe/united-kingdom`. |
 | `source_timestamp` | TEXT, nullable | ISO 8601 UTC time the extract's OSM data runs up to (the PBF's `osmosis_replication_timestamp`). |
 | `started_at`, `finished_at` | TEXT | ISO 8601 UTC. `started_at` is the `imported_at` of the rows the run changed. |
-| `row_count` | INTEGER | Rows in `places` after the run. |
+| `row_count` | INTEGER | Rows of the run's countries in `places` after the run. |
 | `status` | TEXT | `succeeded`: `places` now matches the extract. `partial`: the run hit its write budget and stopped, so `places` is part way between the previous data and this extract. The next run diffs again and carries on. Failed runs and dry runs aren't recorded. |
 | `pending_changes` | INTEGER | Changes the run found but left for a later run because of its write budget. `0` when `succeeded`. Added in `0004`; earlier rows have `0`. |
 

@@ -10,7 +10,7 @@ For each country (only `gb` so far, in `src/hiking_places/countries.py`):
 
 1. **Categorise.** Keeps the OSM objects whose tags match a category in `src/hiking_places/categories.py`: campsite (`tourism=camp_site`, not pitches), bothy, hut, hostel, guesthouse, hotel, water, shop, pub, cafe and station. Bus stops are left out for now.
 2. **Locate.** Points stay where they are. Areas (60% of places to stay) are stored at their centroid.
-3. **Clip to the country.** Geofabrik extracts include a buffer across borders, so places outside the country's OSM boundary (`boundary=administrative`, `admin_level=2`, `ISO3166-1=<CC>`, read from the same extract) are dropped. The extraction stops if that boundary is missing.
+3. **Clip to the country.** Geofabrik extracts include a buffer across borders, so places outside the country's OSM boundary (`boundary=administrative`, `admin_level=2`, `ISO3166-1=<CC>`, read from the same extract) are dropped. When that boundary can't be built, the run warns and keeps every place unclipped: a regional extract never holds the whole country's boundary, and Spain's and France's reach outside their extracts (maritime borders, overseas territories). Clipping removes under 0.5% of places where it works (`data-spike/d5/FINDINGS.md` §5).
 4. **Merge obvious duplicates.** Places with the same category and name (ignoring case and spacing) within 300 m become one. Shops and cafes must be within 50 m, because chains (Co-op, Costa) put same-named branches a few hundred metres apart. The one with the most detail survives, and it takes any website or attributes it lacks from the others. Unnamed places are never merged.
 5. **Keep the details.** `website` is the first of the `website`, `contact:website` and `url` tags. Other useful tags (fee, capacity, opening hours, phone, reservation, …) go in `attributes`.
 
@@ -38,7 +38,7 @@ A UK run takes about two minutes plus the download (2.3 GB):
 1. **Download** `europe/united-kingdom/united-kingdom-latest.osm.pbf` from Geofabrik into `$HIKING_DATA_CACHE/osm/` (default `~/.cache/hiking-data`). A cached copy is reused while it matches Geofabrik's published MD5.
 2. **Filter** it with `osmium tags-filter` down to candidate places and the boundary relation (about 25 s).
 3. **Extract** places as described above (about 20 s).
-4. **Diff** against what's live. The job reads every row of `places` in pages of 10,000, in `id` order (about 160,000 rows read for the UK, against D1's free 5 million a day), and compares each with the fresh run, ignoring `imported_at`. Attributes are compared as JSON objects, so key order doesn't matter. That gives three lists, each in `id` order:
+4. **Diff** against what's live. Every country shares one database (`hiking-places-gb`, a historical name), and each row has a `country`. A run reads, changes and deletes only its own countries' rows. The job reads them in pages of 10,000, in `id` order (about 160,000 rows read for the UK, against D1's free 5 million a day), and compares each with the fresh run, ignoring `imported_at`. Attributes are compared as JSON objects, so key order doesn't matter. That gives three lists, each in `id` order:
    - **deletes:** IDs in D1 that the run didn't see
    - **updates:** IDs in both whose stored columns differ, including `source_updated_at`, so any OSM edit to the object counts
    - **inserts:** IDs new to D1
