@@ -172,6 +172,12 @@ test.describe("on a phone", () => {
       await typeIntoField(distanceToday, "15");
       await expect(distanceToday).toHaveValue("15");
       await expectPageToStayPut(page, distanceToday);
+
+      await typeIntoField(distanceToday, "999");
+      const limit = day(page, 4).getByRole("status");
+      await expect(limit).toHaveText(/^At most /);
+      await expectPageToStayPut(page, distanceToday);
+      await expectPageToStayPut(page, limit);
     });
 
     await test.step("drag a day's end", async () => {

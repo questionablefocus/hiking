@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { DistanceUnits } from "~/lib/distance-units";
 import { formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
-import { SHORTEST_DAY_KM, type WalkingDayStats } from "~/lib/trip-plan";
+import { DAY_DISTANCE_STEP_KM, SHORTEST_DAY_KM, type WalkingDayStats } from "~/lib/trip-plan";
 import type { ElevationProfile } from "~/lib/walking-time";
 
 /** The shortest a day can be dragged to, and the least it leaves the next day. */
@@ -80,7 +80,7 @@ export function DayEndSlider({
         type="range"
         min={SHORTEST_DAY_M}
         max={Math.round(longestDistanceM)}
-        step={100}
+        step={DAY_DISTANCE_STEP_KM * 1000}
         value={Math.round(shownDistanceM)}
         onChange={(event) => setDraggedDistanceM(Number(event.target.value))}
         onPointerUp={commit}

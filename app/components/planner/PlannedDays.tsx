@@ -1,7 +1,13 @@
 import { DISTANCE_UNITS, type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
 import { formatDistance } from "~/lib/format";
 import { placeName } from "~/lib/place-data";
-import { type RestDayStats, restNightsOf, type StarredPlace, type WalkingDayStats } from "~/lib/trip-plan";
+import {
+  longestDayKm,
+  type RestDayStats,
+  restNightsOf,
+  type StarredPlace,
+  type WalkingDayStats,
+} from "~/lib/trip-plan";
 import { formatTripSummary } from "~/lib/trip-summary";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 import type { ElevationProfile } from "~/lib/walking-time";
@@ -101,32 +107,34 @@ function NightStop({
 }
 
 /**
- * Two ways to set how far a day goes, both re-splitting the days after it: drag along the day, or type a distance
- * in the units chosen (it changes the plan on Enter or leaving the field). Both reach as far as the next day's end,
- * less the shortest day.
+ * Two ways to set how far a day goes, both re-splitting the days after it. Dragging along the day reaches as far as
+ * the next day's end, less the shortest day. Typing a distance, in the units chosen, reaches as far as the end of the
+ * stretch, less the shortest day for each day after it; it changes the plan on Enter or leaving the field. Both move
+ * in DAY_DISTANCE_STEP_KM steps.
  */
 function DayEndControls({
   day,
-  longestDistanceM,
+  longestDragM,
   plan,
   units,
 }: {
   day: WalkingDayStats;
-  longestDistanceM: number;
+  longestDragM: number;
   plan: TripPlanState;
   units: DistanceUnits;
 }) {
   const setDistance = (distanceM: number) => plan.setDayDistance(day.walkingDayNumber, distanceM / 1000);
+  const longestTypedM = longestDayKm(plan.inputs, plan.inputs.days, day.walkingDayNumber) * 1000;
   return (
-    <div className="flex items-end gap-3 print:hidden">
+    <div className="flex items-start gap-3 print:hidden">
       <div className="min-w-0 flex-1">
-        <DayEndSlider day={day} longestDistanceM={longestDistanceM} units={units} onMove={setDistance} />
+        <DayEndSlider day={day} longestDistanceM={longestDragM} units={units} onMove={setDistance} />
       </div>
       <DistanceField
         label={`${DISTANCE_UNITS[units].abbreviation} today`}
         valueM={day.distanceM}
         minM={SHORTEST_DAY_M}
-        maxM={longestDistanceM}
+        maxM={longestTypedM}
         units={units}
         onCommit={setDistance}
         className="w-24 shrink-0"
@@ -158,7 +166,7 @@ function WalkingDayCard({
       {nextDay && (
         <DayEndControls
           day={day}
-          longestDistanceM={day.distanceM + nextDay.distanceM - SHORTEST_DAY_M}
+          longestDragM={day.distanceM + nextDay.distanceM - SHORTEST_DAY_M}
           plan={plan}
           units={units}
         />

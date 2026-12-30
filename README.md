@@ -34,7 +34,7 @@ Items marked *(built)* are live. The rest are planned.
 
 ### Multi-day planning
 - *(built)* Split a route (or part of it, either way round) into days: set the number of days or a distance a day (each sets the other), and add rest days. You decide where each day ends; the planner never picks for you. A rest day stays put when the days are re-split.
-- *(built)* Adjust by hand: drag a day's end along its profile, or type how far to walk that day (in km or miles), and the later days re-split evenly.
+- *(built)* Adjust by hand: drag a day's end along its profile (as far as the next day's end), or type how far to walk that day (in km or miles, as far as the end of the route leaves room for the days after it), and the later days re-split evenly. Both move in 100 m steps, and a typed distance that doesn't fit says what the limit is.
 - *(built)* A day-by-day itinerary: distance, climb, estimated time and a small elevation profile for each day. The days and nights show on the map and as bands on the route's elevation profile.
 - *(built)* Places near each night: switch on the kinds you want (campsites, hostels, water, pubs and so on) and the planner lists them near each night's stop, looked up only in a 3 km window around it. Star the ones you like; a starred place is kept with the plan as it was, and if the days change so no night is near it any more, it moves to "Other starred places" rather than being lost.
 - *(built)* Export a plan as GPX (one track with the nights and starred places as waypoints, or a track for each day) and print the itinerary.

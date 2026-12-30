@@ -1,14 +1,22 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { type DistanceUnits, DISTANCE_UNITS } from "~/lib/distance-units";
 import { distanceInUnits } from "~/lib/format";
 
 import { INPUT_CLASS_NAME } from "./form-styles";
 
+/** Why a typed number wasn't used, or null if it's within the limits. */
+function outOfRangeMessage(number: number, min: number, max: number | undefined): string | null {
+  if (number < min) return `At least ${min}`;
+  if (max !== undefined && number > max) return `At most ${max}`;
+  return null;
+}
+
 /**
  * A number someone types, showing the plan's value while they aren't typing. The plan changes on Enter or leaving
  * the field, not on each keystroke: typing "10" would otherwise re-split the trip into 1 day on the way. A number
- * outside `min` to `max` is ignored, and the field shows the plan's value again.
+ * outside `min` to `max` isn't used: the field shows the plan's value again, and says what the limit is until the
+ * next keystroke or the value changes.
  */
 export function NumberField({
   label,
@@ -29,15 +37,18 @@ export function NumberField({
   className?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const parsed = (text: string) => {
-    const number = Number(text);
-    return text.trim() !== "" && Number.isFinite(number) && number >= min && (max === undefined || number <= max)
-      ? number
-      : null;
-  };
+  // Kept with the value shown when the number was refused, so it goes once the value changes some other way.
+  const [rejection, setRejection] = useState<{ message: string; shownValue: number } | null>(null);
+  const rejectionMessage = rejection?.shownValue === value ? rejection.message : null;
+  const rejectionId = useId();
   const commitDraft = () => {
-    const number = draft === null ? null : parsed(draft);
-    if (number !== null) onCommit(number);
+    if (draft === null) return;
+    const number = Number(draft);
+    if (draft.trim() !== "" && Number.isFinite(number)) {
+      const message = outOfRangeMessage(number, min, max);
+      if (message === null) onCommit(number);
+      setRejection(message === null ? null : { message, shownValue: value });
+    }
     setDraft(null);
   };
   return (
@@ -50,13 +61,20 @@ export function NumberField({
         max={max}
         step={step}
         value={draft ?? String(value)}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          setRejection(null);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter") commitDraft();
         }}
         onBlur={commitDraft}
+        aria-describedby={rejectionMessage ? rejectionId : undefined}
         className={INPUT_CLASS_NAME}
       />
+      <output id={rejectionId} className="block text-sm text-red-700 empty:hidden">
+        {rejectionMessage}
+      </output>
     </label>
   );
 }
