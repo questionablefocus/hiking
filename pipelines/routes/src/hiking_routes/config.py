@@ -33,6 +33,9 @@ class ConfiguredRoute:
     # Walk the route stage by stage in the order its relation lists them, rather than by joining the nearest pieces:
     # the GM Ringway's first and last stages run side by side out of Manchester, which sends that the wrong way round.
     stages_in_member_order: bool = False
+    # Names to show for stages and variants, by relation ID, where OSM's are codes: the CDT's alternates are named
+    # from map codes ("CDT jn-GR Gila River Route"). OSM's name is kept as the part's local name.
+    part_names: dict[int, str] = field(default_factory=dict)
 
     def __post_init__(self):
         if self.stages_in_member_order and self.cut_at_ends:
@@ -113,6 +116,7 @@ def load_run_config(path: Path) -> RunConfig:
                 cut_at_ends=route.get("cut_at_ends", False),
                 continues_along=route.get("continues_along"),
                 stages_in_member_order=route.get("stages_in_member_order", False),
+                part_names={int(relation_id): name for relation_id, name in route.get("part_names", {}).items()},
             )
             for route in config["routes"]
         ],
