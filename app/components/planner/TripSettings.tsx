@@ -7,7 +7,7 @@ import type { TripPlanState } from "~/lib/use-trip-plan";
 
 import { INPUT_CLASS_NAME } from "../form-styles";
 import { DistanceField, NumberField } from "../NumberField";
-import { PlaceKindChips } from "../PlaceKindChips";
+import { PlaceKindChips, placeKindGroupsFor } from "../PlaceKindChips";
 
 const segmentClassName =
   "flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md px-2 text-center text-sm font-semibold text-stone-700 hover:bg-stone-100 has-checked:bg-accent-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-accent-600";
@@ -217,6 +217,7 @@ export function TripSettings({
         radiusM={plan.radiusM}
         onRadiusChange={plan.setRadiusM}
         units={units}
+        groups={placeKindGroupsFor(route.countries)}
       />
     </section>
   );
