@@ -324,6 +324,7 @@ In OSM, sections, links and alternatives are often separate relations, not membe
   - Otherwise → **alternative or link** (`variant`).
   - An overrides list handles exceptions, and each run produces a report.
 - [x] The main list shows main routes only. The route page lists stages and **"Alternatives and links"**. Child pages say "Part of [main route]". IDs and slugs stay unchanged.
+- [ ] The London LOOP's 24 sections are separate main routes, not stages of the London Outer Orbital Path. Their names don't extend the main route's name, so they need a name rule or overrides.
 
 **D5. First routes outside the UK: the Caminos to Santiago and the Tour du Mont Blanc** ✅ *(routes live; places loading until ~2027-01-08. PRs #104, #106, #110, #113, #117)*
 The first test of the global design:
@@ -446,12 +447,13 @@ The user decides; the app shows the options.
 - [x] Mobile layout tests on desktop, Android (Pixel 7) and iPhone Safari (iPhone 15).
 - [ ] Check keyboard behaviour on real phones; it can't be emulated.
 
-**A6. Route books + admin** *(in progress)*
-- [ ] `/admin` behind Cloudflare Access: one allowed admin (the user), signing in with an emailed one-time code. The Worker checks the Access JWT itself and refuses admin requests when Access isn't configured.
-- [ ] Create, edit and order route books: title, area, intro text and a hand-picked, ordered list of routes. Books are drafts until published. No cover images for now.
-- [ ] Public route book pages (`/books/:slug`, server-rendered) and a browse page (`/books`). Books reference routes by ID and are joined at query time; a route that has gone is skipped publicly and flagged in the admin.
-- [ ] Editing a book refreshes cached pages (it's part of the page cache's data version).
-- [ ] A few starter books seeded as unpublished drafts with suggested intros, for the user to edit and publish: England's National Trails, the Caminos to Santiago, London's Capital Ring and LOOP.
+**A6. Route books + admin** ✅ *(PRs #130–#135; drafts waiting for the user to publish)*
+- [x] `/admin` behind Cloudflare Access: one allowed admin (the user), signing in with an emailed one-time code. The Worker checks the Access JWT itself and refuses admin requests when Access isn't configured. Admins are added or removed under Zero Trust → Access → Applications → Hiking admin.
+- [x] Create, edit and order route books: title, area, intro text (plain text) and a hand-picked, ordered list of routes with a note each. Books are drafts until published, with a preview. No cover images for now.
+- [x] Public route book pages (`/books/:slug`, server-rendered) and a browse page (`/books`). Books reference routes by ID and are joined at query time; a route that has gone is skipped publicly and flagged in the admin. Old book slugs redirect.
+- [x] Editing a book refreshes cached pages: a trigger-maintained change counter is part of the page cache's data version.
+- [x] Starter drafts seeded: England's National Trails (15 routes; the Pennine Bridleway isn't in OSM as a walking route), the Caminos to Santiago (6), London's Capital Ring and LOOP (2).
+- [ ] The user edits and publishes the starter books.
 
 ### Later
 - **Accounts:** saved plans and "My plans" (provider to decide then). Also remembered place-type preferences (A3.1).
@@ -473,6 +475,9 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 > Answer:
 
 **Q35. Places outside the UK:** on the free plan, new countries start with places to stay plus water only, because shops, cafés and pubs are most of the rows. OK?
+> Answer:
+
+**Q36. A map on route book pages?** Book pages are ordinary scrolling pages for now. A map of the book's routes would reuse the overview route lines (no extra D1 reads) and make them map pages.
 > Answer:
 
 ---
