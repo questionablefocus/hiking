@@ -13,8 +13,9 @@ It's for anyone from occasional day hikers to experienced long-distance walkers.
 Items marked *(built)* are live. The rest are planned.
 
 ### Trail discovery
-- *(built)* Browse official, waymarked hiking routes on a map, or search by route name.
-- *(built)* Filter by distance, total ascent and route type (loop or linear).
+- *(built)* Browse official, waymarked hiking routes on a map, or search by route name. The map draws every main route at once (national and international trails bold, regional ones lighter until you zoom in), and the list follows the map: national trails first, then by name, 50 at a time with "Show more".
+- *(built)* Filter by distance, total ascent, trails (national or regional) and route type (loop or linear).
+- *(built)* Browsing costs no database reads: the routes import writes an overview of every main route (summaries and lines simplified to 50 m) to R2, which the page fetches once per visit and filters in the browser. Moving the map sends no requests.
 - Filter by difficulty, and tell point-to-point from out-and-back routes.
 - *(Bonus, later)* Show which trails suit cycling or mountain biking.
 
@@ -60,7 +61,7 @@ Everything runs on Cloudflare:
 | Web app and API | Workers: React Router v8 with server-rendered pages and API routes |
 | Routes, plans, route books | D1: one global `core` database |
 | Places to stay and other points of interest | D1: one database per country |
-| Route geometry, elevation profiles, map tiles (PMTiles) | R2 |
+| Route geometry, elevation profiles, the browsing overview, map tiles (PMTiles) | R2 |
 | Admin tool (route books) | Cloudflare Access |
 | Response caching | The Cache API (free on the Workers Free plan, unlike KV writes) |
 
@@ -119,11 +120,11 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 
 Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`, walking time and the climb rule in `app/lib/walking-time.ts`), `workers/app.ts` is the Worker entry (it answers basemap requests itself, in `workers/basemap-tiles.ts`, and hands everything else to React Router), `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests.
 
-Pages: `/` (browse and search), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner; `?from=<plan id>` starts from a saved plan) and `/plans/:id` (a saved plan's summary). The routes API, all cacheable for a few minutes or revalidated by ETag:
+Pages: `/` (browse and search, from the browsing overview: `GET /api/overview/:file` serves its two files, named by content, for browsers to keep for good), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner; `?from=<plan id>` starts from a saved plan) and `/plans/:id` (a saved plan's summary). The routes API, all cacheable for a few minutes or revalidated by ETag:
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/routes?bbox=w,s,e,n&q=…&minKm=…&maxKm=…&maxAscent=…&loop=true\|false&kind=route\|stage\|variant&limit=…` | Routes matching every filter given: main routes only unless `kind` says otherwise; `q` matches the start of each word of the name or ref |
+| `GET /api/routes?bbox=w,s,e,n&q=…&minKm=…&maxKm=…&maxAscent=…&loop=true\|false&network=national\|regional&kind=route\|stage\|variant&limit=…` | Routes matching every filter given: main routes only unless `kind` says otherwise; `q` matches the start of each word of the name or ref |
 | `GET /api/routes/:slug` | One route with its stats, its parent, stages and variants |
 | `GET /api/routes/:slug/geometry` | The route line (GeoJSON) |
 | `GET /api/routes/:slug/profile` | The elevation profile (heights every 25 m) |

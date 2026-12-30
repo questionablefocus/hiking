@@ -10,7 +10,7 @@
  * Run the D1 migrations first. Rows are upserted, so running it again is safe.
  */
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -78,14 +78,16 @@ function upsertAll(database: LocalDatabase, table: "routes" | "places", rows: Ro
   );
 }
 
+/** Every object the seed has for R2: each route's line and profile, and the browsing overview of them. */
 function routeObjectsOf(seedRoutes: RouteRow[]): { key: string; file: string; contentType: string }[] {
-  return seedRoutes
-    .flatMap((seed) => [seed.geometry_key, seed.profile_key])
-    .map((key) => ({
-      key,
-      file: path.join(ROUTES_SEED_DIRECTORY, "r2", key),
-      contentType: key.endsWith(".geojson") ? "application/geo+json" : "application/json",
-    }));
+  const overviewKeys = readdirSync(path.join(ROUTES_SEED_DIRECTORY, "r2", "overview")).map(
+    (name) => `overview/${name}`,
+  );
+  return [...seedRoutes.flatMap((seed) => [seed.geometry_key, seed.profile_key]), ...overviewKeys].map((key) => ({
+    key,
+    file: path.join(ROUTES_SEED_DIRECTORY, "r2", key),
+    contentType: key.endsWith(".geojson") ? "application/geo+json" : "application/json",
+  }));
 }
 
 /** Leaves a real basemap alone (`node scripts/basemap/refresh-basemap.ts local` loads one). */

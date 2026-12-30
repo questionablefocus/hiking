@@ -1,4 +1,4 @@
-import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 
 import { addOverlayLayer, OSM_ATTRIBUTION } from "./map-overlays.client";
 import { ROUTE_LINE_COLOUR } from "./route-colours";
@@ -10,6 +10,44 @@ const SOURCE_ID = "route-lines";
 const TAP_TARGET_LAYER_ID = "route-lines-tap-target";
 const HIGHLIGHT_SOURCE_ID = "route-highlight";
 
+/**
+ * A regional route from the browsing overview. National and international trails, and a single route on its own
+ * page (no network given), are drawn bold at every zoom; regional ones are thinner and fainter until zoomed in.
+ */
+const IS_REGIONAL: ExpressionSpecification = [
+  "all",
+  ["has", "network"],
+  ["!", ["in", ["get", "network"], ["literal", ["iwn", "nwn"]]]],
+];
+
+/** A width by zoom, thinner for regional routes. */
+function widthByZoom(
+  regionalAtUkZoom: number,
+  boldAtUkZoom: number,
+  regionalZoomedIn: number,
+  boldZoomedIn: number,
+): ExpressionSpecification {
+  return [
+    "interpolate",
+    ["linear"],
+    ["zoom"],
+    5,
+    ["case", IS_REGIONAL, regionalAtUkZoom, boldAtUkZoom],
+    9,
+    ["case", IS_REGIONAL, regionalZoomedIn, boldZoomedIn],
+  ];
+}
+
+const REGIONAL_FADE: ExpressionSpecification = [
+  "interpolate",
+  ["linear"],
+  ["zoom"],
+  5,
+  ["case", IS_REGIONAL, 0.55, 1],
+  7.5,
+  1,
+];
+
 function addRouteLinesLayers(map: MapLibreMap, lines: RouteLines) {
   map.addSource(SOURCE_ID, { type: "geojson", data: lines, attribution: OSM_ATTRIBUTION });
   const layout = { "line-join": "round", "line-cap": "round" } as const;
@@ -18,14 +56,14 @@ function addRouteLinesLayers(map: MapLibreMap, lines: RouteLines) {
     type: "line",
     source: SOURCE_ID,
     layout,
-    paint: { "line-color": "#ffffff", "line-width": 7 },
+    paint: { "line-color": "#ffffff", "line-width": widthByZoom(2.5, 5.5, 5, 7), "line-opacity": REGIONAL_FADE },
   });
   addOverlayLayer(map, {
     id: "route-lines",
     type: "line",
     source: SOURCE_ID,
     layout,
-    paint: { "line-color": ROUTE_LINE_COLOUR, "line-width": 4 },
+    paint: { "line-color": ROUTE_LINE_COLOUR, "line-width": widthByZoom(1.2, 3, 3, 4), "line-opacity": REGIONAL_FADE },
   });
   // Wide and invisible, so a route is easy to tap on a phone.
   addOverlayLayer(map, {

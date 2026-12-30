@@ -64,8 +64,8 @@ export interface RouteGeometry {
   geometry: { type: "MultiLineString"; coordinates: Position[][] };
 }
 
-/** Route lines for the map, each tagged with the route it belongs to. */
+/** Route lines for the map, each tagged with the route it belongs to (and, from the overview, its network). */
 export interface RouteLines {
   type: "FeatureCollection";
-  features: (RouteGeometry & { properties: RouteLink })[];
+  features: (RouteGeometry & { properties: { slug: string; name?: string; network?: string | null } })[];
 }

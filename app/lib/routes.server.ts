@@ -11,6 +11,7 @@ import {
   type RouteLink,
   type RouteSummary,
 } from "./route-data";
+import type { NetworkFilter } from "./route-overview";
 import { type ElevationProfile, estimateWalkingSeconds } from "./walking-time";
 
 /** Reads `core.routes` (D1) and the route geometry and profiles (R2). Columns are described in docs/schema.md. */
@@ -23,6 +24,8 @@ export interface RouteFilters {
   maxDistanceM?: number;
   maxAscentM?: number;
   roundtrip?: boolean;
+  /** National and international trails, or the rest. */
+  network?: NetworkFilter;
   kind?: RouteKind;
   limit?: number;
 }
@@ -115,6 +118,8 @@ function routeListQuery(filters: RouteFilters): { sql: string; values: (string |
   if (filters.maxDistanceM !== undefined) addCondition("routes.distance_m <= ?", filters.maxDistanceM);
   if (filters.maxAscentM !== undefined) addCondition("routes.ascent_m <= ?", filters.maxAscentM);
   if (filters.roundtrip !== undefined) addCondition("routes.roundtrip = ?", filters.roundtrip ? 1 : 0);
+  if (filters.network === "national") addCondition("routes.network IN ('iwn', 'nwn')");
+  if (filters.network === "regional") addCondition("(routes.network IS NULL OR routes.network NOT IN ('iwn', 'nwn'))");
 
   const searchExpression = filters.nameQuery ? nameSearchExpression(filters.nameQuery) : null;
   if (searchExpression) addCondition("routes_fts MATCH ?", searchExpression);
