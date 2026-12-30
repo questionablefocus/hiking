@@ -1510,5 +1510,11 @@
     "size_mb": 17.66,
     "first_load_rows_written": 220869,
     "days_at_40k": 6
+  },
+  "whole_states_all_production_categories": {
+    "rows": 177872,
+    "size_mb": 47.25,
+    "first_load_rows_written": 533616,
+    "days_at_40k": 14
   }
 }

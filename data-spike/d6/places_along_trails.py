@@ -4,7 +4,7 @@ corridor-scoped load would cost in D1 rows and megabytes, against loading whole 
 uv run --project pipelines/places --with pyproj python -I data-spike/d6/places_along_trails.py \
     <lines.geojson> <out-dir> <state-extract.osm.pbf>...
 
-lines.geojson comes from routes_report.py (data-spike/d5). Each state extract is cut down to candidate places
+lines.geojson comes from trails_report.py. Each state extract is cut down to candidate places
 first (the production osmium filter plus the US-only tags below), cached in ~/.cache/hiking-data/work/d6.
 
 Places get the production category (hiking_places.categories) when they have one. Objects the production rules
@@ -54,6 +54,9 @@ EXTRA_FILTERS = (
     "nwr/shop=sports",
     "n/place=town,village,hamlet,city",
 )
+
+
+EXTRA_CATEGORIES = ("shelter_other", "water_other", "post_office", "shop_other", "settlement")
 
 
 def extra_category(tags) -> str | None:
@@ -121,17 +124,17 @@ class _TaggedPlacesHandler(osmium.SimpleHandler):
 def read_state(extract: Path) -> tuple[list[TaggedPlace], dict]:
     state = extract.name.removesuffix("-latest.osm.pbf")
     filtered = WORK_DIR / f"places-{state}.osm.pbf"
-    timing = {"state": state, "extract_mb": round(extract.stat().st_size / 1e6)}
+    summary = {"state": state, "extract_mb": round(extract.stat().st_size / 1e6)}
     if not filtered.exists():
         WORK_DIR.mkdir(parents=True, exist_ok=True)
         started = time.monotonic()
         command = ["osmium", "tags-filter", str(extract), *osmium_filter_expressions(), *EXTRA_FILTERS]
         subprocess.run([*command, "--overwrite", "-o", str(filtered)], check=True)
-        timing["filter_seconds"] = round(time.monotonic() - started, 1)
+        summary["filter_seconds"] = round(time.monotonic() - started, 1)
     handler = _TaggedPlacesHandler(state)
     handler.apply_file(str(filtered), locations=True)
-    timing["filtered_mb"] = round(filtered.stat().st_size / 1e6, 1)
-    return handler.places, timing
+    summary["filtered_mb"] = round(filtered.stat().st_size / 1e6, 1)
+    return handler.places, summary
 
 
 def corridors(trail: dict, radii_km=RADII_KM) -> dict[int, shapely.Geometry]:
@@ -146,10 +149,6 @@ def corridors(trail: dict, radii_km=RADII_KM) -> dict[int, shapely.Geometry]:
         shapely.prepare(corridor)
         result[radius] = corridor
     return result
-
-
-def inside(corridor, xs, ys) -> np.ndarray:
-    return shapely.contains_xy(corridor, xs, ys)
 
 
 def database_size_mb(places: list[TaggedPlace]) -> float:
@@ -219,64 +218,66 @@ def main() -> None:
     lines_path, out_dir, *extracts = sys.argv[1:]
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    places_by_ref: dict[str, TaggedPlace] = {}
-    per_state = []
-    for extract in extracts:
-        state_places, timing = read_state(Path(extract))
-        for place in state_places:
-            places_by_ref.setdefault(place.ref, place)  # state extracts overlap at their edges
-        by_category = Counter(p.category for p in state_places)
-        timing["stay_and_water"] = sum(by_category[c] for c in STAY_AND_WATER)
-        timing["all_production_categories"] = sum(n for c, n in by_category.items() if categorise_known(c))
-        timing["by_category"] = dict(by_category.most_common())
-        per_state.append(timing)
-        print(json.dumps(timing))
-    places = list(places_by_ref.values())
-    xs, ys = TO_METRES.transform([p.lon for p in places], [p.lat for p in places])
-    xs, ys = np.asarray(xs), np.asarray(ys)
+    places, per_state = read_states([Path(extract) for extract in extracts])
     print(f"{len(places):,} candidate places in {len(extracts)} state extracts")
-
+    xs, ys = (np.asarray(values) for values in TO_METRES.transform([p.lon for p in places], [p.lat for p in places]))
     trails = json.loads(Path(lines_path).read_text())["features"]
-    in_any = {radius: np.zeros(len(places), dtype=bool) for radius in RADII_KM}
-    summaries = []
-    for trail in trails:
-        slug = trail["properties"]["slug"]
-        trail_corridors = corridors(trail)
-        summary = {"slug": slug, "by_radius": {}}
-        for radius, corridor in trail_corridors.items():
-            mask = inside(corridor, xs, ys)
-            in_any[radius] |= mask
-            near = [p for p, keep in zip(places, mask, strict=True) if keep]
-            summary["by_radius"][radius] = dict(Counter(p.category for p in near).most_common())
-            if radius == 2:
-                summary["tagging_within_2km"] = tagging_detail(near)
-        summaries.append(summary)
-        print(slug, {r: sum(c.values()) for r, c in summary["by_radius"].items()})
-
-    union = {}
-    for radius, mask in in_any.items():
-        near = [p for p, keep in zip(places, mask, strict=True) if keep]
-        stay_and_water = [p for p in near if p.category in STAY_AND_WATER]
-        union[radius] = {
-            "by_category": dict(Counter(p.category for p in near).most_common()),
-            "stay_and_water": load_cost(stay_and_water),
-            "stay_water_shops": load_cost([p for p in near if p.category in (*STAY_AND_WATER, "shop")]),
-        }
-        print(radius, union[radius]["stay_and_water"])
-
-    whole_states = [p for p in places if p.category in STAY_AND_WATER]
+    in_any_corridor = {radius: np.zeros(len(places), dtype=bool) for radius in RADII_KM}
+    summaries = [summarise_trail(trail, places, xs, ys, in_any_corridor) for trail in trails]
     result = {
         "states": per_state,
         "trails": summaries,
-        "all_trails_corridor": union,
-        "whole_states_stay_and_water": load_cost(whole_states),
+        "all_trails_corridor": {
+            radius: summarise_union([p for p, keep in zip(places, mask, strict=True) if keep])
+            for radius, mask in in_any_corridor.items()
+        },
+        "whole_states_stay_and_water": load_cost([p for p in places if p.category in STAY_AND_WATER]),
+        "whole_states_all_production_categories": load_cost([p for p in places if p.category not in EXTRA_CATEGORIES]),
     }
     (out / "places-along-trails.json").write_text(json.dumps(result, indent=1, ensure_ascii=False))
-    print(json.dumps(result["whole_states_stay_and_water"]))
+    for whole_states in ("whole_states_stay_and_water", "whole_states_all_production_categories"):
+        print(whole_states, json.dumps(result[whole_states]))
 
 
-def categorise_known(category: str) -> bool:
-    return category not in ("shelter_other", "water_other", "post_office", "shop_other", "settlement")
+def read_states(extracts: list[Path]) -> tuple[list[TaggedPlace], list[dict]]:
+    """Every candidate place, once (state extracts overlap at their edges), and a summary per state. A state's
+    counts include the places in its edge buffer, so they add up to a little more than the whole."""
+    places_by_ref: dict[str, TaggedPlace] = {}
+    per_state = []
+    for extract in extracts:
+        state_places, summary = read_state(extract)
+        for place in state_places:
+            places_by_ref.setdefault(place.ref, place)
+        by_category = Counter(p.category for p in state_places)
+        summary["stay_and_water"] = sum(by_category[c] for c in STAY_AND_WATER)
+        summary["all_production_categories"] = sum(n for c, n in by_category.items() if c not in EXTRA_CATEGORIES)
+        summary["by_category"] = dict(by_category.most_common())
+        per_state.append(summary)
+        print(json.dumps(summary))
+    return list(places_by_ref.values()), per_state
+
+
+def summarise_trail(trail: dict, places: list[TaggedPlace], xs, ys, in_any_corridor: dict) -> dict:
+    """Places by category within each radius of one trail; marks them in in_any_corridor for the union."""
+    summary = {"slug": trail["properties"]["slug"], "by_radius": {}}
+    for radius, corridor in corridors(trail).items():
+        mask = shapely.contains_xy(corridor, xs, ys)
+        in_any_corridor[radius] |= mask
+        near = [p for p, keep in zip(places, mask, strict=True) if keep]
+        summary["by_radius"][radius] = dict(Counter(p.category for p in near).most_common())
+        if radius == 2:
+            summary["tagging_within_2km"] = tagging_detail(near)
+    print(summary["slug"], {radius: sum(counts.values()) for radius, counts in summary["by_radius"].items()})
+    return summary
+
+
+def summarise_union(near: list[TaggedPlace]) -> dict:
+    """What loading the places within one radius of any trail would cost."""
+    return {
+        "by_category": dict(Counter(p.category for p in near).most_common()),
+        "stay_and_water": load_cost([p for p in near if p.category in STAY_AND_WATER]),
+        "stay_water_shops": load_cost([p for p in near if p.category in (*STAY_AND_WATER, "shop")]),
+    }
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Join the US long trails with the production routes code, and report how well they join, their climb, and how
 big their R2 objects are.
 
-uv run --project pipelines/routes python -I data-spike/d6/routes_report.py <config.json> <output-dir>
+uv run --project pipelines/routes python -I data-spike/d6/trails_report.py <config.json> <output-dir>
 
 Reads the state extracts cached in ~/.cache/hiking-data/osm (data-spike/d6/FINDINGS.md says how to fetch them).
 Writes the D5 report's tables (routes.md, gaps.md, climb.md, lines.geojson; data-spike/d5/routes_report.py) plus:

@@ -20,7 +20,7 @@ Run locally on 2026-12-30 against Geofabrik's US state extracts from 2026-12-29 
    - The corridor is a new scoping mode for the places import: an import filter built from the trails' OSM relations. No route IDs are stored on places (§3).
 4. **Before loading US places, isolate their D1 reads.** The places lookup reads every row of a category in the route's latitude band. The US trails span 31–49° N, which covers all ~132k European D5 rows: one whole-PCT "water" lookup would read about 87k rows, the same problem that hit the read limit on 2026-12-28.
    - **Fix:** a partial index `ON places (category, lat, lon) WHERE country = 'us'`. Queries for US routes add the literal `country = 'us'`.
-   - Checked in SQLite: the planner uses the partial index, and the band holds 1.7k rows instead of 87k.
+   - Checked in SQLite 3.51: the planner uses the partial index, and the band holds 1.7k rows instead of 87k.
    - It costs no backfill writes, because it's created before any US row exists (§3.5).
 5. **Fetch Copernicus tiles along the line, not by bounding box.** Today's import downloads every tile in each route's bounding box: **510 tiles (~18 GB)** for these trails, against **94 tiles (3.9 GB)** the lines actually cross. This must change before the US routes run (§4).
 6. **Download, cut and delete each state extract, and don't cache US extracts.**
@@ -145,7 +145,7 @@ Places to stay plus water (production categories), in the union of the four trai
 | 20 km corridor | 12,037 | 2.7 MB | 36.1k | 1 |
 | 20 km corridor, plus shops | 14,980 | 3.5 MB | 44.9k | 2 |
 | 22 whole states | 73,623 | 17.7 MB | 221k | 6 |
-| 22 whole states, every production category | 178,368 | ~43 MB | 535k | 14 |
+| 22 whole states, every production category | 177,872 | 47.3 MB | 534k | 14 |
 
 Per trail at 5 km (every category, including the extras): PCT 2,633, AT 3,740, CDT 1,145, JMT 184. The AT's corridor holds more towns, shops and shelters. The PCT's and CDT's are campsites and springs.
 
@@ -190,10 +190,11 @@ Today a "country" in `pipelines/places/countries.py` is a list of Geofabrik regi
 - **Fix: a partial index.**
   - Migration: `CREATE INDEX places_us_category_lat_lon ON places (category, lat, lon) WHERE country = 'us'`.
   - App: for a route whose countries are all `us`, add `AND country = 'us'` to the band query.
-  - **The literal matters:** SQLite only uses a partial index when the query repeats its condition. A bound parameter (`country = ?`) can't use it. The code is a fixed allow-list value, so inlining it is safe.
-  - **Checked locally (SQLite, with 85k European and 1.7k US water rows):**
-    - with the literal: `SEARCH places USING INDEX places_us_category_lat_lon (category=? AND lat>? AND lat<?)`
-    - without it: the global index
+  - **The query must repeat the index's condition.** SQLite only uses a partial index when the query's WHERE implies the index's.
+  - **Checked locally (SQLite 3.51, with 85k European and 1.7k US water rows):**
+    - with `country = 'us'`, and also with `country = ?` bound to `'us'`: `SEARCH places USING INDEX places_us_category_lat_lon (category=? AND lat>? AND lat<?)`
+    - without a country condition: the global index
+  - **D1's SQLite version may plan bound parameters differently.** Writing the literal is the safe choice (it's a fixed allow-list value), and the Worker test should assert `meta.rows_read`.
   - **Write cost:**
     - creating the index before US rows exist: ~0 rows written
     - each US insert: 4 rows written instead of 3
@@ -208,7 +209,7 @@ Today a "country" in `pipelines/places/countries.py` is a list of Geofabrik regi
 
 - **Tiles:** the lines cross **94 Copernicus tiles, 3.9 GB** (all at 1″ spacing, south of 50° N, so one mosaic).
   - **The problem:** the production `prepare_copernicus_mosaics` takes each route's **bounding box**, and the boxes of the three long trails cover **510 tiles (~18 GB)**: the AT's box alone is 12 × 17 tiles.
-  - **Fix:** request the tiles of small boxes along the line (the spike uses one box per 200 vertices: `line_chunk_boxes` in [`routes_report.py`](./routes_report.py)), or the tiles the line's vertices fall in plus their neighbours.
+  - **Fix:** request the tiles of small boxes along the line (the spike uses one box per 200 vertices: `line_chunk_boxes` in [`trails_report.py`](./trails_report.py)), or the tiles the line's vertices fall in plus their neighbours.
   - The first run spent 942 s downloading them on a home connection, partly one at a time and partly six at a time. Copernicus tiles never change, so they stay in the Actions cache: 3.9 GB beside the existing UK and D5 tile set (build plan step 5).
 - **Time to sample:**
   - **Measure step (heights every 25 m and rows) for all 67 rows:** 469 s on a laptop, for ~26,000 km of lines. Stages repeat their route's line, and the CDT's variants add ~1,000 km. That's about 18 s per 1,000 km of line, similar to D5's rate.
@@ -425,7 +426,7 @@ done
 
 # §1, §2, §4, §5: join, climb, sizes, walking hours (about 15 minutes after downloads; Copernicus tiles download on the first run)
 cd pipelines/routes
-uv run python -I ../../data-spike/d6/routes_report.py ../../data-spike/d6/us-long-trails.json /tmp/d6-report
+uv run python -I ../../data-spike/d6/trails_report.py ../../data-spike/d6/us-long-trails.json /tmp/d6-report
 
 # §3: places by corridor and whole state
 cd ../places
