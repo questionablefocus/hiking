@@ -57,6 +57,7 @@ The first measured run (before this design) wrote 10,290 rows to re-load 1,143 u
 - A relation listed by another with a main role is that route's **stage**, unless its network is a *different* one of `iwn`/`nwn`/`rwn`: the West Highland Way is a main member of the International Appalachian Trail (`iwn`) but stays a national route of its own. Children with other networks (`lwn` sections, untagged parts) are stages.
 - A relation listed with any other role (e.g. `alternative`) is a **variant**.
 - When several routes list the same relation, the first claims it (configured routes first, then by ascending relation ID), so every relation is at most one row. Nested parts of a stage stay inside it.
+- Stages and variants are numbered by where they start along their route. A loop's line can start anywhere on it, so a loop's are numbered round it from the start of its first-listed stage (for a configured loop, the stage nearest its configured start).
 - A route without a configured start is walked from the outer end of its first main member way (the end not shared with the next way), since OSM member order usually starts at one end. The `from`/`to` tags are place names, which would need geocoding.
 
 ### Exclusions and the quality report
