@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
-import { CookieJar, fetchAs, signIn, signOut } from "./support/accounts";
+import { CookieJar, fetchAs, signIn, signOut, signOutOfAllApps } from "./support/accounts";
 import { textOf } from "./support/html";
 import { deployedSettings, SITE, withSettings } from "./support/site";
 
@@ -75,7 +75,7 @@ describe("signing out", () => {
   it("signs out of hiking and goes back to the page it was on", async () => {
     const { jar } = await signIn();
 
-    const response = await signOut(jar, { return_to: "/books" });
+    const response = await signOut(jar, { returnTo: "/books" });
 
     expect(response.status).toBe(302);
     expect(response.headers.get("Location")).toBe("/books");
@@ -83,27 +83,36 @@ describe("signing out", () => {
     expect(await headerOf(jar)).toContain("Sign in");
   });
 
-  it("signs out of hiking first, then asks the shared sign-in to sign out of every app", async () => {
+  it("signs out of hiking at once, then asks the shared sign-in to sign out of every app", async () => {
     const { jar } = await signIn();
 
-    const response = await signOut(jar, { return_to: "/books", everywhere: "yes" });
-    expect(jar.has(SESSION_COOKIE)).toBe(false);
-    const onwards = await fetchAs(jar, response.headers.get("Location")!);
-    const signOutPage = new URL(onwards.headers.get("Location")!);
+    const response = await signOutOfAllApps(jar);
+    const signOutPage = new URL(response.headers.get("Location")!);
 
+    expect(jar.has(SESSION_COOKIE)).toBe(false);
     expect(`${signOutPage.origin}${signOutPage.pathname}`).toBe(`${env.AUTH_ISSUER}/sign-out`);
     expect(signOutPage.searchParams.get("client_id")).toBe("hiking");
     expect(signOutPage.searchParams.get("post_logout_redirect_uri")).toBe(`${SITE}/`);
   });
 
-  it("refuses a sign-out posted from another site", async () => {
+  it.each([
+    ["Sign out", signOut],
+    ["Sign out of all apps", signOutOfAllApps],
+  ])("refuses %s posted from another site", async (_button, signOutFrom) => {
     const { jar } = await signIn();
 
-    const response = await signOut(jar, { return_to: "/", everywhere: "yes" }, "cross-site");
+    const response = await signOutFrom(jar, { fetchSite: "cross-site" });
 
     expect(response.status).toBe(403);
     expect(jar.has(SESSION_COOKIE)).toBe(true);
     expect(await headerOf(jar)).toContain("Test Person");
+  });
+
+  it.each(["/auth/sign-out", "/auth/sign-out-of-all-apps"])("isn't reached by following a link to %s", async (path) => {
+    const { jar } = await signIn();
+
+    expect((await fetchAs(jar, path)).status).toBe(405);
+    expect(jar.has(SESSION_COOKIE)).toBe(true);
   });
 });
 

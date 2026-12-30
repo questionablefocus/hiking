@@ -1,8 +1,9 @@
+import { addSessionCookies } from "@questionablefocus/auth-client/cookies";
 import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData } from "react-router";
 
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { accountOf } from "~/lib/account";
-import { authClient, withSessionCookies } from "~/lib/auth.server";
+import { authClient } from "~/lib/auth.server";
 import { requestedBasemap } from "~/lib/basemap.server";
 import { placeCategoriesFor } from "~/lib/place-category-preferences.server";
 import { RememberedPlaceCategoriesProvider } from "~/lib/remembered-place-categories";
@@ -31,7 +32,7 @@ export const middleware: Route.MiddlewareFunction[] = [
     const check = await auth?.getSession(request);
     context.set(sessionContext, check?.session ?? null);
     const response = await next();
-    return check ? withSessionCookies(response, check) : response;
+    return check ? addSessionCookies(response, check.headers) : response;
   },
 ];
 

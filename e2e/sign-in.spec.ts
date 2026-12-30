@@ -18,3 +18,14 @@ test("signing in from a page comes back to it, signed in, and signing out leaves
   await expect(page.getByRole("banner").getByRole("link", { name: "Sign in" })).toBeVisible();
   await expect(accountMenu(page)).toBeHidden();
 });
+
+test("signing out of all apps comes back to the home page, signed out", async ({ page }) => {
+  await page.goto("/books");
+  await page.getByRole("banner").getByRole("link", { name: "Sign in" }).click();
+  await accountMenu(page).click();
+
+  await page.getByRole("button", { name: "Sign out of all apps" }).click();
+
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("banner").getByRole("link", { name: "Sign in" })).toBeVisible();
+});

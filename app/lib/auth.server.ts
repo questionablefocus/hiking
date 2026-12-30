@@ -1,12 +1,13 @@
-import type { AuthClient, SessionCheck, SignInProblem } from "@questionablefocus/auth-client";
+import type { AuthClient } from "@questionablefocus/auth-client";
 import { env } from "cloudflare:workers";
 
-import { SESSION_COOKIE_NAME } from "./session-cookie";
+import { HIKING_CLIENT_ID } from "./hiking-client-id";
 
 /**
  * Hiking's side of the shared Questionable Focus sign-in (auth.questionablefocus.com). The client is only imported
  * once sign-in is set up, so until then (production before go-live, PR previews) a newly started isolate never loads
- * it or its OAuth library.
+ * it or its OAuth library. Anything else the app needs from the client comes from its light entries, `/cookies` and
+ * `/errors`.
  */
 
 interface SignInSettings {
@@ -33,7 +34,7 @@ function signInSettings(): SignInSettings | null {
 async function createdClient({ issuer, clientSecret }: SignInSettings): Promise<AuthClient | null> {
   try {
     const { createAuthClient } = await import("@questionablefocus/auth-client");
-    return createAuthClient({ issuer, clientId: "hiking", clientSecret, sessionCookieName: SESSION_COOKIE_NAME });
+    return createAuthClient({ issuer, clientId: HIKING_CLIENT_ID, clientSecret });
   } catch (error) {
     // A wrong setting turns sign-in off, rather than breaking every page.
     console.error("Sign-in is off: its settings aren't right", error);
@@ -61,25 +62,4 @@ export async function requireAuthClient(): Promise<AuthClient> {
   const client = await authClient();
   if (!client) throw new Response("Signing in isn't available here", { status: 503 });
   return client;
-}
-
-/** Gives a response the session cookies a check refreshed or cleared, unless it sets that cookie itself. */
-export async function withSessionCookies(response: Response, check: SessionCheck): Promise<Response> {
-  const { addSessionCookies } = await import("@questionablefocus/auth-client");
-  return addSessionCookies(response, check.headers);
-}
-
-/**
- * Finishes a sign-in at the callback: a redirect back to the page it started from, signed in, or why it couldn't
- * finish. Other errors (the auth service unreachable) are thrown.
- */
-export async function finishSignIn(request: Request): Promise<Response | { problem: SignInProblem }> {
-  const auth = await requireAuthClient();
-  const { SignInError } = await import("@questionablefocus/auth-client");
-  try {
-    return await auth.handleCallback(request);
-  } catch (error) {
-    if (error instanceof SignInError) return { problem: error.problem };
-    throw error;
-  }
 }

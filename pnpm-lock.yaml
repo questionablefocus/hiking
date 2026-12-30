@@ -12,8 +12,8 @@ importers:
         specifier: ^5.7.2
         version: 5.7.2
       '@questionablefocus/auth-client':
-        specifier: ^0.1.0
-        version: 0.1.0
+        specifier: ^0.2.0
+        version: 0.2.0
       isbot:
         specifier: ^5.2.10
         version: 5.2.10
@@ -820,8 +820,8 @@ packages:
     resolution: {integrity: sha512-K1Yk6bWdULulYg+R2QRVXx4NzJZan5YQhpejEG0c1/sXruJrfPIPZuakpf3jwAgVmjIRVQwAv+yRafDeN0aaUQ==}
     hasBin: true
 
-  '@questionablefocus/auth-client@0.1.0':
-    resolution: {integrity: sha512-ch64O4p5N5OKWEhQtqGfRlVP7HG68l7KiOtsuW8Anu/1c96IdNhqo8/W3JFFFYjL6Lwh8nfVsu5Pp0W4s5cmGQ==, tarball: https://npm.pkg.github.com/download/@questionablefocus/auth-client/0.1.0/9db3d5e550cb21518c48263d8d0f8ae65beaa7dd}
+  '@questionablefocus/auth-client@0.2.0':
+    resolution: {integrity: sha512-fvffa+XumbuWfngITf+hyJ+HVvgJaFm0qIaKHuaKHCwCzxf189bZuRt5uTne+b46BSmq0d5RD/hvJDwwXdVvnw==, tarball: https://npm.pkg.github.com/download/@questionablefocus/auth-client/0.2.0/5a29f044f53b2609fe735aa0cb4fa29d61fb1172}
 
   '@react-router/dev@8.5.5':
     resolution: {integrity: sha512-GrTzvkX3Zyj3WA9GlrM7U+dlWJ7A0rUmntkEVtogPydVInqKiEOY0d+zD0Uo58mw8JBlcGwN3FPnsYVzFa6q7w==}
@@ -2449,7 +2449,7 @@ snapshots:
 
   '@protomaps/basemaps@5.7.2': {}
 
-  '@questionablefocus/auth-client@0.1.0':
+  '@questionablefocus/auth-client@0.2.0':
     dependencies:
       oauth4webapi: 3.8.9
 

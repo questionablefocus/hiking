@@ -25,13 +25,11 @@ function Avatar({ person }: { person: SignedInPerson }) {
   );
 }
 
-/** A form that signs out of hiking (and, with `everywhere`, then of every Questionable Focus app). */
-function SignOutButton({ everywhere, children }: { everywhere?: boolean; children: string }) {
-  const returnTo = useReturnPath();
+/** A sign-out form, posted to `action`, coming back to `returnTo` if given. */
+function SignOutButton({ action, returnTo, children }: { action: string; returnTo?: string; children: string }) {
   return (
-    <form method="post" action="/auth/sign-out">
-      <input type="hidden" name="return_to" value={returnTo} />
-      {everywhere && <input type="hidden" name="everywhere" value="yes" />}
+    <form method="post" action={action}>
+      {returnTo && <input type="hidden" name="return_to" value={returnTo} />}
       <button type="submit" className={MENU_ITEM_CLASS_NAME}>
         {children}
       </button>
@@ -40,6 +38,7 @@ function SignOutButton({ everywhere, children }: { everywhere?: boolean; childre
 }
 
 function SignedInMenu({ person }: { person: SignedInPerson }) {
+  const returnTo = useReturnPath();
   return (
     <details className="relative">
       <summary
@@ -53,8 +52,10 @@ function SignedInMenu({ person }: { person: SignedInPerson }) {
         <a href="/my-plans" className={MENU_ITEM_CLASS_NAME}>
           My plans
         </a>
-        <SignOutButton>Sign out</SignOutButton>
-        <SignOutButton everywhere>Sign out of all apps</SignOutButton>
+        <SignOutButton action="/auth/sign-out" returnTo={returnTo}>
+          Sign out
+        </SignOutButton>
+        <SignOutButton action="/auth/sign-out-of-all-apps">Sign out of all apps</SignOutButton>
       </div>
     </details>
   );

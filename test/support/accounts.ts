@@ -59,11 +59,19 @@ export async function signIn({ email, returnTo = "/" }: { email?: string; return
   return { jar, landedOn: signedIn.headers.get("Location")! };
 }
 
-/** Posts one of the account menu's sign-out forms, as a browser on hiking's own page does. */
-export function signOut(jar: CookieJar, form: Record<string, string>, fetchSite = "same-origin"): Promise<Response> {
+/** Posts the account menu's "Sign out" form, as a browser on hiking's own page does unless `fetchSite` says otherwise. */
+export function signOut(
+  jar: CookieJar,
+  { returnTo, fetchSite = "same-origin" }: { returnTo?: string; fetchSite?: string } = {},
+): Promise<Response> {
   return fetchAs(jar, "/auth/sign-out", {
     method: "POST",
     headers: { "Sec-Fetch-Site": fetchSite },
-    body: new URLSearchParams(form),
+    body: new URLSearchParams(returnTo ? { return_to: returnTo } : {}),
   });
+}
+
+/** Posts the account menu's "Sign out of all apps" form, from hiking's own page unless `fetchSite` says otherwise. */
+export function signOutOfAllApps(jar: CookieJar, { fetchSite = "same-origin" }: { fetchSite?: string } = {}) {
+  return fetchAs(jar, "/auth/sign-out-of-all-apps", { method: "POST", headers: { "Sec-Fetch-Site": fetchSite } });
 }
