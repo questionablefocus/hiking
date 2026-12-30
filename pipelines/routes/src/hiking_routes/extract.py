@@ -29,14 +29,13 @@ def read_route_relations(
     """Every hiking or foot route relation in any of the extracts (a relation crossing several is in each), and the
     configured routes' relations whatever their route tag: the GM Ringway's superroute is tagged route=walking."""
     relations: dict[int, OsmRelation] = {}
-    configured_relation_ids = sorted(set(configured_relation_ids))
     for downloaded in extracts:
         target = work_dir / f"route-relations-{downloaded.stem}.osm.pbf"
         relations |= load_route_data(extract_route_relations(downloaded.path, target)).relations
-        if configured_relation_ids:
-            target = work_dir / f"configured-relations-{downloaded.stem}.osm.pbf"
-            configured = extract_relations(downloaded.path, configured_relation_ids, target, referenced=False)
-            relations |= load_route_data(configured).relations
+    other_tags = sorted(set(configured_relation_ids) - relations.keys())
+    for downloaded in extracts if other_tags else []:
+        target = work_dir / f"configured-relations-{downloaded.stem}.osm.pbf"
+        relations |= load_route_data(extract_relations(downloaded.path, other_tags, target, referenced=False)).relations
     return relations
 
 

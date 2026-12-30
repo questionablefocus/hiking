@@ -93,7 +93,7 @@ def _stitch_stage_by_stage(plan: RoutePlan, data: OsmRouteData, start: LonLat) -
     segments: list[Piece | Gap] = []
     position = start
     for relation_id in plan.stage_ids:
-        stage = _stitch_stage(relation_id, data, position)
+        stage = _stitch_member(relation_id, "stage", data, position)
         if stage is None:
             continue
         stage.position = len(stages)
@@ -112,15 +112,16 @@ def _stitch_stage_by_stage(plan: RoutePlan, data: OsmRouteData, start: LonLat) -
     return RouteFamily(plan, route, stages, _in_walking_order(variants, along_route, None))
 
 
-def _stitch_stage(relation_id: int, data: OsmRouteData, start: LonLat) -> StitchedRelation | None:
+def _stitch_member(relation_id: int, kind: Kind, data: OsmRouteData, start: LonLat) -> StitchedRelation | None:
+    """A stage or variant stitched from start, or None (with a warning) if it's missing or has nothing to stitch."""
     if relation_id not in data.relations:
-        print(f"  WARNING: stage relation {relation_id} isn't in the extract; skipped")
+        print(f"  WARNING: {kind} relation {relation_id} isn't in the extract; skipped")
         return None
-    stage = _stitch_relation(relation_id, "stage", data, start)
-    if not stage.line.pieces:
-        print(f"  WARNING: stage relation {relation_id} has no ways to stitch; skipped")
+    stitched = _stitch_relation(relation_id, kind, data, start)
+    if not stitched.line.pieces:
+        print(f"  WARNING: {kind} relation {relation_id} has no ways to stitch; skipped")
         return None
-    return stage
+    return stitched
 
 
 def _continued(segments: list[Piece | Gap], more: list[Piece | Gap], position: LonLat) -> list[Piece | Gap]:
@@ -195,12 +196,8 @@ def _stitch_relation(relation_id: int, kind: Kind, data: OsmRouteData, start: Lo
 
 def _stitch_along(relation_id: int, kind: Kind, data: OsmRouteData, along: "_PositionAlong") -> StitchedRelation | None:
     """Stitch a stage or variant so it runs in the same direction as the route it belongs to."""
-    if relation_id not in data.relations:
-        print(f"  WARNING: {kind} relation {relation_id} isn't in the extract; skipped")
-        return None
-    stitched = _stitch_relation(relation_id, kind, data, along.start)
-    if not stitched.line.pieces:
-        print(f"  WARNING: {kind} relation {relation_id} has no ways to stitch; skipped")
+    stitched = _stitch_member(relation_id, kind, data, along.start)
+    if stitched is None:
         return None
     first, last = stitched.line.pieces[0].coords[0], stitched.line.pieces[-1].coords[-1]
     if along.distance_to(last) < along.distance_to(first):
