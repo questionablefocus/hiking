@@ -1,7 +1,7 @@
 import { type DistanceUnits, DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
 import { formatDistance } from "~/lib/format";
 import type { RouteDetail } from "~/lib/route-data";
-import { MOST_WALKING_DAYS, walkingDaysOf } from "~/lib/trip-plan";
+import { mostWalkingDaysFor, walkingDaysOf } from "~/lib/trip-plan";
 import type { TripStretch } from "~/lib/trip-track";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 
@@ -50,24 +50,28 @@ function Segmented<T extends string>({
   );
 }
 
-/** How many walking days, or how far a day: setting one sets the other. */
+/**
+ * How many walking days, or how far a day: setting one sets the other. As many days as fit with none shorter than
+ * 0.5 km: a whole Pacific Crest Trail in 150 to 200 days is fine.
+ */
 function DaysControl({ plan, stretch, units }: { plan: TripPlanState; stretch: TripStretch; units: DistanceUnits }) {
   const walkingDays = walkingDaysOf(plan.inputs.days).length;
   const lengthM = (stretch.toKm - stretch.fromKm) * 1000;
+  const mostWalkingDays = mostWalkingDaysFor(stretch);
   return (
     <div className="grid grid-cols-2 gap-2">
       <NumberField
         label="Days"
         value={walkingDays}
         min={1}
-        max={MOST_WALKING_DAYS}
+        max={mostWalkingDays}
         step={1}
         onCommit={(days) => plan.setWalkingDays(Math.round(days))}
       />
       <DistanceField
         label={`${DISTANCE_UNITS[units].abbreviation} a day`}
         valueM={lengthM / Math.max(1, walkingDays)}
-        minM={lengthM / MOST_WALKING_DAYS}
+        minM={lengthM / mostWalkingDays}
         units={units}
         onCommit={(metres) => plan.setDistancePerDay(metres / 1000)}
       />

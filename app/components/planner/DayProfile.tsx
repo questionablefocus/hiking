@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 
 import type { DistanceUnits } from "~/lib/distance-units";
 import { formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
+import { lastIndexAtMost } from "~/lib/route-measure";
 import { DAY_DISTANCE_STEP_KM, hasEffort, SHORTEST_DAY_KM, type WalkingDayOutline } from "~/lib/trip-plan";
 import { NOT_LOADED_YET } from "~/lib/trip-summary";
 import type { ElevationProfile } from "~/lib/walking-time";
@@ -16,15 +17,28 @@ export interface DayStretch {
   distanceM: number;
 }
 
-/** A day's heights as a small filled line, in walking order. Decoration: the numbers are in the day's stats. */
-export function MiniProfile({ profile, day }: { profile: ElevationProfile; day: DayStretch }) {
+/** The profile's samples from `lowM` to `highM` along the route, found by binary search (a long trail has 170,000). */
+function samplesBetween(profile: ElevationProfile, lowM: number, highM: number) {
+  const distances = profile.distances_m;
+  const lastIndex = distances.length - 1;
+  const atOrBeforeLow = lastIndexAtMost(distances, lowM, 0, lastIndex);
+  const first = distances[atOrBeforeLow] < lowM ? atOrBeforeLow + 1 : atOrBeforeLow;
+  const last = lastIndexAtMost(distances, highM, 0, lastIndex);
+  const samples: { distanceM: number; heightM: number }[] = [];
+  for (let index = first; index <= last; index++) {
+    samples.push({ distanceM: distances[index], heightM: profile.elevations_m[index] });
+  }
+  return samples;
+}
+
+/**
+ * A day's heights as a small filled line, in walking order. Decoration: the numbers are in the day's stats.
+ * Memoised, since a long trip's itinerary has a profile for each of its 150 or more days.
+ */
+export const MiniProfile = memo(function MiniProfile({ profile, day }: { profile: ElevationProfile; day: DayStretch }) {
   const lowKm = Math.min(day.fromKm, day.toKm);
   const highKm = Math.max(day.fromKm, day.toKm);
-  const samples = profile.distances_m.flatMap((distanceM, index) =>
-    distanceM >= lowKm * 1000 && distanceM <= highKm * 1000
-      ? [{ distanceM, heightM: profile.elevations_m[index] }]
-      : [],
-  );
+  const samples = samplesBetween(profile, lowKm * 1000, highKm * 1000);
   if (samples.length < 2) return null;
   const heights = samples.map((sample) => sample.heightM);
   const lowest = Math.min(...heights);
@@ -49,7 +63,7 @@ export function MiniProfile({ profile, day }: { profile: ElevationProfile; day: 
       />
     </svg>
   );
-}
+});
 
 /**
  * Drag (or use the arrow keys) to end the day sooner or later, up to where the next day ends. The days after it
