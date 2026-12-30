@@ -25,10 +25,7 @@ export async function writeCachedText(key: string, text: string, ttlSeconds: num
   const response = new Response(text, {
     headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${ttlSeconds}` },
   });
-  const cache = await caches.open(CACHE_NAME);
-  await cache.put(cacheKeyRequest(key), response).catch((error: unknown) => {
-    console.warn(`Couldn't cache ${key}`, error);
-  });
+  await writeCachedResponse(key, response);
 }
 
 /** A cached response for `key` (its body streams, never decoded), or null if this data centre doesn't have it. */

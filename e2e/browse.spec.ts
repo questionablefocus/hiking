@@ -42,11 +42,13 @@ test("the map shows every route as a line, and the list follows the map", async 
   await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "9");
 });
 
-test("moving the map asks the server for nothing: every route and its line arrive once", async ({ page }) => {
-  const apiRequests: string[] = [];
+test("moving the map or changing a filter asks the server for nothing: every route and its line arrive once", async ({
+  page,
+}) => {
+  const serverRequests: string[] = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
-    if (path.startsWith("/api/")) apiRequests.push(path);
+    if (path.startsWith("/api/") || path.endsWith(".data")) serverRequests.push(path);
   });
   await page.goto("/");
   await waitForRouteLinesOnMap(page);
@@ -56,11 +58,24 @@ test("moving the map asks the server for nothing: every route and its line arriv
   await zoomIn.click();
   await zoomIn.click();
   await expect(page.getByText(/^[1-8] routes? in this area$/)).toBeVisible();
+  await openFilters(page);
+  await page.getByRole("group", { name: "Route type" }).getByText("Linear", { exact: true }).click();
+  await expect(page).toHaveURL(/loop=false/);
 
-  expect(apiRequests.toSorted()).toEqual([
+  expect(serverRequests.toSorted()).toEqual([
     expect.stringMatching(/^\/api\/overview\/route-lines-[0-9a-f]{12}\.geojson$/),
     expect.stringMatching(/^\/api\/overview\/routes-[0-9a-f]{12}\.json$/),
   ]);
+});
+
+test("a name search narrows the map to the routes it finds", async ({ page }) => {
+  await page.goto("/");
+  await waitForRouteLinesOnMap(page);
+  await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "9");
+
+  await page.getByRole("searchbox", { name: "Search routes by name" }).fill("south downs");
+
+  await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "1");
 });
 
 test("the trails filter shows national or regional routes", async ({ page }) => {

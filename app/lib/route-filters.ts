@@ -1,5 +1,4 @@
-import type { BoundingBox, RouteKind } from "./route-data";
-import { NETWORK_FILTERS, type NetworkFilter } from "./route-overview";
+import { type BoundingBox, NETWORK_FILTERS, type NetworkFilter, type RouteKind } from "./route-data";
 import type { RouteFilters } from "./routes.server";
 
 const ROUTE_KINDS: RouteKind[] = ["route", "stage", "variant"];

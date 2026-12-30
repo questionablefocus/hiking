@@ -1,5 +1,11 @@
-import { useMemo, useState } from "react";
-import { useLoaderData, useNavigate, useNavigation, useSearchParams } from "react-router";
+import { useState } from "react";
+import {
+  type ShouldRevalidateFunctionArgs,
+  useLoaderData,
+  useNavigate,
+  useNavigation,
+  useSearchParams,
+} from "react-router";
 
 import { AppHeader } from "~/components/AppHeader";
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
@@ -9,18 +15,9 @@ import { RouteList } from "~/components/RouteList";
 import { RoutePanel } from "~/components/RoutePanel";
 import { RouteSearchForm } from "~/components/RouteSearchForm";
 import type { BoundingBox } from "~/lib/route-data";
-import { InvalidRouteFilter, routeFiltersFromSearchParams } from "~/lib/route-filters";
-import {
-  type BrowseCriteria,
-  browseRoutes,
-  type OverviewLines,
-  type OverviewRoute,
-  overviewFilePath,
-  ROUTES_PER_PAGE,
-  routeSummaryOf,
-} from "~/lib/route-overview";
-import { currentOverviewFiles, readOverviewRoutes } from "~/lib/route-overview.server";
-import { useApiJson } from "~/lib/use-api-json";
+import { browseCriteriaFrom, browseRoutes, ROUTES_PER_PAGE, routeSummaryOf } from "~/lib/route-overview";
+import { loadCurrentOverview } from "~/lib/route-overview.server";
+import { hasLoadedOverviewRoutes, type ResultsScope, useOverviewBrowsing } from "~/lib/use-overview-browsing";
 
 import type { Route } from "./+types/home";
 
@@ -34,37 +31,26 @@ export function meta(): Route.MetaDescriptors {
   ];
 }
 
-/** Filters from the query string. Malformed ones are ignored rather than failing the page. */
-function criteriaFrom(searchParams: URLSearchParams): BrowseCriteria {
-  try {
-    const { nameQuery, minDistanceM, maxDistanceM, maxAscentM, roundtrip, network } =
-      routeFiltersFromSearchParams(searchParams);
-    return { nameQuery, minDistanceM, maxDistanceM, maxAscentM, roundtrip, network };
-  } catch (error) {
-    if (error instanceof InvalidRouteFilter) return {};
-    throw error;
-  }
-}
-
 /**
  * The first page of main routes matching the search and filters, anywhere, from the browsing overview (no D1
- * reads). Once its JavaScript has loaded, the page fetches every route's summary and line once and narrows the list
- * to the map view in the browser, unless it's showing a name search, which covers everywhere. Null overview files
- * mean the routes import hasn't written an overview yet: the page says so instead of failing.
+ * reads). Once its JavaScript has loaded, the page browses every route in the browser (useOverviewBrowsing). No
+ * overview files means the routes import hasn't written an overview yet: the page says so instead of failing.
  */
 export async function loader({ request }: Route.LoaderArgs) {
-  const criteria = criteriaFrom(new URL(request.url).searchParams);
-  const overviewFiles = await currentOverviewFiles();
-  const matching = overviewFiles ? browseRoutes(await readOverviewRoutes(overviewFiles), criteria) : [];
+  const overview = await loadCurrentOverview();
+  const matching = overview ? browseRoutes(overview.routes, browseCriteriaFrom(new URL(request.url).searchParams)) : [];
   return {
-    overviewFiles,
+    overviewFiles: overview?.files ?? null,
     firstPage: matching.slice(0, ROUTES_PER_PAGE).map(routeSummaryOf),
     matchingCount: matching.length,
-    isNameSearch: Boolean(criteria.nameQuery),
   };
 }
 
-type ResultsScope = "search" | "view" | "everywhere";
+/** Once every route has arrived, a change of search or filters is worked out in the browser, with no request. */
+export function shouldRevalidate({ currentUrl, nextUrl, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
+  const isSearchChange = currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search;
+  return isSearchChange && hasLoadedOverviewRoutes() ? false : defaultShouldRevalidate;
+}
 
 const RESULTS_SCOPE_TEXT: Record<ResultsScope, { where: string; ifNone: string }> = {
   search: { where: " matching your search", ifNone: "No routes match your search. Try another name or other filters." },
@@ -89,24 +75,25 @@ function NoOverviewYet() {
   );
 }
 
+function ShowMoreButton({ remaining, onShowMore }: { remaining: number; onShowMore: () => void }) {
+  return (
+    <div className="px-4 py-3">
+      <button
+        type="button"
+        onClick={onShowMore}
+        className="flex min-h-11 w-full items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100"
+      >
+        {`Show ${Math.min(ROUTES_PER_PAGE, remaining)} more of ${remaining}`}
+      </button>
+    </div>
+  );
+}
+
 export default function Home() {
-  const { overviewFiles, firstPage, matchingCount, isNameSearch } = useLoaderData<typeof loader>();
+  const serverRendered = useLoaderData<typeof loader>();
   const [searchParams] = useSearchParams();
   const [mapView, setMapView] = useState<BoundingBox | null>(null);
-  const overviewRoutes = useApiJson<OverviewRoute[]>(overviewFiles && overviewFilePath(overviewFiles.routes)).data;
-  const overviewLines = useApiJson<OverviewLines>(overviewFiles && overviewFilePath(overviewFiles.lines)).data;
-  const criteria = useMemo(() => criteriaFrom(searchParams), [searchParams]);
-  const browsedInView = !isNameSearch && mapView !== null;
-  const matching = useMemo(
-    () =>
-      overviewRoutes ? browseRoutes(overviewRoutes, { ...criteria, bbox: browsedInView ? mapView : undefined }) : null,
-    [overviewRoutes, criteria, browsedInView, mapView],
-  );
-  const [pagesShown, setPagesShown] = useState({ forSearch: searchParams.toString(), pages: 1 });
-  const pages = pagesShown.forSearch === searchParams.toString() ? pagesShown.pages : 1;
-  const shownCount = ROUTES_PER_PAGE * pages;
-  const routes = matching ? matching.slice(0, shownCount).map(routeSummaryOf) : firstPage;
-  const totalCount = matching ? matching.length : matchingCount;
+  const browsing = useOverviewBrowsing(serverRendered, searchParams, mapView);
   const isLoading = useNavigation().state === "loading";
   const navigate = useNavigate();
 
@@ -117,25 +104,14 @@ export default function Home() {
         <RoutePanel>
           <RouteSearchForm />
           <div aria-busy={isLoading} className={isLoading ? "opacity-60 transition-opacity" : undefined}>
-            {overviewFiles ? (
-              <ResultsSummary
-                count={totalCount}
-                scope={isNameSearch ? "search" : matching && browsedInView ? "view" : "everywhere"}
-              />
+            {serverRendered.overviewFiles ? (
+              <ResultsSummary count={browsing.totalCount} scope={browsing.scope} />
             ) : (
               <NoOverviewYet />
             )}
-            <RouteList routes={routes} />
-            {totalCount > routes.length && (
-              <div className="px-4 py-3">
-                <button
-                  type="button"
-                  onClick={() => setPagesShown({ forSearch: searchParams.toString(), pages: pages + 1 })}
-                  className="flex min-h-11 w-full items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100"
-                >
-                  {`Show ${Math.min(ROUTES_PER_PAGE, totalCount - routes.length)} more of ${totalCount - routes.length}`}
-                </button>
-              </div>
+            <RouteList routes={browsing.routes} />
+            {browsing.showMore && (
+              <ShowMoreButton remaining={browsing.totalCount - browsing.routes.length} onShowMore={browsing.showMore} />
             )}
           </div>
           <div className="px-4 py-3">
@@ -145,7 +121,7 @@ export default function Home() {
         </RoutePanel>
         <main className="relative min-w-0 flex-1">
           <HikingMap
-            routeLines={overviewLines}
+            routeLines={browsing.lines}
             onViewChange={setMapView}
             onRouteSelect={(slug) => navigate(`/routes/${slug}`)}
           />

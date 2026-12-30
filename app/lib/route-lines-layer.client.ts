@@ -11,14 +11,10 @@ const TAP_TARGET_LAYER_ID = "route-lines-tap-target";
 const HIGHLIGHT_SOURCE_ID = "route-highlight";
 
 /**
- * A regional route from the browsing overview. National and international trails, and a single route on its own
- * page (no network given), are drawn bold at every zoom; regional ones are thinner and fainter until zoomed in.
+ * A line marked regional (when browsing every route) is thinner and fainter until zoomed in; any other line (a
+ * national trail, or a single route on its own page) is drawn bold.
  */
-const IS_REGIONAL: ExpressionSpecification = [
-  "all",
-  ["has", "network"],
-  ["!", ["in", ["get", "network"], ["literal", ["iwn", "nwn"]]]],
-];
+const IS_REGIONAL: ExpressionSpecification = ["==", ["get", "regional"], true];
 
 /** A width by zoom, thinner for regional routes. */
 function widthByZoom(
@@ -56,14 +52,14 @@ function addRouteLinesLayers(map: MapLibreMap, lines: RouteLines) {
     type: "line",
     source: SOURCE_ID,
     layout,
-    paint: { "line-color": "#ffffff", "line-width": widthByZoom(2.5, 5.5, 5, 7), "line-opacity": REGIONAL_FADE },
+    paint: { "line-color": "#ffffff", "line-width": widthByZoom(2.5, 7, 5, 7), "line-opacity": REGIONAL_FADE },
   });
   addOverlayLayer(map, {
     id: "route-lines",
     type: "line",
     source: SOURCE_ID,
     layout,
-    paint: { "line-color": ROUTE_LINE_COLOUR, "line-width": widthByZoom(1.2, 3, 3, 4), "line-opacity": REGIONAL_FADE },
+    paint: { "line-color": ROUTE_LINE_COLOUR, "line-width": widthByZoom(1.2, 4, 3, 4), "line-opacity": REGIONAL_FADE },
   });
   // Wide and invisible, so a route is easy to tap on a phone.
   addOverlayLayer(map, {

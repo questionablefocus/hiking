@@ -9,8 +9,7 @@ const POINTER_KEY = "overview/current.json";
 const POINTER_CACHE_KEY = "overview-pointer/v1";
 /** How long a data centre keeps using the pointer it read: a new overview shows within this long of an import. */
 const POINTER_CACHE_TTL_SECONDS = 5 * 60;
-/** Overview files are named by their content, so they never change. */
-const OVERVIEW_FILE_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60;
+/** Overview files are named by their content, so they never change: browsers and the edge keep them for good. */
 const OVERVIEW_FILE_CACHE_CONTROL = "public, max-age=31536000, immutable";
 const OVERVIEW_FILE = /^(routes-[0-9a-f]{12}\.json|route-lines-[0-9a-f]{12}\.geojson)$/;
 
@@ -31,7 +30,7 @@ function overviewFilesFrom(pointerText: string): OverviewFiles | null {
  * The current overview's files: from this data centre's cache, or from R2's overview/current.json. Null if there's
  * no overview yet (before the routes import's first run with it), so the page can say so rather than fail.
  */
-export async function currentOverviewFiles(): Promise<OverviewFiles | null> {
+async function currentOverviewFiles(): Promise<OverviewFiles | null> {
   const cached = await readCachedText(POINTER_CACHE_KEY);
   if (cached) return overviewFilesFrom(cached);
   const object = await env.ASSETS_BUCKET.get(POINTER_KEY);
@@ -39,19 +38,6 @@ export async function currentOverviewFiles(): Promise<OverviewFiles | null> {
   const pointerText = await object.text();
   await writeCachedText(POINTER_CACHE_KEY, pointerText, POINTER_CACHE_TTL_SECONDS);
   return overviewFilesFrom(pointerText);
-}
-
-/** An overview file's text, from this data centre's cache or R2. Null if the name isn't one, or it's gone. */
-export async function readOverviewFile(name: string): Promise<string | null> {
-  if (!OVERVIEW_FILE.test(name)) return null;
-  const cacheKey = `overview-file/${name}`;
-  const cached = await readCachedText(cacheKey);
-  if (cached) return cached;
-  const object = await env.ASSETS_BUCKET.get(`overview/${name}`);
-  if (!object) return null;
-  const text = await object.text();
-  await writeCachedText(cacheKey, text, OVERVIEW_FILE_CACHE_TTL_SECONDS);
-  return text;
 }
 
 /**
@@ -78,8 +64,13 @@ function overviewFileHeaders(name: string): HeadersInit {
   };
 }
 
-/** Every main route's summary, from the current overview. */
-export async function readOverviewRoutes(files: OverviewFiles): Promise<OverviewRoute[]> {
-  const text = await readOverviewFile(files.routes);
-  return text ? (JSON.parse(text) as OverviewRoute[]) : [];
+/**
+ * The current overview: its files and every main route's summary. Null if there isn't one yet (before the routes
+ * import's first run with it), or its routes file has gone, so the page can say so rather than fail.
+ */
+export async function loadCurrentOverview(): Promise<{ files: OverviewFiles; routes: OverviewRoute[] } | null> {
+  const files = await currentOverviewFiles();
+  const routesResponse = files ? await overviewFileResponse(files.routes) : null;
+  if (!files || !routesResponse) return null;
+  return { files, routes: (await routesResponse.json()) as OverviewRoute[] };
 }

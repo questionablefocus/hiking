@@ -59,14 +59,14 @@ beforeAll(async () => {
 });
 
 describe("browsing the routes from the overview", () => {
-  it("lists national and international trails first, then the rest by name, a page at a time", async () => {
+  it("lists national and international trails first, then the rest by name, the first 50 before any JavaScript runs", async () => {
     const { html } = await fetchHomePage();
     const listed = await listedRoutesIn(html);
 
     expect(listed.slice(0, 3)).toEqual(["/routes/yew-path", "/routes/zed-trail", "/routes/regional-0"]);
     expect(listed).toHaveLength(50);
     expect(html).toContain("120 routes");
-    expect(html).toContain("Show 50 more of 70");
+    expect(html).not.toContain("Show 50 more"); // it pages in the browser, once every route has arrived
   });
 
   it("narrows the list to national or regional trails", async () => {

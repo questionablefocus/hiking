@@ -95,6 +95,15 @@ describe("GET /api/routes", () => {
       expect(body.error).toBeTruthy();
     },
   );
+  it("narrows routes to national or regional trails, which between them are all the routes", async () => {
+    const national = await listedSlugs("?network=national");
+    const regional = await listedSlugs("?network=regional");
+
+    expect(national).toContain("south-downs-way");
+    expect(regional).not.toContain("south-downs-way");
+    expect([...national, ...regional].toSorted()).toEqual(await listedSlugs(""));
+    expect((await exports.default.fetch("https://hiking.test/api/routes?network=sideways")).status).toBe(400);
+  });
 });
 
 describe("GET /api/routes/:slug", () => {
@@ -148,15 +157,5 @@ describe("GET /api/routes/:slug", () => {
     const { response } = await fetchRoute("no-such-route");
 
     expect(response.status).toBe(404);
-  });
-
-  it("narrows routes to national or regional trails, which between them are all the routes", async () => {
-    const national = await listedSlugs("?network=national");
-    const regional = await listedSlugs("?network=regional");
-
-    expect(national).toContain("south-downs-way");
-    expect(regional).not.toContain("south-downs-way");
-    expect([...national, ...regional].toSorted()).toEqual(await listedSlugs(""));
-    expect((await exports.default.fetch("https://hiking.test/api/routes?network=sideways")).status).toBe(400);
   });
 });

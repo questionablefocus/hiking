@@ -78,11 +78,16 @@ function upsertAll(database: LocalDatabase, table: "routes" | "places", rows: Ro
   );
 }
 
-/** Every object the seed has for R2: each route's line and profile, and the browsing overview of them. */
+const OVERVIEW_POINTER_KEY = "overview/current.json";
+
+/**
+ * The seed's objects for R2: each route's line and profile, and the files of the browsing overview of them. The
+ * overview's pointer is written separately, last (seedOverviewPointerUnlessLoaded), as the routes import does.
+ */
 function routeObjectsOf(seedRoutes: RouteRow[]): { key: string; file: string; contentType: string }[] {
-  const overviewKeys = readdirSync(path.join(ROUTES_SEED_DIRECTORY, "r2", "overview")).map(
-    (name) => `overview/${name}`,
-  );
+  const overviewKeys = readdirSync(path.join(ROUTES_SEED_DIRECTORY, "r2", "overview"))
+    .map((name) => `overview/${name}`)
+    .filter((key) => key !== OVERVIEW_POINTER_KEY);
   return [...seedRoutes.flatMap((seed) => [seed.geometry_key, seed.profile_key]), ...overviewKeys].map((key) => ({
     key,
     file: path.join(ROUTES_SEED_DIRECTORY, "r2", key),
@@ -118,6 +123,11 @@ async function seedLocal(seedRoutes: RouteRow[]) {
       ),
       seedFixtureBasemapUnlessLoaded(env.ASSETS_BUCKET),
     ]);
+    if (!(await env.ASSETS_BUCKET.head(OVERVIEW_POINTER_KEY))) {
+      await env.ASSETS_BUCKET.put(OVERVIEW_POINTER_KEY, readFileSync(seedOverviewPointerFile()), {
+        httpMetadata: { contentType: "application/json" },
+      });
+    }
   } finally {
     await dispose();
   }
@@ -167,6 +177,35 @@ async function seedPreview(seedRoutes: RouteRow[]) {
     return uploadNext();
   };
   await Promise.all([upsertRows, ...Array.from({ length: PARALLEL_UPLOADS }, uploadNext)]);
+  await seedPreviewOverviewPointerUnlessLoaded(bucketName);
+}
+
+function seedOverviewPointerFile(): string {
+  return path.join(ROUTES_SEED_DIRECTORY, "r2", OVERVIEW_POINTER_KEY);
+}
+
+/**
+ * Points the preview's overview at the seed's, unless a routes import has written a real one (a preview import of
+ * every route): the seed's 9 routes would replace it until the next import.
+ */
+async function seedPreviewOverviewPointerUnlessLoaded(bucketName: string) {
+  const pointerPath = `${bucketName}/${OVERVIEW_POINTER_KEY}`;
+  const hasPointer = await wrangler(["r2", "object", "get", pointerPath, "--remote", "--pipe"]).then(
+    () => true,
+    () => false,
+  );
+  if (hasPointer) return;
+  await wrangler([
+    "r2",
+    "object",
+    "put",
+    pointerPath,
+    "--remote",
+    "--file",
+    seedOverviewPointerFile(),
+    "--content-type",
+    "application/json",
+  ]);
 }
 
 async function loadSeedData(target: SeedTarget) {
