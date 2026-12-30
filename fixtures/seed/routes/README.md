@@ -70,6 +70,7 @@ An array of `core.routes` rows, one object per row, keyed by column name, with v
 - `distances_m`: integer metres from the start, every 25 m plus one at the end of each piece. Distances run on across pieces without counting the gap, so the first sample of a piece repeats the last distance of the one before, and the last value is about `distance_m`.
 - `elevations_m`: metres, 0.1 m precision, **unsmoothed**. `null` only where the DEM has no data at all for a whole piece (none in this seed).
 - `piece_starts`: indexes where a new piece starts. Never count climb across one.
+- `thru_hike_time_factor` (only on routes the import config gives one, and their stages and variants): how much longer than Tobler's time the route takes a thru-hiker. The Appalachian Trail's rocky tread makes it 1.25. The overview passes it on to the app's thru-hike estimate.
 
 **Climb for any stretch** (the rule that produced `ascent_m` and `descent_m`): keep a reference height, count a rise or fall only once it reaches 3 m from the reference, then move the reference.
 

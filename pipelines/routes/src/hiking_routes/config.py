@@ -36,6 +36,9 @@ class ConfiguredRoute:
     # Names to show for stages and variants, by relation ID, where OSM's are codes: the CDT's alternates are named
     # from map codes ("CDT jn-GR Gila River Route"). OSM's name is kept as the part's local name.
     part_names: dict[int, str] = field(default_factory=dict)
+    # How much longer than Tobler's time the route takes a thru-hiker, for the app's thru-hike estimate: rocks and
+    # roots on the Appalachian Trail slow walkers in a way a slope-only function can't see.
+    thru_hike_time_factor: float = 1.0
 
     def __post_init__(self):
         if self.stages_in_member_order and self.cut_at_ends:
@@ -117,6 +120,7 @@ def load_run_config(path: Path) -> RunConfig:
                 continues_along=route.get("continues_along"),
                 stages_in_member_order=route.get("stages_in_member_order", False),
                 part_names={int(relation_id): name for relation_id, name in route.get("part_names", {}).items()},
+                thru_hike_time_factor=route.get("thru_hike_time_factor", 1.0),
             )
             for route in config["routes"]
         ],

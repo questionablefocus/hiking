@@ -28,10 +28,14 @@ class R2Object:
     body: bytes
 
 
-def route_objects(row: RouteRow, line: StitchedLine, profile: ElevationProfile) -> list[R2Object]:
+def route_objects(
+    row: RouteRow, line: StitchedLine, profile: ElevationProfile, thru_hike_time_factor: float = 1.0
+) -> list[R2Object]:
     return [
         R2Object(row.geometry_key, "application/geo+json", compact_json(geometry_feature(row, line))),
-        R2Object(row.profile_key, "application/json", compact_json(profile_document(row, profile))),
+        R2Object(
+            row.profile_key, "application/json", compact_json(profile_document(row, profile, thru_hike_time_factor))
+        ),
     ]
 
 
@@ -51,8 +55,10 @@ def geometry_feature(row: RouteRow, line: StitchedLine) -> dict:
     }
 
 
-def profile_document(row: RouteRow, profile: ElevationProfile) -> dict:
-    return {
+def profile_document(row: RouteRow, profile: ElevationProfile, thru_hike_time_factor: float = 1.0) -> dict:
+    """The 25 m profile. A route the config says is slower than Tobler's time for a thru-hiker (the Appalachian
+    Trail) also carries that factor, which the overview passes on to the app's thru-hike estimate."""
+    document = {
         "route_id": row.id,
         "dem": DEM_NAME,
         "ascent_method": f"hysteresis, {CLIMB_THRESHOLD_M:g} m threshold",
@@ -60,6 +66,9 @@ def profile_document(row: RouteRow, profile: ElevationProfile) -> dict:
         "elevations_m": [None if math.isnan(h) else round(h, ELEVATION_DECIMALS) for h in profile.elevations_m],
         "piece_starts": profile.piece_starts,
     }
+    if thru_hike_time_factor != 1.0:
+        document["thru_hike_time_factor"] = thru_hike_time_factor
+    return document
 
 
 def write_objects(objects: list[R2Object], root: Path) -> None:
