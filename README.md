@@ -13,7 +13,7 @@ It's for anyone from occasional day hikers to experienced long-distance walkers.
 Items marked *(built)* are live. The rest are planned.
 
 ### Trail discovery
-- *(built)* Browse official, waymarked hiking routes on a map, or search by route name, or by the name of one of its stages, sections or variants ("pennine edale" finds the Pennine Way, noting "matches Edale to Crowden"). The map draws every main route at once (national and international trails bold, regional ones lighter until you zoom in), and the list follows the map: national trails first, then by name, 50 at a time with "Show more".
+- *(built)* Browse official, waymarked hiking routes on a map, or search by route name, or by the name of one of its stages, sections or variants ("pennine edale" finds the Pennine Way, noting "matches Edale to Crowden"). The map draws every main route at once (national and international trails bold, regional ones lighter until you zoom in), and the list follows the map: national trails first, then by name, 50 at a time with "Show more". Main routes shorter than 8 km (one setting, `config/route-browsing.json`) are left out of the map, the list and search; their pages still open from a link, and stages and links of any length are listed under their route.
 - *(built)* Filter by distance, total ascent, trails (national or regional) and route type (loop or linear).
 - *(built)* Pointing at a route in the list (or focusing its link) picks out its line on the map, and pointing at a line picks out its list item, as on route book pages. A click on a line opens its route; on a touchscreen the first tap picks it out and a second opens it.
 - *(built)* Browsing costs no database reads: the routes import writes an overview of every main route (summaries and lines simplified to 50 m) to R2, which the page fetches once per visit and filters in the browser. Moving the map sends no requests.
@@ -136,7 +136,7 @@ Pages: `/` (browse and search, from the browsing overview: `GET /api/overview/:f
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/routes?bbox=w,s,e,n&q=…&minKm=…&maxKm=…&maxAscent=…&loop=true\|false&network=national\|regional&kind=route\|stage\|variant&limit=…` | Routes matching every filter given: main routes only unless `kind` says otherwise; `q` matches the start of each word of the name or ref |
+| `GET /api/routes?bbox=w,s,e,n&q=…&minKm=…&maxKm=…&maxAscent=…&loop=true\|false&network=national\|regional&kind=route\|stage\|variant&limit=…` | Routes matching every filter given: main routes only (and only those at least 8 km long) unless `kind` says otherwise; `q` matches the start of each word of the name or ref |
 | `GET /api/routes/:slug` | One route with its stats, its parent (and the parent's own parent, for a section inside a stage), its stages (each with its `sections`) and variants |
 | `GET /api/routes/:slug/geometry` | The route line (GeoJSON) |
 | `GET /api/routes/:slug/profile` | The elevation profile (heights every 25 m) |

@@ -6,8 +6,9 @@ its own, costs hundreds of rows read and dozens of Worker requests a visit; file
 neither. Walking times are worked out here once, rather than from profiles at request time. Formats are documented
 in docs/schema.md ("The browsing overview").
 
-- overview/routes-<hash>.json: a summary of each main route (kind "route"), in slug order.
-- overview/route-lines-<hash>.geojson: each main route's line, simplified to 50 m, with its slug and network.
+- overview/routes-<hash>.json: a summary of each main route (kind "route") at least the shortest listed length
+  (config/route-browsing.json), in slug order.
+- overview/route-lines-<hash>.geojson: each of those routes' line, simplified to 50 m, with its slug and network.
 - overview/walking-times-<hash>.json: every row's walking time (any kind), in id order.
 - overview/current.json: the pointer to the current set of files (and the set before it, kept for a rollback),
   written last, so the app never reads half an overview. Files are named by their content, so an unchanged
@@ -20,6 +21,7 @@ import math
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from pathlib import Path
 
 from .r2_objects import R2Object, compact_json, simplified_line
 from .route_rows import RouteRow
@@ -30,6 +32,13 @@ LINE_COORDINATE_DECIMALS = 4  # about 10 m
 HASH_LENGTH = 12
 GENERATED_PART_NAME = re.compile(r"(stage|variant) \d+")
 SECONDS_PER_HOUR = 3600
+ROUTE_BROWSING_CONFIG = Path(__file__).resolve().parents[4] / "config" / "route-browsing.json"
+SHORTEST_LISTED_MAIN_ROUTE_M = json.loads(ROUTE_BROWSING_CONFIG.read_text())["shortestListedMainRouteKm"] * 1000
+
+
+def is_listed(distance_m: float) -> bool:
+    """Whether a main route this long is browsed and searched: shorter ones keep their pages, reached by link."""
+    return distance_m >= SHORTEST_LISTED_MAIN_ROUTE_M
 
 
 @dataclass(frozen=True)
@@ -146,10 +155,13 @@ def build_overview(
         )
         for row in rows
     }
-    main_routes = [row for row in rows if row.kind == "route"]
+    main_routes = [row for row in rows if row.kind == "route" and is_listed(row.distance_m)]
     parts = part_names_by_route(rows)
-    summaries = kept.summaries + [route_summary(row, times_by_id[row.id], parts.get(row.id, [])) for row in main_routes]
-    lines = kept.lines + [overview_line(row, json.loads(objects_by_key[row.geometry_key])) for row in main_routes]
+    kept_summaries = [summary for summary in kept.summaries if is_listed(summary["distanceM"])]
+    kept_slugs = {summary["slug"] for summary in kept_summaries}
+    kept_lines = [line for line in kept.lines if line["properties"]["slug"] in kept_slugs]
+    summaries = kept_summaries + [route_summary(row, times_by_id[row.id], parts.get(row.id, [])) for row in main_routes]
+    lines = kept_lines + [overview_line(row, json.loads(objects_by_key[row.geometry_key])) for row in main_routes]
     walking_times = kept.walking_times + [walking_time_entry(row, times_by_id[row.id]) for row in rows]
     summaries.sort(key=lambda summary: summary["slug"])
     lines.sort(key=lambda line: line["properties"]["slug"])

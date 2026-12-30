@@ -60,6 +60,27 @@ describe("GET /api/routes", () => {
     expect((await listRoutes("q=camino frances")).slugs).toContain("camino-frances");
   });
 
+  it("leaves main routes shorter than 8 km out of search, while their stages and pages stay", async () => {
+    await insertRoutes([
+      fixtureRoute({ id: "osm:relation:900100", slug: "tiny-trail", name: "Tiny Trail", distance_m: 7999 }),
+      fixtureRoute({ id: "osm:relation:900101", slug: "eight-km-trail", name: "Eight Km Trail", distance_m: 8000 }),
+      fixtureRoute({
+        id: "osm:relation:900102",
+        slug: "eight-km-trail-short-stage",
+        name: "Eight Km Trail Short Stage",
+        kind: "stage",
+        parent_id: "osm:relation:900101",
+        position: 0,
+        distance_m: 500,
+      }),
+    ]);
+
+    expect((await listRoutes("q=tiny trail")).slugs).toEqual([]);
+    expect((await listRoutes("q=eight km trail")).slugs).toEqual(["eight-km-trail"]);
+    expect((await listRoutes("q=eight km trail short&kind=stage")).slugs).toEqual(["eight-km-trail-short-stage"]);
+    expect((await fetchRoute("tiny-trail")).response.status).toBe(200);
+  });
+
   it("finds nothing for a name no route has", async () => {
     expect((await listRoutes("q=pacific crest")).slugs).toEqual([]);
   });

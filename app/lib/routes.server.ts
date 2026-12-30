@@ -5,6 +5,7 @@ import {
   DEFAULT_ROUTE_LIST_LIMIT,
   NATIONAL_NETWORK_CODES,
   type NetworkFilter,
+  SHORTEST_LISTED_MAIN_ROUTE_M,
   type LengthShare,
   type RouteDetail,
   type RouteGeometry,
@@ -98,11 +99,14 @@ function nameSearchExpression(nameQuery: string): string | null {
 
 function routeListQuery(filters: RouteFilters): { sql: string; values: (string | number)[] } {
   const conditions = ["routes.kind = ?"];
-  const values: (string | number)[] = [filters.kind ?? "route"];
+  const kind = filters.kind ?? "route";
+  const values: (string | number)[] = [kind];
   const addCondition = (condition: string, ...conditionValues: (string | number)[]) => {
     conditions.push(condition);
     values.push(...conditionValues);
   };
+
+  if (kind === "route") addCondition("routes.distance_m >= ?", SHORTEST_LISTED_MAIN_ROUTE_M);
 
   if (filters.bbox) {
     const [west, south, east, north] = filters.bbox;
