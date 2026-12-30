@@ -229,8 +229,8 @@ Outside-in and behaviour-focused:
 ### 1.12 Licences and attribution
 
 Full research is in [docs/data-sources.md](docs/data-sources.md), including ready-to-use attribution snippets. Our obligations:
-- **"© OpenStreetMap" on every map**, linked to the copyright page. It must be visible without the user interacting, and it applies offline too. Attach it to our own route and places layers as well as the basemap.
-- **Elevation credit wherever a profile or ascent figure appears.** Use Copernicus's "produced using…" notice, or the OS credit if we choose OS Terrain 50.
+- **"© OpenStreetMap" on every map**, linked to the copyright page. It must be visible without the user interacting, and it applies offline too. Attach it to our own route and places layers as well as the basemap. The map's attribution also links to `/data` ("Sources and licences"). Map pages carry no other credit.
+- **One short footer line on pages without a map:** "© OpenStreetMap · Elevation: Copernicus · Sources and licences". The full Copernicus "produced using…" notice and its liability sentence live on `/data`, not next to each figure. (Consolidated at the user's request, 2026-12-30.)
 - **A `/data` licences page**, linked from the footer, with every source's full notice. It also states that our routes and places data is an ODbL *derivative database*, and offers a copy of that data on request (ODbL 4.6). The repo stays private, so requests go to **hiking@questionablefocus.com**.
 - **Licence notices inside every GPX file**, which we treat as ODbL database extracts.
 - **Don't mix sources** within a property. For example, never fill elevation gaps from OSM `ele` tags.
@@ -547,3 +547,4 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | **Pages are cached at the edge**, keyed on URL, deployed version and data version; pages carry no per-user state. Cold uncached renders stay over 10 ms CPU, accepted while every request succeeds; pre-rendering to R2 waits until CPU-limit errors appear. | 2026-12-30 |
 | — | **A6 route books:** `/admin` behind Cloudflare Access with the user as the only admin, signing in by emailed one-time code. Starter books are seeded as drafts. No cover images for now. | 2026-12-30 |
 | Q36 | **Route book pages get a map** of the book's routes, drawn from the overview route lines, with the map-page layout. | 2026-12-30 |
+| — | **Attribution consolidated:** maps show "© OpenStreetMap", the basemap credit and a "Sources and licences" link; pages without a map get one short footer line; the full notices (Copernicus, ODbL, data dump offer) live on `/data`. GPX files keep their notices. | 2026-12-30 |
