@@ -16,8 +16,8 @@ entry it touches, and the FTS triggers add a few more rows in routes_fts's shado
 
 import json
 from collections import Counter
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field, replace
 
 from .d1_sql import sql_literal
 from .route_rows import RouteRow
@@ -49,6 +49,16 @@ class LiveState:
     rows: dict[str, dict]  # id → the routes row as stored
     aliases: dict[str, str]  # route_aliases: old_id → new_id
     slug_aliases: dict[str, str]  # route_slug_aliases: old_slug → route_id
+    other_countries_slugs: frozenset[str] = frozenset()  # slugs of rows another run owns (see owned_by)
+
+    def owned_by(self, countries: Iterable[str]) -> "LiveState":
+        """The rows a run over these countries owns: those passing through any of them. Runs over other countries
+        (the UK, and the D5 routes abroad) own the rest, so this run never changes or deletes them. Their slugs are
+        kept, so the run can't take one."""
+        countries = set(countries)
+        owned = {row_id: row for row_id, row in self.rows.items() if countries & set(json.loads(row["countries"]))}
+        others = frozenset(row["slug"] for row_id, row in self.rows.items() if row_id not in owned)
+        return replace(self, rows=owned, other_countries_slugs=others)
 
 
 def read_live_state(query: Query) -> LiveState:
@@ -84,6 +94,9 @@ class ChangeUnit:
 
 def plan_changes(live: LiveState, rows: list[RouteRow], now: str) -> list[ChangeUnit]:
     """Every change the run needs, as units in the order they must be applied."""
+    taken = sorted({row.slug for row in rows} & live.other_countries_slugs)
+    if taken:
+        raise ValueError(f"These slugs belong to routes in other countries' runs: {', '.join(taken)}")
     planner = _Planner(live, rows, now)
     return planner.delete_units() + planner.change_units()
 
