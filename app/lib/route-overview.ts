@@ -31,6 +31,8 @@ export interface OverviewRoute {
   roundtrip: boolean;
   bbox: BoundingBox;
   walkingSeconds: number | null;
+  /** How much longer than Tobler's time it takes a thru-hiker, where it isn't 1 (the Appalachian Trail's 1.25). */
+  thruHikeTimeFactor?: number;
   /**
    * Its stages', sections' and variants' names, without the route's name in front ("Section 03"), stages first.
    * Missing from an entry another country's run wrote before part names were in the overview.
@@ -183,8 +185,20 @@ export function browseRoutes(routes: readonly OverviewRoute[], criteria: BrowseC
 
 /** An overview route as the route list shows routes. */
 export function routeSummaryOf(route: OverviewRoute): RouteSummary {
-  const { slug, name, ref, distanceM, ascentM, descentM, roundtrip, bbox, walkingSeconds } = route;
-  return { slug, kind: "route", name, ref, distanceM, ascentM, descentM, roundtrip, bbox, walkingSeconds };
+  const { slug, name, ref, distanceM, ascentM, descentM, roundtrip, bbox, walkingSeconds, thruHikeTimeFactor } = route;
+  const summary: RouteSummary = {
+    slug,
+    kind: "route",
+    name,
+    ref,
+    distanceM,
+    ascentM,
+    descentM,
+    roundtrip,
+    bbox,
+    walkingSeconds,
+  };
+  return thruHikeTimeFactor === undefined ? summary : { ...summary, thruHikeTimeFactor };
 }
 
 /** The lines of these routes for the map, regional ones marked so they're drawn lighter. */

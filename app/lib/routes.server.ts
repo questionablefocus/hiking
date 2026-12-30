@@ -15,7 +15,7 @@ import {
   type RouteLink,
   type RouteSummary,
 } from "./route-data";
-import { overviewWalkingTimes } from "./route-overview.server";
+import { type OverviewWalkingTime, overviewWalkingTimes } from "./route-overview.server";
 import type { ElevationProfile } from "./walking-time";
 
 /** Reads `core.routes` (D1) and the route geometry and profiles (R2). Columns are described in docs/schema.md. */
@@ -162,7 +162,7 @@ export function readAlongRouteSection(key: string): Promise<AlongRouteSection | 
   return readJsonObject<AlongRouteSection>(key);
 }
 
-function routeSummaryFrom(row: RouteSummaryRow, walkingSeconds: number | null): RouteSummary {
+function routeSummaryFrom(row: RouteSummaryRow, walkingTime: OverviewWalkingTime | null): RouteSummary {
   return {
     slug: row.slug,
     kind: row.kind,
@@ -173,7 +173,8 @@ function routeSummaryFrom(row: RouteSummaryRow, walkingSeconds: number | null): 
     descentM: row.descent_m,
     roundtrip: row.roundtrip === 1,
     bbox: [row.min_lon, row.min_lat, row.max_lon, row.max_lat],
-    walkingSeconds,
+    walkingSeconds: walkingTime?.walkingSeconds ?? null,
+    ...(walkingTime?.thruHikeTimeFactor === undefined ? {} : { thruHikeTimeFactor: walkingTime.thruHikeTimeFactor }),
   };
 }
 

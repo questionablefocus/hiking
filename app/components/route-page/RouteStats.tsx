@@ -1,7 +1,7 @@
 import { type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
-import { formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
+import { formatDistance, formatHeight, formatMonths, formatWalkingTime } from "~/lib/format";
 import type { RouteDetail } from "~/lib/route-data";
-import { isMultiDay, recommendedDays } from "~/lib/walking-time";
+import { isMultiDay, isThruHike, recommendedDays, thruHikeOf } from "~/lib/walking-time";
 
 /** Official distances within this share of ours are treated as the same and not shown separately. */
 const SAME_DISTANCE_TOLERANCE = 0.005;
@@ -41,6 +41,14 @@ function walkingStat(route: RouteDetail, units: DistanceUnits): StatProps {
       label: "Walking time",
       value: `about ${formatWalkingTime(route.walkingSeconds)}`,
       details: ["without breaks"],
+    };
+  }
+  if (isThruHike(route.walkingSeconds)) {
+    const { walkingDays, restDays, months } = thruHikeOf(route.walkingSeconds, route.thruHikeTimeFactor);
+    return {
+      label: "Thru-hike",
+      value: formatMonths(months),
+      details: [`${walkingDays} walking days and ${restDays} rest days`, walkingTime],
     };
   }
   const days = recommendedDays(route.walkingSeconds);

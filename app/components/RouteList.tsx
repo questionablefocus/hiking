@@ -9,15 +9,17 @@ import type { RouteHighlighting } from "~/lib/use-route-highlight";
 /** Stages are each walked in a day, so they show hours; whole routes show days when they take more than one. */
 export type WalkingEstimate = "days-or-hours" | "hours";
 
-function walkingFact(walkingSeconds: number, estimate: WalkingEstimate): string {
-  return estimate === "hours" ? `about ${formatWalkingTime(walkingSeconds)}` : formatWalkingEffort(walkingSeconds);
+function walkingFact(walkingSeconds: number, estimate: WalkingEstimate, thruHikeTimeFactor?: number): string {
+  return estimate === "hours"
+    ? `about ${formatWalkingTime(walkingSeconds)}`
+    : formatWalkingEffort(walkingSeconds, thruHikeTimeFactor);
 }
 
 function routeFacts(route: RouteSummary, units: DistanceUnits, estimate: WalkingEstimate): string[] {
   return [
     formatDistance(route.distanceM, units),
     route.ascentM === null ? null : `${formatHeight(route.ascentM, units)} ascent`,
-    route.walkingSeconds === null ? null : walkingFact(route.walkingSeconds, estimate),
+    route.walkingSeconds === null ? null : walkingFact(route.walkingSeconds, estimate, route.thruHikeTimeFactor),
     route.roundtrip ? "loop" : null,
   ].filter((fact) => fact !== null);
 }

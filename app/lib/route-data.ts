@@ -56,6 +56,8 @@ export interface RouteSummary {
   bbox: BoundingBox;
   /** Walking time at Tobler's standard pace along the profile, without breaks. Null if the profile is missing. */
   walkingSeconds: number | null;
+  /** How much longer than Tobler's time the route takes a thru-hiker (thruHikeOf), where it isn't 1. */
+  thruHikeTimeFactor?: number;
 }
 
 export interface RouteLink {
