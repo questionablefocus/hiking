@@ -6,6 +6,7 @@ import type { RouteDetail } from "~/lib/route-data";
 import { AppHeader } from "../AppHeader";
 import { DataSourcesFooter } from "../DataSourcesFooter";
 import { ElevationCredit } from "../ElevationCredit";
+import { MAP_PAGE_BODY_CLASS_NAME, MAP_PAGE_CLASS_NAME, MAP_PANE_CLASS_NAME } from "../map-page-layout";
 import { RoutePanel } from "../RoutePanel";
 
 /** Where someone is pointing on the profile or map, and the last point they pointed at (to start or finish there). */
@@ -42,9 +43,9 @@ export function PlanPage({
   map: ReactNode;
 }) {
   return (
-    <div className="flex h-dvh flex-col print:h-auto">
+    <div className={MAP_PAGE_CLASS_NAME}>
       <AppHeader />
-      <div className="relative flex min-h-0 flex-1 print:block">
+      <div className={MAP_PAGE_BODY_CLASS_NAME}>
         <RoutePanel initialSheetPosition="half">
           <article className="space-y-5 p-4">
             <header className="space-y-1">
@@ -68,7 +69,7 @@ export function PlanPage({
           </article>
           <DataSourcesFooter />
         </RoutePanel>
-        <main className="relative min-w-0 flex-1 print:hidden">{map}</main>
+        <main className={MAP_PANE_CLASS_NAME}>{map}</main>
       </div>
     </div>
   );

@@ -214,3 +214,24 @@ test.describe("on desktop", () => {
     expect(panelBox.height).toBeCloseTo(mapBox.height, 0);
   });
 });
+
+for (const [pageName, path] of [
+  ["home page", "/"],
+  ["route page", "/routes/south-downs-way"],
+  ["planner", "/routes/south-downs-way/plan"],
+]) {
+  test(`nothing inside the ${pageName} can make the page itself scroll`, async ({ page }) => {
+    await page.goto(path);
+    await routePanel(page).evaluate((panel) => {
+      const strayContent = document.createElement("div");
+      strayContent.style.cssText = "position: absolute; top: 5000px; width: 1px; height: 1px;";
+      panel.append(strayContent);
+    });
+
+    await page.evaluate(() => window.scrollTo(0, 5000));
+
+    const { scrollY, pageHeight, viewportHeight } = await pageMeasurements(page);
+    expect(pageHeight, "the page is taller than the screen, so it can scroll").toBeLessThanOrEqual(viewportHeight);
+    expect(scrollY, "the page scrolled").toBe(0);
+  });
+}

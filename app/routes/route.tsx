@@ -5,6 +5,7 @@ import { AppHeader } from "~/components/AppHeader";
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { ElevationCredit } from "~/components/ElevationCredit";
 import { HikingMap } from "~/components/HikingMap";
+import { MAP_PAGE_BODY_CLASS_NAME, MAP_PAGE_CLASS_NAME, MAP_PANE_CLASS_NAME } from "~/components/map-page-layout";
 import { DataFreshness } from "~/components/route-page/DataFreshness";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
 import { LengthShareBreakdown } from "~/components/route-page/LengthShareBreakdown";
@@ -183,9 +184,9 @@ export default function RoutePage() {
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className={MAP_PAGE_CLASS_NAME}>
       <AppHeader />
-      <div className="relative flex min-h-0 flex-1">
+      <div className={MAP_PAGE_BODY_CLASS_NAME}>
         <RoutePanel initialSheetPosition="half">
           <article className="space-y-5 p-4">
             <RouteHeading route={route} />
@@ -217,7 +218,7 @@ export default function RoutePage() {
           </article>
           <DataSourcesFooter />
         </RoutePanel>
-        <main className="relative min-w-0 flex-1">
+        <main className={MAP_PANE_CLASS_NAME}>
           <HikingMap
             focusBounds={route.bbox}
             routeLines={routeLines}
