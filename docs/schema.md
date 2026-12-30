@@ -47,6 +47,8 @@ Indexes: `routes_bbox (min_lon, max_lon, min_lat, max_lat)` and `routes_parent (
 
 The R2 object formats (GeoJSON pieces, the 25 m profile and how to compute climb for a stretch of it) are documented in [`data-spike/output/seed/README.md`](../data-spike/output/seed/README.md), and the import job writes the same formats.
 
+A row longer than 200 km also has its line in **along-route sections**, `routes/osm-relation-<id>/along/<n>.json`, so a places lookup near one night's stop reads a few kilometres of line rather than parsing a 4,000 km trail's whole line and profile (`pipelines/routes/src/hiking_routes/along_sections.py`). Section `n` covers `n × 50 km` to `(n + 1) × 50 km` along the route: `{"route_id", "from_m", "to_m", "pieces": [{"points": [[lon, lat], …], "along_m": [metres along the route, …]}]}`. Its pieces are the stretches of the 10 m line (`geometry.geojson`) in it, plus the point either side, so the segments crossing its ends are in both sections. `along_m` is worked out exactly as the app's `profileDistancesOfPoints` does. Shorter rows have none.
+
 ### `routes_fts`
 
 An FTS5 index on `routes.name`, `routes.local_name` and `routes.ref`, for route name search (`local_name` since migration 0007). It's an external-content table (`content = 'routes'`, `content_rowid = 'rowid'`), so it holds no copy of the text: triggers on `routes` keep it in step on insert, delete and on updates to `name`, `local_name` or `ref`. Join back with `routes.rowid = routes_fts.rowid`:

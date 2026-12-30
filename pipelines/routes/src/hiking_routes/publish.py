@@ -83,8 +83,10 @@ def publish(
     uploaded = read_manifest(target)
     hashes = {obj.key: _sha256(obj.body) for obj in run.objects}
     pending_ids = {row_id for unit in batch.pending for row_id in unit.written_ids}
-    held_back = _object_keys([asdict(row) for row in run.rows if row.id in pending_ids])
-    changed = [obj for obj in run.objects if uploaded.get(obj.key) != hashes[obj.key] and obj.key not in held_back]
+    held_back = tuple(_object_prefix(asdict(row)) for row in run.rows if row.id in pending_ids)
+    changed = [
+        obj for obj in run.objects if uploaded.get(obj.key) != hashes[obj.key] and not obj.key.startswith(held_back)
+    ]
     print(f"Uploading {len(changed)} of {len(run.objects)} objects to {target.bucket} ({target.name})")
     with ThreadPoolExecutor(target.upload_threads) as pool:
         list(pool.map(lambda obj: put_object(target, obj, run.objects_root / obj.key), changed))
@@ -104,9 +106,9 @@ def publish(
     estimate = sum(unit.estimated_rows_written for unit in batch.applied)
     print(f"{describe_reported_usage(load_output)} (estimated ~{estimate} rows written)")
 
-    removed = sorted(_object_keys([row for unit in batch.applied for row in unit.deleted_rows]) - hashes.keys())
+    removed = stale_object_keys(run, [row for unit in batch.applied for row in unit.deleted_rows], uploaded, held_back)
     if removed:
-        print(f"Deleting {len(removed)} objects of routes that were removed")
+        print(f"Deleting {len(removed)} objects of routes that were removed, or that a route no longer has")
         with ThreadPoolExecutor(target.upload_threads) as pool:
             list(pool.map(lambda key: delete_object(target, key), removed))
     warn_if_search_index_drifted(target)
@@ -185,9 +187,23 @@ def describe_reported_usage(load_output: str) -> str:
     return f"D1 reported {sum(read):,} rows read and {sum(written):,} rows written"
 
 
-def _object_keys(rows: list[dict]) -> set[str]:
-    """R2 keys of rows, as read from D1 or as RouteRow fields."""
-    return {row[key] for row in rows for key in ("geometry_key", "profile_key")}
+def stale_object_keys(
+    run: RunToPublish, deleted_rows: list[dict], uploaded: dict[str, str], held_back: tuple[str, ...]
+) -> list[str]:
+    """R2 keys to delete: every object of a removed row, and any object a row of the run no longer has (a long route
+    that got shorter has fewer along-route sections). A row's objects are everything under its key prefix. Rows whose
+    change waits for a later load keep theirs."""
+    produced = {obj.key for obj in run.objects}
+    removed_prefixes = {_object_prefix(row) for row in deleted_rows}
+    run_prefixes = {_object_prefix(asdict(row)) for row in run.rows} - set(held_back)
+    owned = tuple(removed_prefixes | run_prefixes)
+    known = set(uploaded) | {row[key] for row in deleted_rows for key in ("geometry_key", "profile_key")}
+    return sorted(key for key in known if key.startswith(owned) and key not in produced)
+
+
+def _object_prefix(row: dict) -> str:
+    """The folder of a row's R2 objects (routes/osm-relation-<id>/), as read from D1 or as RouteRow fields."""
+    return row["geometry_key"].rsplit("/", 1)[0] + "/"
 
 
 def warn_if_search_index_drifted(target: Target) -> None:
