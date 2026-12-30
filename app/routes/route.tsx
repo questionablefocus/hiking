@@ -82,7 +82,6 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 }
 
 function RouteHeading({ route }: { route: RouteDetail }) {
-  const kindOf = route.kind === "stage" ? "A stage of" : "A variant of";
   return (
     <header className="space-y-1">
       <p className="text-sm">
@@ -92,7 +91,7 @@ function RouteHeading({ route }: { route: RouteDetail }) {
       </p>
       {route.parent && (
         <p className="text-sm text-stone-700">
-          {`${kindOf} `}
+          {"Part of "}
           <Link
             to={`/routes/${route.parent.slug}`}
             className="font-medium text-accent-700 underline underline-offset-2 hover:text-accent-800"
@@ -193,7 +192,7 @@ export default function RoutePage() {
             <LengthShareBreakdown title="Difficulty" shares={route.sacScaleShare} labelFor={difficultyLabel} />
             <LengthShareBreakdown title="Surface" shares={route.surfaceShare} labelFor={surfaceLabel} />
             <ChildRoutes title="Stages" routes={route.stages} walkingEstimate="hours" />
-            <ChildRoutes title="Variants" routes={route.variants} walkingEstimate="days-or-hours" />
+            <ChildRoutes title="Alternatives and links" routes={route.variants} walkingEstimate="days-or-hours" />
             <PlacesAlongRouteSection
               state={placesAlongRoute}
               selectedPlaceId={selectedPlaceId}

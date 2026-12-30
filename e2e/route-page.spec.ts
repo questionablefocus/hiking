@@ -66,7 +66,7 @@ test("a route's page lists its stages, and a stage's page links back to the rout
   await stages.getByRole("link", { name: /Milngavie to Drymen/ }).click();
 
   await expect(page).toHaveURL(/\/routes\/west-highland-way-milngavie-to-drymen$/);
-  await expect(page.getByText("A stage of West Highland Way")).toBeVisible();
+  await expect(page.getByText("Part of West Highland Way")).toBeVisible();
   await page.getByRole("link", { name: "West Highland Way", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: "West Highland Way" })).toBeVisible();
 });

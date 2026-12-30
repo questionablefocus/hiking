@@ -1,7 +1,12 @@
 """A route's stages and variants: which relations they are, which way they run, their order and their slugs."""
 
+import math
+
 import pytest
 
+from hiking_routes.discovery import RoutePlan
+from hiking_routes.osm_model import load_route_data
+from hiking_routes.route_family import stitch_route_family
 from hiking_routes.slugs import CONFIGURED_TIER, SlugRequest, assign_slugs
 
 from .osm_fixtures import LAT, ROUTE_ID, OsmFixture, configured_route, stitch_configured_family
@@ -89,3 +94,24 @@ def test_two_configured_routes_cannot_share_a_slug():
                 SlugRequest(2, "B", CONFIGURED_TIER, configured_slug="test-way"),
             ]
         )
+
+
+def test_a_loops_stages_are_numbered_from_its_first_listed_stage_wherever_its_line_starts(tmp_path):
+    osm = OsmFixture()
+    for index in range(12):
+        angle = 2 * math.pi * index / 12
+        osm.node(100 + index, 0.0075 + 0.006 * math.cos(angle), LAT + 0.0015 * math.sin(angle))
+    for index in range(0, 12, 2):
+        osm.way(10 + index // 2, [100 + index, 101 + index, 100 + (index + 2) % 12])
+    osm.relation(31, [("w", 10, ""), ("w", 11, "")], type="route", name="Test Ring (Section 01)")
+    osm.relation(32, [("w", 12, ""), ("w", 13, "")], type="route", name="Test Ring (Section 02)")
+    osm.relation(33, [("w", 14, ""), ("w", 15, "")], type="route", name="Test Ring (Section 03)")
+    ways_from_section_03 = [("w", way, "") for way in (14, 15, 10, 11, 12, 13)]  # so the line starts in section 03
+    stages = [("r", 31, ""), ("r", 32, ""), ("r", 33, "")]
+    osm.relation(ROUTE_ID, ways_from_section_03 + stages, type="route", route="hiking", roundtrip="yes", name="Ring")
+    data = load_route_data(osm.write(tmp_path / "ring.osm"))
+
+    family = stitch_route_family(RoutePlan(ROUTE_ID, [31, 32, 33], []), data)
+
+    assert family.route.line.pieces[0].coords[0] == pytest.approx(data.ways[14].coords[0])
+    assert [(stage.relation.id, stage.position) for stage in family.stages] == [(31, 0), (32, 1), (33, 2)]

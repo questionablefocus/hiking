@@ -4,6 +4,8 @@ Which relations are stages and variants is decided by the run plan (discovery.py
 - The route is walked from its configured official start or, without one, from the outer end of its first
   main member way (the end not shared with the next way): OSM member order usually starts at one end.
 - Each stage and variant is walked in the route's direction and numbered by where it starts along the route.
+  A loop's line can start anywhere on it, so a loop's stages and variants are numbered from the start of its
+  first-listed stage instead (or, for a configured loop, from the stage nearest its configured start).
 """
 
 from dataclasses import dataclass
@@ -12,11 +14,14 @@ from typing import Literal
 import shapely
 
 from .discovery import RoutePlan
-from .geo import MetricProjection
+from .geo import MetricProjection, geodesic_distance_m
 from .osm_model import LonLat, OsmRelation, OsmRouteData, OsmWay
 from .stitching import StitchedLine, collect_route_members, stitch_ways
 
 Kind = Literal["route", "stage", "variant"]
+
+LOOP_CLOSES_WITHIN_M = 50
+LOOP_ORIGIN_TOLERANCE_M = 1.0  # so the stage starting at a loop's origin isn't counted a whole lap away
 
 
 @dataclass
@@ -62,11 +67,38 @@ def stitch_route_family(plan: RoutePlan, data: OsmRouteData) -> RouteFamily:
     if not route.line.pieces:
         raise UnjoinableRouteError(f"relation {plan.relation_id} has no ways to stitch")
     along_route = _PositionAlong(route.line)
-    stages = _in_walking_order([_stitch_along(rid, "stage", data, along_route) for rid in plan.stage_ids], along_route)
-    variants = _in_walking_order(
-        [_stitch_along(rid, "variant", data, along_route) for rid in plan.variant_ids], along_route
+    stages = [stage for rid in plan.stage_ids if (stage := _stitch_along(rid, "stage", data, along_route))]
+    variants = [variant for rid in plan.variant_ids if (variant := _stitch_along(rid, "variant", data, along_route))]
+    origin = _loop_origin(plan, route, stages)
+    return RouteFamily(
+        plan, route, _in_walking_order(stages, along_route, origin), _in_walking_order(variants, along_route, origin)
     )
-    return RouteFamily(plan, route, stages, variants)
+
+
+def _loop_origin(plan: RoutePlan, route: StitchedRelation, stages: list[StitchedRelation]) -> LonLat | None:
+    """Where a loop's numbering starts: the start of the stage nearest its configured start, or else of its
+    first-listed stage. None for a route that isn't a loop (or has no stages), numbered from its line's start."""
+    if not stages or not _is_loop(route):
+        return None
+    if plan.configured:
+        official = plan.configured.start.lonlat
+        nearest = min(stages, key=lambda stage: min(geodesic_distance_m(official, c) for c in _coords(stage)))
+        return _start_of(nearest)
+    return _start_of(stages[0])
+
+
+def _is_loop(route: StitchedRelation) -> bool:
+    coords = _coords(route)
+    closes = geodesic_distance_m(coords[0], coords[-1]) <= LOOP_CLOSES_WITHIN_M
+    return route.relation.tags.get("roundtrip") == "yes" or closes
+
+
+def _start_of(stitched: StitchedRelation) -> LonLat:
+    return stitched.line.pieces[0].coords[0]
+
+
+def _coords(stitched: StitchedRelation) -> list[LonLat]:
+    return [coord for piece in stitched.line.pieces for coord in piece.coords]
 
 
 def _outer_end_of_first_way(relation_id: int, data: OsmRouteData) -> LonLat | None:
@@ -103,12 +135,16 @@ def _stitch_along(relation_id: int, kind: Kind, data: OsmRouteData, along: "_Pos
     return stitched
 
 
-def _in_walking_order(stitched: list[StitchedRelation | None], along: "_PositionAlong") -> list[StitchedRelation]:
-    found = [relation for relation in stitched if relation is not None]
-    found.sort(key=lambda relation: (along.distance_to(relation.line.pieces[0].coords[0]), relation.relation.id))
-    for position, relation in enumerate(found):
+def _in_walking_order(
+    relations: list[StitchedRelation], along: "_PositionAlong", loop_origin: LonLat | None
+) -> list[StitchedRelation]:
+    origin_m = along.distance_to(loop_origin) if loop_origin else None
+    in_order = sorted(
+        relations, key=lambda relation: (along.walked_to(_start_of(relation), origin_m), relation.relation.id)
+    )
+    for position, relation in enumerate(in_order):
         relation.position = position
-    return found
+    return in_order
 
 
 class _PositionAlong:
@@ -122,3 +158,10 @@ class _PositionAlong:
 
     def distance_to(self, point: LonLat) -> float:
         return float(shapely.line_locate_point(self.line, shapely.Point(self.projection.to_metres([point])[0])))
+
+    def walked_to(self, point: LonLat, loop_origin_m: float | None) -> float:
+        """The distance to the point from where walking is counted: the line's start, or round a loop from its
+        origin."""
+        if loop_origin_m is None:
+            return self.distance_to(point)
+        return (self.distance_to(point) - loop_origin_m + LOOP_ORIGIN_TOLERANCE_M) % self.line.length
