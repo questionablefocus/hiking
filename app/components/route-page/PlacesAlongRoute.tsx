@@ -6,12 +6,20 @@ import { PLACE_CATEGORY_COLOURS, PLACE_CATEGORY_LABELS, type PlaceAlongRoute, pl
 import type { PlacesAlongRoute as PlacesState } from "~/lib/use-places-along-route";
 import { isWebLink } from "~/lib/web-links";
 
-import { CategoryDot, PlaceKindChips } from "../PlaceKindChips";
+import { CategoryDot, PlaceKindChips, placeKindGroupsFor } from "../PlaceKindChips";
 
 const PLACES_SHOWN_AT_FIRST = 100;
 const MORE_PLACES_PER_PRESS = 100;
 
-function PlaceFilters({ state, units }: { state: PlacesState; units: DistanceUnits }) {
+function PlaceFilters({
+  state,
+  units,
+  countries,
+}: {
+  state: PlacesState;
+  units: DistanceUnits;
+  countries: readonly string[];
+}) {
   return (
     <PlaceKindChips
       shownCategories={state.shownCategories}
@@ -19,6 +27,7 @@ function PlaceFilters({ state, units }: { state: PlacesState; units: DistanceUni
       radiusM={state.radiusM}
       onRadiusChange={state.setRadiusM}
       units={units}
+      groups={placeKindGroupsFor(countries)}
     />
   );
 }
@@ -135,10 +144,13 @@ function placesSummary(state: PlacesState, units: DistanceUnits): string {
  */
 export function PlacesAlongRouteSection({
   state,
+  countries,
   selectedPlaceId,
   onSelectPlace,
 }: {
   state: PlacesState;
+  /** The route's countries, which decide the kinds of place it can have. */
+  countries: readonly string[];
   selectedPlaceId: string | null;
   onSelectPlace: (placeId: string) => void;
 }) {
@@ -147,7 +159,7 @@ export function PlacesAlongRouteSection({
   return (
     <section aria-label="Places along the route" className="space-y-3">
       <h3 className="font-semibold text-stone-900">Places along the route</h3>
-      <PlaceFilters state={state} units={units} />
+      <PlaceFilters state={state} units={units} countries={countries} />
       <output aria-live="polite" className={`block text-sm text-stone-700 ${state.isLoading ? "opacity-60" : ""}`}>
         {placesSummary(state, units)}
       </output>
