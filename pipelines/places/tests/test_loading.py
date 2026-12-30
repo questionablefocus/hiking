@@ -183,6 +183,12 @@ def test_a_dry_run_reports_the_diff_and_its_cost_without_writing(database, load)
     assert database.rows_changed == rows_changed_before
 
 
+def test_a_country_with_its_own_index_counts_one_more_row_written_for_each_change(database, load):
+    report = load([a_place(n, country="us") for n in range(1, 4)], countries=("us",), dry_run=True)
+
+    assert report.diff.estimated_rows_written == 3 * 4 + 2
+
+
 def test_each_run_is_recorded_with_its_source(database, load):
     load([a_place(1), a_place(2, category="cafe")])
 
