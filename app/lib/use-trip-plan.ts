@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { DEFAULT_PLACES_RADIUS_M, NEAR_POINT_WINDOW_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 import type { RouteDetail } from "./route-data";
@@ -47,9 +47,11 @@ export interface TripPlanState {
   setRadiusM: (radiusM: number) => void;
   /**
    * Places of the kinds switched on within NEAR_POINT_WINDOW_M of each night's stop (by night number), in km order,
-   * unranked, as they'd be kept if starred.
+   * unranked, as they'd be kept if starred. Looked up only for nights in view (setNightInView), and kept once found.
    */
   placesNearNight: Map<number, StarredPlace[]>;
+  /** Says a night's stop is in view (or nearly), so its places are looked up, or no longer is. */
+  setNightInView: (night: number, isInView: boolean) => void;
   /** The same places, each once, for the map. */
   placesOnMap: PlaceAlongRoute[];
   isLoadingPlaces: boolean;
@@ -71,20 +73,41 @@ function defaultInputsFor(route: RouteDetail, routeProfile: RouteProfile): TripI
   return { ...stretch, days: evenDays(stretch, recommendedDays(walkingSeconds)) };
 }
 
+/** The nights whose stops are in view, or nearly: only their places are looked up. */
+function useNightsInView() {
+  const [nightsInView, setNightsInView] = useState<ReadonlySet<number>>(new Set());
+  const setNightInView = useCallback((night: number, isInView: boolean) => {
+    setNightsInView((current) => {
+      if (current.has(night) === isInView) return current;
+      const next = new Set(current);
+      if (isInView) next.add(night);
+      else next.delete(night);
+      return next;
+    });
+  }, []);
+  return { nightsInView, setNightInView };
+}
+
 /**
  * Each night's places-API paths (one per kind switched on) and the places they found, kept to those near the
  * night's exact stop: a lookup's window is centred on the stop rounded to 0.5 km, so it can reach a little further.
+ * Only the nights in view are looked up, so a trip of 150 nights asks for a screenful at a time; places found for
+ * other nights (scrolled past, or before the days changed) still show.
  */
 function usePlacesNearNights(slug: string, inputs: TripInputs) {
   const { shownCategories, toggleCategory } = useShownCategories();
   const [radiusM, setRadiusM] = useState<number>(DEFAULT_PLACES_RADIUS_M);
+  const { nightsInView, setNightInView } = useNightsInView();
   const nightKms = useMemo(() => nightKmsOf(inputs.days), [inputs]);
   const pathsByNight = useMemo(
     () => nightKms.map((km) => [...shownCategories].map((category) => placesPath(slug, radiusM, category, km))),
     [nightKms, shownCategories, radiusM, slug],
   );
-  const uniquePaths = useMemo(() => [...new Set(pathsByNight.flat())], [pathsByNight]);
-  const { placesFor, isLoading, hasFailed } = usePlacesLookups(uniquePaths);
+  const pathsInView = useMemo(
+    () => [...new Set(pathsByNight.filter((_, index) => nightsInView.has(index + 1)).flat())],
+    [pathsByNight, nightsInView],
+  );
+  const { placesFor, isLoading, hasFailed } = usePlacesLookups(pathsInView);
   const foundByNight = useMemo(
     () =>
       pathsByNight.map((paths, index) =>
@@ -103,7 +126,17 @@ function usePlacesNearNights(slug: string, inputs: TripInputs) {
     () => [...new Map(foundByNight.flat().map((place) => [place.id, place])).values()],
     [foundByNight],
   );
-  return { shownCategories, toggleCategory, radiusM, setRadiusM, placesNearNight, placesOnMap, isLoading, hasFailed };
+  return {
+    shownCategories,
+    toggleCategory,
+    radiusM,
+    setRadiusM,
+    placesNearNight,
+    setNightInView,
+    placesOnMap,
+    isLoading,
+    hasFailed,
+  };
 }
 
 /**
@@ -153,6 +186,7 @@ export function useTripPlan(
     radiusM: places.radiusM,
     setRadiusM: places.setRadiusM,
     placesNearNight: places.placesNearNight,
+    setNightInView: places.setNightInView,
     placesOnMap: places.placesOnMap,
     isLoadingPlaces: places.isLoading,
     hasFailedPlaces: places.hasFailed,

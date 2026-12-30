@@ -21,6 +21,15 @@ function day(page: Page, dayNumber: number) {
   return itinerary(page).getByRole("listitem", { name: `Day ${dayNumber}`, exact: true });
 }
 
+/** Scrolls the itinerary to each night's stop in turn, as someone reading it would: places are looked up as they come into view. */
+async function readEveryNight(page: Page) {
+  const nights = itinerary(page).getByText(/^Night \d+$/);
+  for (const night of await nights.all()) {
+    // oxlint-disable-next-line no-await-in-loop -- one night after another, as a reader scrolls
+    await night.scrollIntoViewIfNeeded();
+  }
+}
+
 async function openPlanner(page: Page) {
   await page.goto("/routes/south-downs-way/plan");
   await expect(itinerary(page)).toBeVisible({ timeout: 20_000 });
@@ -76,7 +85,7 @@ test("a rest day adds a day without adding distance, and stays when the trip is 
   await expect(day(page, 4)).toContainText("Day 4: rest day");
 });
 
-test("places near each night are looked up only once a kind is switched on, around each night's stop", async ({
+test("places near each night are looked up only once a kind is switched on, and only for the nights in view", async ({
   page,
 }) => {
   const placesRequests: string[] = [];
@@ -84,18 +93,26 @@ test("places near each night are looked up only once a kind is switched on, arou
     if (request.url().includes("/places?")) placesRequests.push(request.url());
   });
   await openPlanner(page);
-  await expect(itinerary(page).getByText("Switch on kinds of place to see what's near this stop.")).toHaveCount(6);
+  await setDays(page, "20");
+  await expect(itinerary(page).getByText("Switch on kinds of place to see what's near this stop.")).toHaveCount(19);
   expect(placesRequests).toEqual([]);
 
   await settings(page).getByRole("button", { name: "Campsites" }).click();
+  await itinerary(page).getByText("Night 1", { exact: true }).scrollIntoViewIfNeeded();
+  await expect.poll(() => placesRequests.length).toBeGreaterThan(0);
+  const nearMarks = () => new Set(placesRequests.map((url) => new URL(url).searchParams.get("near")));
+  expect(nearMarks().size, "every night looked up before the later ones came into view").toBeLessThan(19);
 
+  await readEveryNight(page);
+
+  await expect.poll(() => nearMarks().size).toBe(19);
+  expect(placesRequests).toHaveLength(19);
+  for (const url of placesRequests) expect(new URL(url).searchParams.get("near")).toMatch(/^\d+(\.5)?$/);
   await expect(
     itinerary(page)
       .getByRole("button", { name: /^Star / })
       .first(),
   ).toBeVisible({ timeout: 20_000 });
-  expect(placesRequests).toHaveLength(6);
-  for (const url of placesRequests) expect(new URL(url).searchParams.get("near")).toMatch(/^\d+(\.5)?$/);
 });
 
 test("unnamed places are told apart by where they are, near each night, when starred and in the saved summary", async ({
@@ -104,6 +121,7 @@ test("unnamed places are told apart by where they are, near each night, when sta
   await openPlanner(page);
   await page.getByRole("group", { name: "Distance units" }).getByText("mi", { exact: true }).click();
   await settings(page).getByRole("button", { name: "Water" }).click();
+  await readEveryNight(page);
   const unnamedStars = itinerary(page).getByRole("button", { name: /^Star Water point at mile \d+\.\d$/ });
   await expect(unnamedStars.first()).toBeVisible({ timeout: 20_000 });
   const label = (await unnamedStars.first().getAttribute("aria-label"))!.replace(/^Star /, "");
@@ -119,6 +137,7 @@ test("unnamed places are told apart by where they are, near each night, when sta
 test("a starred place stays with the plan when the days change, under other starred places", async ({ page }) => {
   await openPlanner(page);
   await settings(page).getByRole("button", { name: "Campsites" }).click();
+  await readEveryNight(page);
   const starButtons = itinerary(page).getByRole("button", { name: /^Star / });
   await expect(starButtons.first()).toBeVisible({ timeout: 20_000 });
   const starName = (await starButtons.first().getAttribute("aria-label"))!;
@@ -268,6 +287,7 @@ test("saving a plan shares a summary of each night's starred options, and editin
   await secondDayDistance.press("Enter");
   await expect(day(page, 2)).toContainText("18.3 km ·");
   await settings(page).getByRole("button", { name: "Campsites" }).click();
+  await readEveryNight(page);
   const starButtons = itinerary(page).getByRole("button", { name: /^Star / });
   await expect(starButtons.first()).toBeVisible({ timeout: 20_000 });
   const starLabel = (await starButtons.first().getAttribute("aria-label"))!;

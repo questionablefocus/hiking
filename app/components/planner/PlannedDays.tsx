@@ -1,3 +1,5 @@
+import { useRef } from "react";
+
 import { DISTANCE_UNITS, type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
 import { formatDistance } from "~/lib/format";
 import { placeName } from "~/lib/place-data";
@@ -9,6 +11,7 @@ import {
   type WalkingDayStats,
 } from "~/lib/trip-plan";
 import { formatTripSummary } from "~/lib/trip-summary";
+import { useInView } from "~/lib/use-in-view";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 import type { ElevationProfile } from "~/lib/walking-time";
 
@@ -80,8 +83,10 @@ function NightStop({
   const night = day.walkingDayNumber;
   const starred = plan.starredGroups.byNight.get(night) ?? [];
   const places = placesForNight(starred, plan.placesNearNight.get(night) ?? []);
+  const stopRef = useRef<HTMLDivElement>(null);
+  useInView(stopRef, (isInView) => plan.setNightInView(night, isInView));
   return (
-    <div className="space-y-2 rounded-md bg-stone-50 p-2">
+    <div ref={stopRef} className="space-y-2 rounded-md bg-stone-50 p-2">
       <p className="font-semibold text-stone-900">{`Night ${night}`}</p>
       <p className="text-sm text-stone-700">{`Near ${formatDistance(day.toKm * 1000, units)} along the route`}</p>
       {places.length > 0 ? (
@@ -174,7 +179,7 @@ function WalkingDayCard({
       {day.isLastDay ? (
         <p className="text-sm font-semibold text-stone-900">You've arrived.</p>
       ) : (
-        <NightStop day={day} plan={plan} hasRestAfter={hasRestAfter} units={units} />
+        <NightStop key={day.walkingDayNumber} day={day} plan={plan} hasRestAfter={hasRestAfter} units={units} />
       )}
     </li>
   );
