@@ -116,6 +116,7 @@ function RouteHeading({ route }: { route: RouteDetail }) {
       </p>
       {route.parent && <PartOf parent={route.parent} />}
       <h2 className="text-2xl font-bold text-stone-900">{route.name}</h2>
+      {route.localName && <p className="text-sm text-stone-600">{route.localName}</p>}
       <p className="text-sm text-stone-700">
         {[route.ref, route.network ? NETWORK_LABELS[route.network] : null, route.roundtrip ? "Loop" : null]
           .filter(Boolean)

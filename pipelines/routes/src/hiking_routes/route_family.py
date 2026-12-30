@@ -15,7 +15,7 @@ import shapely
 
 from .discovery import RoutePlan
 from .geo import MetricProjection, geodesic_distance_m
-from .line_ends import configured_line
+from .line_ends import configured_line, cut_near_ends
 from .osm_model import LonLat, OsmRelation, OsmRouteData, OsmWay
 from .stitching import StitchedLine, collect_route_members, stitch_ways
 
@@ -23,6 +23,7 @@ Kind = Literal["route", "stage", "variant"]
 
 LOOP_CLOSES_WITHIN_M = 50
 LOOP_ORIGIN_TOLERANCE_M = 1.0  # so the stage starting at a loop's origin isn't counted a whole lap away
+LONE_STAGE_TOLERANCE = 0.01  # a lone stage within 1% of the route's length is the whole route
 
 
 @dataclass
@@ -72,10 +73,27 @@ def stitch_route_family(plan: RoutePlan, data: OsmRouteData) -> RouteFamily:
     along_route = _PositionAlong(route.line)
     stages = [stage for rid in plan.stage_ids if (stage := _stitch_along(rid, "stage", data, along_route))]
     variants = [variant for rid in plan.variant_ids if (variant := _stitch_along(rid, "variant", data, along_route))]
+    stages = _without_a_lone_stage_that_is_the_route(stages, route)
+    if plan.configured and plan.configured.cut_at_ends:
+        for part in (*stages, *variants):
+            part.line = cut_near_ends(part.line, plan.configured.start.lonlat, plan.configured.end.lonlat)
     origin = _loop_origin(plan, route, stages)
     return RouteFamily(
         plan, route, _in_walking_order(stages, along_route, origin), _in_walking_order(variants, along_route, origin)
     )
+
+
+def _without_a_lone_stage_that_is_the_route(
+    stages: list[StitchedRelation], route: StitchedRelation
+) -> list[StitchedRelation]:
+    """No stages if the only one is the whole route (the Tour du Mont Blanc's relation holds just its "Itinéraire
+    principal"): a stage row would repeat the route."""
+    if (
+        len(stages) == 1
+        and abs(stages[0].line.length_m - route.line.length_m) <= LONE_STAGE_TOLERANCE * route.line.length_m
+    ):
+        return []
+    return stages
 
 
 def _loop_origin(plan: RoutePlan, route: StitchedRelation, stages: list[StitchedRelation]) -> LonLat | None:

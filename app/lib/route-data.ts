@@ -52,6 +52,8 @@ export interface StageSummary extends RouteSummary {
 
 export interface RouteDetail extends RouteSummary {
   id: string;
+  /** OSM's name in the local language, when the route shows another one (e.g. "Camiño Francés"). */
+  localName: string | null;
   source: string;
   sourceRef: string;
   countries: string[];

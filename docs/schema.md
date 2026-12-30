@@ -20,7 +20,8 @@ One row per route, stage or variant. Written only by the routes import job (`pip
 | `source` | TEXT | Where the row came from: `osm`. |
 | `source_ref` | TEXT | The object in the source: `relation/<id>`. |
 | `countries` | TEXT (JSON array) | ISO 3166-1 alpha-2 codes, lower case, of the countries the route passes through, e.g. `["gb"]` or `["es", "fr"]`: those of the Geofabrik extracts its ways were found in. |
-| `name` | TEXT | Route name (OSM `name`). |
+| `name` | TEXT | The name the app shows: the run config's `display_name` (a common English name, for configured routes), else OSM `name:en`, else OSM `name`. |
+| `local_name` | TEXT, nullable | OSM `name`, in the local language, when it differs from `name`, e.g. `Camiño Francés` under `Camino Francés`. Shown as a subtitle and searched. Added in migration 0007. |
 | `ref` | TEXT or NULL | Short reference (OSM `ref`), e.g. `SWCP`. |
 | `network` | TEXT or NULL | OSM `network`: `iwn`, `nwn`, `rwn` or `lwn` (international, national, regional, local). |
 | `operator` | TEXT or NULL | OSM `operator`, e.g. `National Trails`. |
@@ -48,7 +49,7 @@ The R2 object formats (GeoJSON pieces, the 25 m profile and how to compute climb
 
 ### `routes_fts`
 
-An FTS5 index on `routes.name` and `routes.ref`, for route name search. It's an external-content table (`content = 'routes'`, `content_rowid = 'rowid'`), so it holds no copy of the text: triggers on `routes` keep it in step on insert, delete and on updates to `name` or `ref`. Join back with `routes.rowid = routes_fts.rowid`:
+An FTS5 index on `routes.name`, `routes.local_name` and `routes.ref`, for route name search (`local_name` since migration 0007). It's an external-content table (`content = 'routes'`, `content_rowid = 'rowid'`), so it holds no copy of the text: triggers on `routes` keep it in step on insert, delete and on updates to `name`, `local_name` or `ref`. Join back with `routes.rowid = routes_fts.rowid`:
 
 ```sql
 SELECT routes.* FROM routes_fts JOIN routes ON routes.rowid = routes_fts.rowid
@@ -97,7 +98,7 @@ The home page browses every main route at once, so the routes import also writes
 | Key | Contents |
 |---|---|
 | `overview/current.json` | `{"routes": "<key>", "lines": "<key>", "walkingTimes": "<key>", "previous": {…}}`: the current set of files, and the set it replaced (kept for a rollback). Files neither set names are deleted once the new pointer is written. A pointer written before walking times were in the overview has no `walkingTimes`. |
-| `overview/routes-<hash>.json` | An array, one entry per main route (`kind = 'route'`), in `slug` order (so the same routes make the same file whichever run writes it): `slug`, `name`, `ref`, `network`, `countries` (array), `distanceM`, `ascentM`, `descentM`, `roundtrip` (boolean), `bbox` (`[west, south, east, north]`), `walkingSeconds` (Tobler's walking time over the profile, worked out exactly as the app does) and `partNames`: the names of its stages, sections and variants without the route's name in front ("Section 03", "Hastings Link"), stages first in walking order, for name search. Names the import made up for unnamed rows ("variant 17910237") are left out. About 120 KB for the UK's 546 main routes (25 KB gzipped). |
+| `overview/routes-<hash>.json` | An array, one entry per main route (`kind = 'route'`), in `slug` order (so the same routes make the same file whichever run writes it): `slug`, `name`, `localName` (OSM's local name when it differs, or null), `ref`, `network`, `countries` (array), `distanceM`, `ascentM`, `descentM`, `roundtrip` (boolean), `bbox` (`[west, south, east, north]`), `walkingSeconds` (Tobler's walking time over the profile, worked out exactly as the app does) and `partNames`: the names of its stages, sections and variants without the route's name in front ("Section 03", "Hastings Link"), stages first in walking order, for name search. Names the import made up for unnamed rows ("variant 17910237") are left out. About 120 KB for the UK's 546 main routes (25 KB gzipped). |
 | `overview/route-lines-<hash>.geojson` | A FeatureCollection of each main route's line: its 10 m line simplified to 50 m (MultiLineString, a line per walkable piece), coordinates to 4 decimal places, properties `slug` and `network`. About 2.1 MB for the UK (0.63 MB gzipped). |
 | `overview/walking-times-<hash>.json` | An array, one entry per row of every kind (routes, stages and variants), in `id` order: `id`, `countries` and `walkingSeconds`, worked out exactly as the app does. The app shows walking times from it (lists, route pages, the planner's default days) rather than reading profiles. About 1,145 entries for the UK. |
 

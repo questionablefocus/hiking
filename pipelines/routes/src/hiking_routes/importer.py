@@ -119,7 +119,7 @@ def _continue_along_configured_routes(families: list[RouteFamily]) -> None:
 def measure_families(
     families: list[RouteFamily], sampler: DemSampler, countries_by_way: CountriesByWay, provenance: Provenance
 ) -> RunOutput:
-    names = {member.relation.id: _name(member, family) for family in families for member in family.members}
+    names = {member.relation.id: display_name(member, family) for family in families for member in family.members}
     slugs = assign_slugs(_slug_requests(families, names))
     output = RunOutput(provenance, rows=[], objects=[])
     output.unnamed_relation_ids = {
@@ -134,6 +134,7 @@ def measure_families(
                 member,
                 slug=slugs[member.relation.id],
                 name=names[member.relation.id],
+                local_name=local_name(member, names[member.relation.id]),
                 parent_relation_id=None if member.kind == "route" else family.route.relation.id,
                 profile=profile,
                 countries=countries_of(member.ways, countries_by_way),
@@ -188,23 +189,35 @@ def _slug_requests(families: list[RouteFamily], names: dict[int, str]) -> list[S
     return requests
 
 
-def _name(member: StitchedRelation, family: RouteFamily) -> str:
-    """The OSM name; for a route without one, the config's name or the ref; for a stage or variant without one,
-    its route's name and where it runs (its from and to tags), or else its relation ID."""
+def display_name(member: StitchedRelation, family: RouteFamily) -> str:
+    """The name the app shows: for a route, the config's display_name (a common English name, e.g. "Camino
+    Francés" for OSM's Galician "Camiño Francés"), else OSM's name:en, else its name; for a stage or variant, its
+    OSM name (their name:en is often a clumsy translation, "Northern Route (Asturia)"). A route with neither takes the
+    config's name or its ref; a stage or variant with neither, its route's name and where it runs (its from and to
+    tags), or else its relation ID."""
     tags = member.relation.tags
-    if tags.get("name"):
-        return tags["name"]
+    configured = family.plan.configured
+    if member.kind == "route" and configured and configured.display_name:
+        return configured.display_name
+    english_name = tags.get("name:en") if member.kind == "route" else None  # parts' name:en is often clumsy
+    if own_name := english_name or tags.get("name"):
+        return own_name
     route_name = (
-        family.route.relation.tags.get("name")
-        or (family.plan.configured.name if family.plan.configured else None)
-        or family.route.relation.tags.get("ref")
-        or f"Route {family.route.relation.id}"
+        display_name(family.route, family)
+        if member.kind != "route"
+        else (configured.name if configured else None) or tags.get("ref") or f"Route {member.relation.id}"
     )
     if member.kind == "route":
         return route_name
     if tags.get("from") and tags.get("to"):
         return f"{route_name}: {tags['from']} {EN_DASH} {tags['to']}"
     return f"{route_name} ({member.kind} {member.relation.id})"
+
+
+def local_name(member: StitchedRelation, shown_name: str) -> str | None:
+    """OSM's name, in the local language, when the app shows another one: a subtitle, and found by search."""
+    osm_name = member.relation.tags.get("name")
+    return osm_name if osm_name and osm_name != shown_name else None
 
 
 def _bbox(member: StitchedRelation) -> tuple[float, float, float, float]:

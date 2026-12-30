@@ -49,6 +49,7 @@ interface RouteSummaryRow {
 }
 
 interface RouteDetailRow extends RouteSummaryRow {
+  local_name: string | null;
   profile_key: string;
   imported_at: string;
   parent_id: string | null;
@@ -244,6 +245,7 @@ async function findRouteBy(column: "slug" | "id", value: string): Promise<RouteD
   return {
     ...summary,
     id: row.id,
+    localName: row.local_name,
     source: row.source,
     sourceRef: row.source_ref,
     countries: JSON.parse(row.countries) as string[],

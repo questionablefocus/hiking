@@ -18,6 +18,7 @@ from .geo import haversine_m
 from .osm_model import LonLat
 from .stitching import Gap, Piece, StitchedLine
 
+CUT_NEAR_M = 500.0  # a stage or variant is cut at a route's configured end only if it passes this close to it
 LOOP_CLOSURE_M = 100.0  # a single piece whose ends are this close is a loop
 CONTINUATION_JOIN_M = 50.0  # closer than this, the continuation joins the line; further, it's a missing gap
 
@@ -27,6 +28,25 @@ def configured_line(line: StitchedLine, configured: ConfiguredRoute) -> Stitched
     if configured.cut_at_ends:
         line = cut_at_ends(line, configured.start.lonlat, configured.end.lonlat)
     return start_loop_at(line, configured.start.lonlat)
+
+
+def cut_near_ends(line: StitchedLine, start: LonLat, end: LonLat) -> StitchedLine:
+    """A stage's or variant's line, cut where it passes the route's configured start or end, so a stage that runs
+    on past them (the Norte's first stage starts in Bayonne, like its relation) matches the route. A line that
+    doesn't come within CUT_NEAR_M of an end isn't cut there, and one that would be cut away entirely is kept."""
+    vertices = _vertices(line)
+    first = _nearest(vertices, start)
+    if _distance_m(vertices[first][2], start) > CUT_NEAR_M:
+        first = 0
+    last = first + _nearest(vertices[first:], end)
+    if _distance_m(vertices[last][2], end) > CUT_NEAR_M:
+        last = len(vertices) - 1
+    cut = _between(line, vertices[first], vertices[last])
+    return cut if cut.pieces else line
+
+
+def _distance_m(a: LonLat, b: LonLat) -> float:
+    return float(haversine_m(a, np.array([b]))[0])
 
 
 def cut_at_ends(line: StitchedLine, start: LonLat, end: LonLat) -> StitchedLine:

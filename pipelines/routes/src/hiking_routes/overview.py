@@ -171,6 +171,7 @@ def route_summary(row: RouteRow, walking_time_s: int, part_names: list[str] | No
     return {
         "slug": row.slug,
         "name": row.name,
+        "localName": row.local_name,
         "ref": row.ref,
         "network": row.network,
         "countries": json.loads(row.countries),
