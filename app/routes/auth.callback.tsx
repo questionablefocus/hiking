@@ -1,9 +1,9 @@
-import type { SignInProblem } from "@questionablefocus/auth-client";
+import { SignInError, type SignInProblem } from "@questionablefocus/auth-client/errors";
 import { useLoaderData } from "react-router";
 
 import { TextLink } from "~/components/TextLink";
 import { TextPage } from "~/components/TextPage";
-import { finishSignIn } from "~/lib/auth.server";
+import { requireAuthClient } from "~/lib/auth.server";
 
 import type { Route } from "./+types/auth.callback";
 
@@ -11,9 +11,18 @@ export function meta(): Route.MetaDescriptors {
   return [{ title: "Sign-in didn't finish · Hiking" }, { name: "robots", content: "noindex, nofollow" }];
 }
 
-/** Finishes a sign-in and goes back to the page it started from, or says why it couldn't. */
-export function loader({ request }: Route.LoaderArgs) {
-  return finishSignIn(request);
+/**
+ * Finishes a sign-in and goes back to the page it started from, or says why it couldn't. Other errors (the auth
+ * service unreachable) reach the error boundary.
+ */
+export async function loader({ request }: Route.LoaderArgs) {
+  const auth = await requireAuthClient();
+  try {
+    return await auth.handleCallback(request);
+  } catch (error) {
+    if (error instanceof SignInError) return { problem: error.problem };
+    throw error;
+  }
 }
 
 export function headers(): HeadersInit {

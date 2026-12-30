@@ -1,6 +1,8 @@
+import { carriesSessionCookie } from "@questionablefocus/auth-client/cookies";
+
 import { currentDataVersion } from "../app/lib/data-version.server";
+import { SESSION_COOKIE } from "../app/lib/hiking-client-id";
 import { planExists, SHOWS_PLAN_HEADER } from "../app/lib/plan-existence.server";
-import { carriesSessionCookie } from "../app/lib/session-cookie";
 import { isAdminRequest } from "./admin-gate";
 
 /**
@@ -46,7 +48,7 @@ function isCacheablePageRequest(request: Request, env: Env): boolean {
     request.method === "GET" &&
     !NOT_PAGES.test(new URL(request.url).pathname) &&
     !isAdminRequest(request) &&
-    !carriesSessionCookie(request)
+    !carriesSessionCookie(request, SESSION_COOKIE)
   );
 }
 
@@ -100,7 +102,7 @@ function forBrowsers(request: Request, response: Response): Response {
   if (API_PATH.test(new URL(request.url).pathname)) return response;
   const sent = new Response(response.body, response);
   sent.headers.delete(SHOWS_PLAN_HEADER);
-  if (carriesSessionCookie(request)) sent.headers.set("Cache-Control", SIGNED_IN_CACHE_CONTROL);
+  if (carriesSessionCookie(request, SESSION_COOKIE)) sent.headers.set("Cache-Control", SIGNED_IN_CACHE_CONTROL);
   else sent.headers.append("Vary", "Cookie");
   return sent;
 }
