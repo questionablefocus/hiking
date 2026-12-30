@@ -446,10 +446,12 @@ The user decides; the app shows the options.
 - [x] Mobile layout tests on desktop, Android (Pixel 7) and iPhone Safari (iPhone 15).
 - [ ] Check keyboard behaviour on real phones; it can't be emulated.
 
-**A6. Route books + admin**
-- [ ] `/admin` behind Cloudflare Access.
-- [ ] Create, edit and order route books: title, area, intro text, cover image, a hand-picked list of routes.
-- [ ] Public route book pages (server-rendered) and a browse page.
+**A6. Route books + admin** *(in progress)*
+- [ ] `/admin` behind Cloudflare Access: one allowed admin (the user), signing in with an emailed one-time code. The Worker checks the Access JWT itself and refuses admin requests when Access isn't configured.
+- [ ] Create, edit and order route books: title, area, intro text and a hand-picked, ordered list of routes. Books are drafts until published. No cover images for now.
+- [ ] Public route book pages (`/books/:slug`, server-rendered) and a browse page (`/books`). Books reference routes by ID and are joined at query time; a route that has gone is skipped publicly and flagged in the admin.
+- [ ] Editing a book refreshes cached pages (it's part of the page cache's data version).
+- [ ] A few starter books seeded as unpublished drafts with suggested intros, for the user to edit and publish: England's National Trails, the Caminos to Santiago, London's Capital Ring and LOOP.
 
 ### Later
 - **Accounts:** saved plans and "My plans" (provider to decide then). Also remembered place-type preferences (A3.1).
@@ -540,3 +542,4 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | **Home browsing reads static overview files from R2**, written by the routes import, not D1 per map move. Walking times are computed at import. | 2026-12-30 |
 | — | Merged duplicate stages use the clean slug; the old one redirects. D5 titles use English common names, with the local OSM name as a subtitle. | 2026-12-30 |
 | — | **Pages are cached at the edge**, keyed on URL, deployed version and data version; pages carry no per-user state. Cold uncached renders stay over 10 ms CPU, accepted while every request succeeds; pre-rendering to R2 waits until CPU-limit errors appear. | 2026-12-30 |
+| — | **A6 route books:** `/admin` behind Cloudflare Access with the user as the only admin, signing in by emailed one-time code. Starter books are seeded as drafts. No cover images for now. | 2026-12-30 |
