@@ -1,3 +1,4 @@
+import { DataSourcesFooter } from "./DataSourcesFooter";
 import { type SheetPosition, useBottomSheetDrag } from "./use-bottom-sheet-drag";
 
 type SheetHeightStyle = React.CSSProperties & Record<"--sheet-height", string>;
@@ -43,6 +44,10 @@ export function RoutePanel({
           the page. */}
       <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain print:overflow-visible">
         {children}
+        {/* On screen the map credits the data; a printout leaves the map out, so it carries the credits line. */}
+        <div className="hidden print:block">
+          <DataSourcesFooter />
+        </div>
       </div>
     </section>
   );

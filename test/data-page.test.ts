@@ -151,11 +151,4 @@ describe("the data credits on pages without a map", () => {
       "/data",
     ]);
   });
-
-  it("are left off map pages, whose map credits the data instead", async () => {
-    const { html } = await fetchPage("/");
-
-    expect(html).not.toContain('aria-label="Data credits"');
-    expect(html).not.toContain("Copernicus");
-  });
 });

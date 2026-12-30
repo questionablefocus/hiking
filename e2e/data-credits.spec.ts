@@ -16,10 +16,14 @@ async function expectMapCreditsWithSourcesLink(page: Page) {
   await expect(mapCredits(page).getByRole("link", { name: "Sources and licences" })).toHaveAttribute("href", "/data");
 }
 
-/** Map pages credit their data in the map alone: no credits footer, and no Copernicus paragraph. */
+/** The one-line credits pages without a map end with, which is also the only mention of Copernicus outside /data. */
+function creditsLine(page: Page) {
+  return page.getByText(/Copernicus/);
+}
+
+/** On screen, map pages credit their data in the map alone: no credits line, and no Copernicus paragraph. */
 async function expectNoCreditsBesideTheMap(page: Page) {
-  await expect(page.getByRole("contentinfo", { name: "Data credits" })).toHaveCount(0);
-  await expect(page.getByText("Copernicus")).toHaveCount(0);
+  await expect(creditsLine(page)).toBeHidden();
 }
 
 for (const [pageName, path] of [
@@ -36,13 +40,19 @@ for (const [pageName, path] of [
   });
 }
 
-test("a saved plan credits its data in the map's attribution, with a link to the sources", async ({ page }) => {
+test("a saved plan credits its data in the map's attribution, and in the credits line when printed", async ({
+  page,
+}) => {
   await page.goto("/routes/south-downs-way/plan");
   await page.getByRole("button", { name: "Save and share this plan" }).click();
   await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });
 
   await expectMapCreditsWithSourcesLink(page);
   await expectNoCreditsBesideTheMap(page);
+
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByTestId("map")).toBeHidden();
+  await expect(creditsLine(page)).toHaveText("© OpenStreetMap · Elevation: Copernicus · Sources and licences");
 });
 
 test("the sources and licences page is one click from the map", async ({ page }) => {
