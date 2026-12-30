@@ -262,13 +262,15 @@ export async function addRouteToBook(bookId: number, routeSlug: string): Promise
     .first<{ id: string; name: string }>();
   if (!route) throw new BookRoutesError("That route isn't a main route in the routes data.");
   const contents = await env.CORE_DB.prepare(
-    `SELECT count(*) AS routes, coalesce(max(route_id = ?1), 0) AS has_route
+    `SELECT EXISTS (SELECT 1 FROM route_books WHERE id = ?2) AS book_exists,
+       count(*) AS routes, coalesce(max(route_id = ?1), 0) AS has_route
      FROM route_book_routes WHERE book_id = ?2`,
   )
     .bind(route.id, bookId)
-    .first<{ routes: number; has_route: number }>();
-  if (contents?.has_route) throw new BookRoutesError(`${route.name} is already in this book.`);
-  if ((contents?.routes ?? 0) >= ROUTE_BOOK_LIMITS.routesPerBook) {
+    .first<{ book_exists: number; routes: number; has_route: number }>();
+  if (!contents?.book_exists) throw new BookRoutesError("There's no such book.");
+  if (contents.has_route) throw new BookRoutesError(`${route.name} is already in this book.`);
+  if (contents.routes >= ROUTE_BOOK_LIMITS.routesPerBook) {
     throw new BookRoutesError(`A book can have at most ${ROUTE_BOOK_LIMITS.routesPerBook} routes.`);
   }
   const changedAt = now();

@@ -1,4 +1,4 @@
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { adminPage, submitAdminForm } from "./support/admin";
@@ -53,6 +53,19 @@ describe("adding routes to a book", () => {
     expect(stage.response.status).toBe(400);
     expect(await textOf(stage.html, '[role="alert"]')).toBe("That route isn't a main route in the routes data.");
     expect(await adminRouteNames(bookId)).toEqual(["Cotswold Way"]);
+  });
+
+  it("adds nothing to a book that doesn't exist", async () => {
+    const { response } = await submitAdminForm("/admin/books/999999", {
+      intent: "add-route",
+      routeSlug: "south-downs-way",
+    });
+    const added = await env.CORE_DB.prepare(
+      "SELECT count(*) AS rows FROM route_book_routes WHERE book_id = 999999",
+    ).first<{ rows: number }>();
+
+    expect(response.status).toBe(400);
+    expect(added?.rows).toBe(0);
   });
 
   it("holds at most 100 routes", async () => {
