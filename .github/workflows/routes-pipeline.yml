@@ -6,6 +6,7 @@ on:
       - "pipelines/routes/**"
       - "migrations/core/**"
       - "fixtures/seed/routes/**"
+      - "config/route-browsing.json"
       - ".github/workflows/routes-pipeline.yml"
   push:
     branches: [main]
@@ -13,6 +14,7 @@ on:
       - "pipelines/routes/**"
       - "migrations/core/**"
       - "fixtures/seed/routes/**"
+      - "config/route-browsing.json"
       - ".github/workflows/routes-pipeline.yml"
   schedule:
     # Weekly imports into production, one config a day so they never share a day's write budget:
