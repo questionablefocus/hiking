@@ -471,8 +471,8 @@ The user decides; the app shows the options.
 - [x] Route page: the difficulty and surface breakdowns are hidden when more than 50% is unrecorded (live since #52; README updated in #145).
 - [x] Home page: list ↔ map highlighting, sharing the book page's code. *(PR #146)*
 - [x] Data: the London LOOP's 24 sections are stages of the LOOP, with clean `london-loop-section-N` slugs (old slugs redirect). Three diversions and alternatives became variants. Production run: 290 rows written. *(PR #147)*
-- [ ] Data: Greater Manchester Ringway's 20 stages are still separate main routes; their parent superroute is tagged `route=walking`, which discovery skips.
-- [ ] Data: the E2 fragments ("E2", "E2 connector hiking trail", "E2 hiking trail Birmingham") aren't grouped.
+- [x] Data: Greater Manchester Ringway (321 km) is one route with 20 stages in order, configured explicitly because its parent is tagged `route=walking`. *(PR #150)*
+- [x] Data: the three E2 fragments are stages of "European long distance path E2 west", the UK's E2 relation in OSM. *(PR #150)*
 - [ ] Browsing: hide main routes under 8 km from the home list, map and search. Stages and variants are unaffected, and route pages stay reachable by link.
 - [ ] Planner: remove the 40-walking-day limit. Long plans (150–200 days) stay usable on phones, fetch places only as needed, save within size limits and stay within the 10 ms CPU limit.
 
