@@ -142,7 +142,8 @@ def measure_families(
                 imported_at=provenance.started_at,
             )
             output.rows.append(row)
-            output.objects += route_objects(row, member.line, profile)
+            time_factor = family.plan.configured.thru_hike_time_factor if family.plan.configured else 1.0
+            output.objects += route_objects(row, member.line, profile, time_factor)
         _print_summary(family, output.rows)
     return output
 

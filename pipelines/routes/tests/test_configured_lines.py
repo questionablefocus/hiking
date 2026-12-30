@@ -1,11 +1,13 @@
 """Configured routes whose OSM relation doesn't match the official walk: cut at the official ends, loops started
 at the official start, a route continued along another, and variants left out or named from their ends."""
 
+import json
 from dataclasses import replace
 
 import pytest
 
 from hiking_routes.config import Exclusion, NamedPoint
+from hiking_routes.overview import build_overview
 
 from .dem_fixtures import write_dem
 from .osm_fixtures import LAT, OsmFixture, configured_route
@@ -170,3 +172,29 @@ def test_a_variant_shows_the_name_its_route_configures_for_it_and_keeps_osms_as_
 
     high_route = next(row for row in rows.values() if row.kind == "variant")
     assert (high_route.name, high_route.local_name) == ("High Route", "TW hr-HR High Route")
+
+
+def overview_of(output) -> tuple[list[dict], list[dict]]:
+    overview = build_overview(output.rows, {obj.key: obj.body for obj in output.objects})
+    return json.loads(overview.routes.body), json.loads(overview.walking_times.body)
+
+
+def test_a_route_slower_than_tobler_for_thru_hikers_gives_its_time_factor_to_every_part_in_the_overview(
+    tmp_path, sampler
+):
+    route = replace(configured_route(), thru_hike_time_factor=1.25)
+    output, _ = build_test_run(osm_for_test_way(), tmp_path, sampler, routes=[route])
+
+    summaries, walking_times = overview_of(output)
+
+    assert [summary["thruHikeTimeFactor"] for summary in summaries] == [1.25]
+    assert len(walking_times) == 4  # the route, its two stages and its variant
+    assert {entry["thruHikeTimeFactor"] for entry in walking_times} == {1.25}
+
+
+def test_other_routes_overview_entries_have_no_time_factor(tmp_path, sampler):
+    output, _ = build_test_run(osm_for_test_way(), tmp_path, sampler, routes=[configured_route()])
+
+    summaries, walking_times = overview_of(output)
+
+    assert not any("thruHikeTimeFactor" in entry for entry in [*summaries, *walking_times])

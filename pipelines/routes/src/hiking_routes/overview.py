@@ -138,19 +138,19 @@ def build_overview(
     in id order, so the same routes make the same files whichever run writes them."""
     kept = kept or OverviewEntries([], [], [])
     held_walking_times = held_walking_times or {}
-    seconds_by_id = {
-        row.id: held_walking_times[row.id]
-        if row.id in held_walking_times
-        else round(walking_seconds(json.loads(objects_by_key[row.profile_key])))
+    profiles = {row.id: json.loads(objects_by_key[row.profile_key]) for row in rows}
+    times_by_id = {
+        row.id: WalkingTime(
+            held_walking_times[row.id] if row.id in held_walking_times else round(walking_seconds(profiles[row.id])),
+            profiles[row.id].get("thru_hike_time_factor", 1.0),
+        )
         for row in rows
     }
     main_routes = [row for row in rows if row.kind == "route"]
     parts = part_names_by_route(rows)
-    summaries = kept.summaries + [
-        route_summary(row, seconds_by_id[row.id], parts.get(row.id, [])) for row in main_routes
-    ]
+    summaries = kept.summaries + [route_summary(row, times_by_id[row.id], parts.get(row.id, [])) for row in main_routes]
     lines = kept.lines + [overview_line(row, json.loads(objects_by_key[row.geometry_key])) for row in main_routes]
-    walking_times = kept.walking_times + [walking_time_entry(row, seconds_by_id[row.id]) for row in rows]
+    walking_times = kept.walking_times + [walking_time_entry(row, times_by_id[row.id]) for row in rows]
     summaries.sort(key=lambda summary: summary["slug"])
     lines.sort(key=lambda line: line["properties"]["slug"])
     walking_times.sort(key=lambda entry: entry["id"])
@@ -165,7 +165,22 @@ def build_overview(
     )
 
 
-def route_summary(row: RouteRow, walking_time_s: int, part_names: list[str] | None = None) -> dict:
+@dataclass(frozen=True)
+class WalkingTime:
+    """A row's Tobler walking time, and how much longer its route takes a thru-hiker (1 for most routes)."""
+
+    seconds: int
+    thru_hike_time_factor: float = 1.0
+
+    def fields(self) -> dict:
+        """walkingSeconds, plus thruHikeTimeFactor only where it isn't 1, so other routes' files don't change."""
+        fields: dict = {"walkingSeconds": self.seconds}
+        if self.thru_hike_time_factor != 1.0:
+            fields["thruHikeTimeFactor"] = self.thru_hike_time_factor
+        return fields
+
+
+def route_summary(row: RouteRow, walking_time: WalkingTime, part_names: list[str] | None = None) -> dict:
     """What the home page lists and filters by: the same fields as the app's RouteSummary, plus network,
     countries and the names of its parts, so a search for a section finds its route."""
     return {
@@ -180,7 +195,7 @@ def route_summary(row: RouteRow, walking_time_s: int, part_names: list[str] | No
         "descentM": row.descent_m,
         "roundtrip": row.roundtrip == 1,
         "bbox": [row.min_lon, row.min_lat, row.max_lon, row.max_lat],
-        "walkingSeconds": walking_time_s,
+        **walking_time.fields(),
         "partNames": part_names or [],
     }
 
@@ -214,10 +229,10 @@ def part_name(name: str, main_name: str) -> str:
     return rest.lstrip("-\u2013\u2014:,/ ").strip() or name
 
 
-def walking_time_entry(row: RouteRow, walking_time_s: int) -> dict:
+def walking_time_entry(row: RouteRow, walking_time: WalkingTime) -> dict:
     """A row's walking time (any kind of row, so route pages and lists show their stages' times too), with its
     countries, so a run over some countries can keep the others'."""
-    return {"id": row.id, "countries": json.loads(row.countries), "walkingSeconds": walking_time_s}
+    return {"id": row.id, "countries": json.loads(row.countries), **walking_time.fields()}
 
 
 def walking_seconds(profile: dict) -> float:
