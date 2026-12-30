@@ -322,7 +322,8 @@ def _apply(tree: _RowTree, placements: dict[str, _Placement], left_alone: list[N
             rows[child.id] = replace(child, parent_id=placement.parent.id)
             moved_from[child.id] = rows[child_id]
         stage = rows[placement.parent.id]
-        rows[stage.id] = replace(stage, slug=_cleaner_slug(stage, rows.pop(child_id)))
+        main = tree.main_route_of(placement.parent)
+        rows[stage.id] = replace(stage, slug=_cleaner_slug(stage, rows.pop(child_id), main))
     for child_id, placement in grouped.items():
         rows[child_id] = replace(rows[child_id], kind=placement.action, parent_id=placement.parent.id)
     rows = _numbered(tree, rows, joined=set(grouped) | set(moved_from))
@@ -352,12 +353,14 @@ def _apply(tree: _RowTree, placements: dict[str, _Placement], left_alone: list[N
     )
 
 
-def _cleaner_slug(stage: RouteRow, merged: RouteRow) -> str:
-    """The slug a merged stage keeps: the merged route's, when the stage's only differs by the relation ID slugs.py
-    appended to tell the two apart (capital-ring-section-03-6084014 → capital-ring-section-03). The stage's old slug
-    then redirects."""
+def _cleaner_slug(stage: RouteRow, merged: RouteRow, main: RouteRow) -> str:
+    """The slug a merged stage keeps: the merged route's, when the stage's only adds what slugs.py added to it: the
+    relation ID appended to tell the two apart (capital-ring-section-03-6084014 → capital-ring-section-03), or the
+    main route's slug put in front of a name that doesn't start with it (london-outer-orbital-path-london-loop-
+    section-1 → london-loop-section-1). The stage's old slug then redirects."""
     stage_relation_id = stage.id.rsplit(":", 1)[-1]
-    return merged.slug if stage.slug == f"{merged.slug}-{stage_relation_id}" else stage.slug
+    slugs_with_additions = (f"{merged.slug}-{stage_relation_id}", f"{main.slug}-{merged.slug}")
+    return merged.slug if stage.slug in slugs_with_additions else stage.slug
 
 
 def _numbered(tree: _RowTree, rows: dict[str, RouteRow], joined: set[str]) -> dict[str, RouteRow]:

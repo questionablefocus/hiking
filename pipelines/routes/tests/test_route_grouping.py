@@ -217,6 +217,46 @@ def test_a_stage_merged_before_takes_the_clean_slug_from_the_alias_that_redirect
     assert redirects(database) == {"test-ring-north-60": "osm:relation:60"}
 
 
+def ring_whose_stage_goes_by_a_short_name() -> OsmFixture:
+    """ring_with_an_osm_stage, with the stage and its copy named after the ring's short name, "TR (North)", as the
+    London LOOP's sections are under the London Outer Orbital Path: the copy's name doesn't extend the ring's."""
+    osm = ring_with_an_osm_stage()
+    for relation_id in (60, 72):
+        members, tags = osm.relations[relation_id]
+        osm.relations[relation_id] = (members, {**tags, "name": "TR (North)"})
+    return osm
+
+
+def test_a_copy_of_a_stage_under_another_name_stays_on_its_own_until_the_config_gives_it_the_route(tmp_path):
+    osm = ring_whose_stage_goes_by_a_short_name()
+    parent_set = [GroupingOverride(72, "a section of the ring under its short name", parent_relation_id=1)]
+
+    on_its_own = {row.id: row for row in grouped_run(osm, tmp_path / "before").rows}
+    grouped = grouped_run(osm, tmp_path / "after", parent_set)
+
+    assert (on_its_own["osm:relation:72"].kind, on_its_own["osm:relation:72"].parent_id) == ("route", None)
+    assert grouped.merged_into == {"osm:relation:72": "osm:relation:60"}
+    link = next(row for row in grouped.rows if row.id == "osm:relation:71")
+    assert link.parent_id == "osm:relation:60"
+
+
+def test_a_stage_named_after_its_copy_takes_the_copy_s_slug_without_the_route_s_in_front(tmp_path):
+    """The London LOOP's stages were london-outer-orbital-path-london-loop-section-1 and so on, beside copies at
+    london-loop-section-1: the merged stage takes the copy's slug, and its old one redirects."""
+    database = migrated_core_database()
+    osm = ring_whose_stage_goes_by_a_short_name()
+    load_into(database, grouped_run(osm, tmp_path / "before"), tmp_path / "before")
+    assert slugs_of(database, "osm:relation:72", "osm:relation:60") == ["tr-north", "test-ring-tr-north"]
+    parent_set = [GroupingOverride(72, "a section of the ring under its short name", parent_relation_id=1)]
+
+    load_into(database, grouped_run(osm, tmp_path / "after", parent_set), tmp_path / "after")
+
+    assert slugs_of(database, "osm:relation:60") == ["tr-north"]
+    assert redirects(database) == {"test-ring-tr-north": "osm:relation:60"}
+    aliases = database.execute("SELECT old_id, new_id FROM route_aliases").fetchall()
+    assert [tuple(alias) for alias in aliases] == [("osm:relation:72", "osm:relation:60")]
+
+
 def slugs_of(database, *row_ids: str) -> list[str]:
     return [
         database.execute("SELECT slug FROM routes WHERE id = ?", (row_id,)).fetchone()["slug"] for row_id in row_ids
