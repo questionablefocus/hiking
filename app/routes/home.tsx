@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  data,
   type ShouldRevalidateFunctionArgs,
   useLoaderData,
   useNavigate,
@@ -42,11 +43,19 @@ export async function loader({ request }: Route.LoaderArgs) {
   const criteria = browseCriteriaFrom(new URL(request.url).searchParams);
   const matching = overview ? browseRoutes(overview.routes, criteria) : [];
   const firstPage = matching.slice(0, ROUTES_PER_PAGE);
-  return {
-    overviewFiles: overview?.files ?? null,
-    firstPage: listedRoutesOf(firstPage, criteria.nameQuery),
-    matchingCount: matching.length,
-  };
+  return data(
+    {
+      overviewFiles: overview?.files ?? null,
+      firstPage: listedRoutesOf(firstPage, criteria.nameQuery),
+      matchingCount: matching.length,
+    },
+    // Without an overview the page only says the routes aren't ready: never keep that in the page cache.
+    { headers: overview ? {} : { "Cache-Control": "no-store" } },
+  );
+}
+
+export function headers({ loaderHeaders }: Route.HeadersArgs): Headers {
+  return loaderHeaders;
 }
 
 /** Once every route has arrived, a change of search or filters is worked out in the browser, with no request. */

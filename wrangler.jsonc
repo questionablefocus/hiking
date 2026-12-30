@@ -23,6 +23,8 @@
     "APP_ENVIRONMENT": "production",
     "BASEMAP": "openfreemap",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAHGMySllb49ssgss",
+    // Rendered pages kept in the edge cache (workers/page-cache.ts). The Worker tests turn it off.
+    "PAGE_CACHE": "on",
   },
   "secrets": { "required": ["TURNSTILE_SECRET_KEY"] },
   // Saving trip plans: at most 10 a minute from one IP address.
@@ -47,7 +49,13 @@
   // so every binding is redeclared here against the hiking-preview-* resources.
   "previews": {
     "version_metadata": { "binding": "VERSION_METADATA" },
-    "vars": { "APP_ENVIRONMENT": "preview", "BASEMAP": "protomaps", "TURNSTILE_SITE_KEY": "0x4AAAAAAHGMySllb49ssgss" },
+    "vars": {
+      "APP_ENVIRONMENT": "preview",
+      "BASEMAP": "protomaps",
+      "TURNSTILE_SITE_KEY": "0x4AAAAAAHGMySllb49ssgss",
+      // Off: the Cache API does nothing on workers.dev, where previews run.
+      "PAGE_CACHE": "off",
+    },
     "ratelimits": [{ "name": "PLAN_CREATIONS", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }],
     "d1_databases": [
       {

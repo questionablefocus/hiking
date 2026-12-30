@@ -28,6 +28,8 @@ export default defineConfig({
           CORE_DB_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, "migrations/core")),
           PLACES_GB_DB_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, "migrations/places-gb")),
           TURNSTILE_SECRET_KEY: "test-turnstile-secret",
+          // Most tests change data and fetch pages again; test/page-cache.test.ts turns it on for itself.
+          PAGE_CACHE: "off",
         },
         outboundService: outboundFetch,
       },

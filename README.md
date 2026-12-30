@@ -63,7 +63,7 @@ Everything runs on Cloudflare:
 | Places to stay and other points of interest | D1: one database per country |
 | Route geometry, elevation profiles, the browsing overview, map tiles (PMTiles) | R2 |
 | Admin tool (route books) | Cloudflare Access |
-| Response caching | The Cache API (free on the Workers Free plan, unlike KV writes) |
+| Response caching | The Cache API (free on the Workers Free plan, unlike KV writes), including rendered pages: each page is kept under its URL, the deployed version and the latest import runs (`workers/page-cache.ts`), so a repeat visit skips rendering |
 
 Data import jobs run on a schedule in GitHub Actions to start with. They may move to Cloudflare Containers and Workflows later.
 

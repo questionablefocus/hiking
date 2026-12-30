@@ -1,0 +1,105 @@
+import { currentDataVersion } from "../app/lib/data-version.server";
+
+/**
+ * Rendered pages kept in the edge cache (the Cache API, per data centre), so a repeat visit to a page skips server
+ * rendering, and on a newly started isolate even loading the app. Only anonymous GET page requests: every page renders
+ * from its URL and the Worker's settings alone (distance units live in the browser, the basemap choice in the URL),
+ * so one visitor's page is everyone's.
+ *
+ * A page is kept under its URL, the deployed version and the data version (data-version.server.ts), so a deploy, an
+ * import or a basemap refresh never serves an older page: it misses and renders afresh. Off in development, where
+ * code changes without a new version, and on previews (workers.dev), where the Cache API does nothing.
+ */
+
+const CACHE_NAME = "pages-v1";
+const CACHE_KEY_ORIGIN = "https://hiking.questionablefocus.com/_internal-pages";
+/** Any page is rendered afresh at least this often, whatever changes. */
+const PAGE_TTL_SECONDS = 24 * 60 * 60;
+/** Not pages: the API, map tiles, React Router's manifest and its client-side data requests. */
+const NOT_PAGES = /^\/(api|tiles)\/|^\/__manifest|\.data$/;
+/**
+ * The page's own Cache-Control, for browsers, kept aside while the cached copy carries the edge cache's (the Cache API
+ * expires entries by Cache-Control).
+ */
+const PAGE_CACHE_CONTROL_HEADER = "X-Page-Cache-Control";
+
+function isCacheablePageRequest(request: Request, env: Env): boolean {
+  return (
+    !import.meta.env.DEV &&
+    env.PAGE_CACHE === "on" &&
+    request.method === "GET" &&
+    !NOT_PAGES.test(new URL(request.url).pathname)
+  );
+}
+
+/** Whether a rendered page can be kept for everyone: a complete HTML page, the same for any visitor. */
+function isCacheablePage(response: Response): boolean {
+  return (
+    response.status === 200 &&
+    (response.headers.get("Content-Type") ?? "").startsWith("text/html") &&
+    !response.headers.has("Set-Cookie") &&
+    !/\b(private|no-store)\b/.test(response.headers.get("Cache-Control") ?? "")
+  );
+}
+
+function pageCacheKey(request: Request, deployedVersion: string, dataVersion: string): string {
+  const url = new URL(request.url);
+  const versions = encodeURIComponent(`${deployedVersion}|${dataVersion}`);
+  return `${CACHE_KEY_ORIGIN}/${versions}/${url.host}${url.pathname}${url.search}`;
+}
+
+function marked(response: Response, outcome: "hit" | "miss"): Response {
+  const markedResponse = new Response(response.body, response);
+  markedResponse.headers.set("X-Page-Cache", outcome);
+  return markedResponse;
+}
+
+/** The copy to keep: cached by the edge for a day, with the page's own Cache-Control set aside for browsers. */
+function keptCopyOf(response: Response): Response {
+  const kept = new Response(response.clone().body, response);
+  const pageCacheControl = response.headers.get("Cache-Control");
+  if (pageCacheControl) kept.headers.set(PAGE_CACHE_CONTROL_HEADER, pageCacheControl);
+  kept.headers.set("Cache-Control", `public, max-age=${PAGE_TTL_SECONDS}`);
+  return kept;
+}
+
+/** A kept copy as the page was sent: with its own Cache-Control back, so browsers keep it no longer than before. */
+function asServed(cached: Response): Response {
+  const served = marked(cached, "hit");
+  const pageCacheControl = served.headers.get(PAGE_CACHE_CONTROL_HEADER);
+  served.headers.delete(PAGE_CACHE_CONTROL_HEADER);
+  if (pageCacheControl) served.headers.set("Cache-Control", pageCacheControl);
+  else served.headers.delete("Cache-Control");
+  return served;
+}
+
+/**
+ * Serves a page: from the edge cache if it's there, or rendered (and kept, if it can be, once it's sent). If the
+ * cache or the data version can't be read (a D1 or R2 failure), the page is simply rendered, as without the cache.
+ */
+export async function servePage(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  render: (request: Request) => Promise<Response>,
+): Promise<Response> {
+  if (!isCacheablePageRequest(request, env)) return render(request);
+  let cache: Cache;
+  let key: string;
+  try {
+    cache = await caches.open(CACHE_NAME);
+    key = pageCacheKey(request, env.VERSION_METADATA.id, await currentDataVersion());
+    const cached = await cache.match(key);
+    if (cached) return asServed(cached);
+  } catch (error) {
+    console.warn("Page cache unavailable; rendering", error);
+    return render(request);
+  }
+
+  const response = await render(request);
+  if (!isCacheablePage(response)) return response;
+  ctx.waitUntil(
+    cache.put(key, keptCopyOf(response)).catch((error: unknown) => console.warn("Couldn't keep a page", error)),
+  );
+  return marked(response, "miss");
+}
