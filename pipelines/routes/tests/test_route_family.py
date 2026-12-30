@@ -1,6 +1,7 @@
 """A route's stages and variants: which relations they are, which way they run, their order and their slugs."""
 
 import math
+from dataclasses import replace
 
 import pytest
 
@@ -115,3 +116,32 @@ def test_a_loops_stages_are_numbered_from_its_first_listed_stage_wherever_its_li
 
     assert family.route.line.pieces[0].coords[0] == pytest.approx(data.ways[14].coords[0])
     assert [(stage.relation.id, stage.position) for stage in family.stages] == [(31, 0), (32, 1), (33, 2)]
+
+
+def stages_listed_out_of_place() -> OsmFixture:
+    """Test Way's stages listed 1, 2, 3, where stage 3 lies next to the end of stage 1 and stage 2 far beyond it,
+    with gaps between them: joining the nearest pieces walks 1, 3, 2."""
+    osm = OsmFixture()
+    osm.path_along(10, 100, [0.000, 0.002])
+    osm.path_along(11, 200, [0.010, 0.012])
+    osm.path_along(12, 300, [0.003, 0.005])
+    for relation_id, way_id, number in ((11, 10, 1), (12, 11, 2), (13, 12, 3)):
+        osm.relation(relation_id, [("w", way_id, "")], type="route", route="foot", name=f"Test Way Stage {number}")
+    osm.relation(ROUTE_ID, [("r", 11, ""), ("r", 12, ""), ("r", 13, "")], type="superroute", name="Test Way")
+    return osm
+
+
+def stage_names_in_order(family) -> list[str]:
+    return [stage.relation.tags["name"] for stage in sorted(family.stages, key=lambda stage: stage.position)]
+
+
+def test_a_route_walked_stage_by_stage_follows_its_stages_in_the_order_its_relation_lists_them(tmp_path):
+    osm = stages_listed_out_of_place()
+    by_nearest_piece = stitch_configured_family(osm, tmp_path, configured_route())
+    stage_by_stage = stitch_configured_family(osm, tmp_path, replace(configured_route(), stages_in_member_order=True))
+
+    assert stage_names_in_order(by_nearest_piece) == ["Test Way Stage 1", "Test Way Stage 3", "Test Way Stage 2"]
+    assert stage_names_in_order(stage_by_stage) == ["Test Way Stage 1", "Test Way Stage 2", "Test Way Stage 3"]
+    route_line = stage_by_stage.route.line
+    assert [piece.coords[0][0] for piece in route_line.pieces] == pytest.approx([0.000, 0.010, 0.005])
+    assert len(route_line.missing_gaps) == 2

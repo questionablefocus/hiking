@@ -11,6 +11,21 @@
   "exclude": [],
   "group_overrides": [
     {
+      "relation_id": 13222176,
+      "parent_relation_id": 14018636,
+      "reason": "E2 (Standedge to Greenfield): a section of the E2 west's UK part (relation 14018635, via its North West England superroute 4077796), tagged nwn so not claimed as a stage"
+    },
+    {
+      "relation_id": 13222175,
+      "parent_relation_id": 14018636,
+      "reason": "E2 connector hiking trail: a member of the E2 west's UK part (relation 14018635, via its North West England superroute 4077796), tagged nwn so not claimed as a stage"
+    },
+    {
+      "relation_id": 13222182,
+      "parent_relation_id": 14018636,
+      "reason": "E2 hiking trail Birmingham: a section of the E2 west's UK part (relation 14018635, via its West Midlands superroute 1976230), tagged nwn so not claimed as a stage"
+    },
+    {
       "relation_id": 17698076,
       "parent_relation_id": 4601,
       "reason": "London LOOP (Section 1), with its station links: a copy of the LOOP's OSM stage, named after its short name"
@@ -211,6 +226,15 @@
       "variant_relation_ids": [],
       "start": { "name": "St Bees beach", "lon": -3.6067, "lat": 54.4907 },
       "end": { "name": "Robin Hood's Bay", "lon": -0.534, "lat": 54.434 }
+    },
+    {
+      "slug": "gm-ringway",
+      "name": "GM Ringway",
+      "relation_id": 16846803,
+      "variant_relation_ids": [],
+      "stages_in_member_order": true,
+      "start": { "name": "St Peter's Square, Manchester", "lon": -2.2431, "lat": 53.4781 },
+      "end": { "name": "St Peter's Square, Manchester", "lon": -2.2431, "lat": 53.4781 }
     }
   ]
 }

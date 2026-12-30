@@ -30,6 +30,13 @@ class ConfiguredRoute:
     display_name: str | None = None  # a common English name to show instead of OSM's, e.g. "Camino Francés"
     cut_at_ends: bool = False  # the relation runs on past the official ends: cut its line at start and end
     continues_along: str | None = None  # the slug of a configured route this one continues along to its end
+    # Walk the route stage by stage in the order its relation lists them, rather than by joining the nearest pieces:
+    # the GM Ringway's first and last stages run side by side out of Manchester, which sends that the wrong way round.
+    stages_in_member_order: bool = False
+
+    def __post_init__(self):
+        if self.stages_in_member_order and self.cut_at_ends:
+            raise ValueError(f"route {self.slug}: stages_in_member_order doesn't cut stages at the ends (cut_at_ends)")
 
 
 @dataclass(frozen=True)
@@ -105,6 +112,7 @@ def load_run_config(path: Path) -> RunConfig:
                 display_name=route.get("display_name"),
                 cut_at_ends=route.get("cut_at_ends", False),
                 continues_along=route.get("continues_along"),
+                stages_in_member_order=route.get("stages_in_member_order", False),
             )
             for route in config["routes"]
         ],

@@ -48,7 +48,8 @@ def import_from_extracts(tmp_path, sampler, extracts: dict[str, OsmFixture]):
         for country, osm in extracts.items()
         for path in [osm.write(tmp_path / f"{country}.osm")]
     ]
-    plan = plan_run(run_config([configured_route()]), read_route_relations(downloaded, tmp_path), discover=False)
+    relations = read_route_relations(downloaded, tmp_path, [ROUTE_ID])
+    plan = plan_run(run_config([configured_route()]), relations, discover=False)
     run_pbf, countries_by_way = cut_run_relations(downloaded, plan.relation_ids, tmp_path)
     families, _ = stitch_families(plan, load_route_data(run_pbf))
     output = measure_families(families, sampler, countries_by_way, Provenance("test", None, "2026-12-29T12:00:00Z"))
@@ -66,6 +67,26 @@ def test_a_route_crossing_from_one_extract_into_the_next_is_joined_whole(tmp_pat
     assert route.piece_count == 1
     assert route.distance_m == pytest.approx(700, abs=5)
     assert [rows["test-way-west"].position, rows["test-way-east"].position] == [0, 1]
+
+
+def test_a_configured_route_is_imported_whatever_its_route_tag_and_its_stages_with_it(tmp_path, sampler):
+    """The GM Ringway's superroute is tagged route=walking, which the run's hiking/foot filter leaves out: as a
+    configured route it's read anyway, and its foot stages become its stages."""
+    extract = extract_either_side_of_the_border("west")
+    east = extract_either_side_of_the_border("east")
+    extract.nodes |= east.nodes
+    extract.ways |= east.ways
+    extract.relations[3] = east.relations[3]
+    members, tags = extract.relations[ROUTE_ID]
+    extract.relations[ROUTE_ID] = (members, {**tags, "route": "walking"})
+
+    rows = import_from_extracts(tmp_path, sampler, {"gb": extract})
+
+    assert rows["test-way"].kind == "route"
+    assert [(rows[slug].kind, rows[slug].position) for slug in ("test-way-west", "test-way-east")] == [
+        ("stage", 0),
+        ("stage", 1),
+    ]
 
 
 def test_each_row_lists_the_countries_its_ways_are_in(tmp_path, sampler):

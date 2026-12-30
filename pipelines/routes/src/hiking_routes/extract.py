@@ -23,12 +23,20 @@ class DownloadedExtract:
         return self.extract.file_name.removesuffix(".osm.pbf")
 
 
-def read_route_relations(extracts: list[DownloadedExtract], work_dir: Path) -> dict[int, OsmRelation]:
-    """Every hiking or foot route relation in any of the extracts (a relation crossing several is in each)."""
+def read_route_relations(
+    extracts: list[DownloadedExtract], work_dir: Path, configured_relation_ids: Iterable[int] = ()
+) -> dict[int, OsmRelation]:
+    """Every hiking or foot route relation in any of the extracts (a relation crossing several is in each), and the
+    configured routes' relations whatever their route tag: the GM Ringway's superroute is tagged route=walking."""
     relations: dict[int, OsmRelation] = {}
+    configured_relation_ids = sorted(set(configured_relation_ids))
     for downloaded in extracts:
         target = work_dir / f"route-relations-{downloaded.stem}.osm.pbf"
         relations |= load_route_data(extract_route_relations(downloaded.path, target)).relations
+        if configured_relation_ids:
+            target = work_dir / f"configured-relations-{downloaded.stem}.osm.pbf"
+            configured = extract_relations(downloaded.path, configured_relation_ids, target, referenced=False)
+            relations |= load_route_data(configured).relations
     return relations
 
 
@@ -47,8 +55,9 @@ def cut_run_relations(
     return _merge(parts, work_dir / "routes-import.osm.pbf"), countries_by_way
 
 
-def extract_relations(source_pbf: Path, relation_ids: Iterable[int], target: Path) -> Path:
-    """The relations with everything they reference: stage sub-relations, ways and nodes.
+def extract_relations(source_pbf: Path, relation_ids: Iterable[int], target: Path, *, referenced: bool = True) -> Path:
+    """The relations with everything they reference: stage sub-relations, ways and nodes (or, with referenced=False,
+    just the relations and their member lists).
 
     Relations that cross the extract's edge (international routes) reference objects that aren't in it, which
     osmium reports with exit status 1. That's expected: those parts of the route are simply missing.
@@ -56,7 +65,8 @@ def extract_relations(source_pbf: Path, relation_ids: Iterable[int], target: Pat
     target.parent.mkdir(parents=True, exist_ok=True)
     id_file = target.with_suffix(".ids.txt")
     id_file.write_text("".join(f"r{relation_id}\n" for relation_id in sorted(set(relation_ids))))
-    command = ["osmium", "getid", "--add-referenced", "--overwrite", "-o", str(target), str(source_pbf), "-i"]
+    command = ["osmium", "getid", *(["--add-referenced"] if referenced else []), "--overwrite", "-o", str(target)]
+    command += [str(source_pbf), "-i"]
     result = subprocess.run([*command, str(id_file)], check=False)
     if result.returncode == OSMIUM_GETID_SOME_MISSING:
         print("  some referenced objects are outside the extract (expected for routes that cross its edge)")
