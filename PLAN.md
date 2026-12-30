@@ -382,7 +382,8 @@ Steps:
 - [x] The home page browses from them: about 3 Worker requests per visit, and **no D1 reads or Worker requests per map move or filter change**.
 - [x] National routes are drawn bold, with regional ones fading in. There's a national/regional filter, an honest count and "Show 50 more".
 - [x] Walking times come from the import. Search also matches stage, section and link names (`partNames`).
-- [ ] Server-rendering CPU is 15–89 ms against the Free plan's 10 ms. Next: an edge HTML cache and profiling.
+- [x] Server-rendering CPU *(PRs #125, #126, #127)*: pages are cached at the edge (0–2 ms CPU on a hit), the warm path is trimmed and the Worker bundle went from ~1,062 KB to ~786 KB. Uncached renders on cold isolates still take about 20–110 ms, mostly module parsing, JIT and GC; every request has returned ok.
+- [ ] *(Parked)* If Workers start returning CPU-limit errors (1102), pre-render the main pages to R2 at the end of the routes import and serve them on a cache miss.
 
 **A1. Browse and search** ✅ *(PRs #29, #32, #35)*
 - [x] Map shows the main routes in view.
@@ -538,3 +539,4 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | **Route families:** name-matched, geometry-confirmed sections become stages, and links become "alternatives and links" under their main route. Only main routes appear in the main list. | 2026-12-30 |
 | — | **Home browsing reads static overview files from R2**, written by the routes import, not D1 per map move. Walking times are computed at import. | 2026-12-30 |
 | — | Merged duplicate stages use the clean slug; the old one redirects. D5 titles use English common names, with the local OSM name as a subtitle. | 2026-12-30 |
+| — | **Pages are cached at the edge**, keyed on URL, deployed version and data version; pages carry no per-user state. Cold uncached renders stay over 10 ms CPU, accepted while every request succeeds; pre-rendering to R2 waits until CPU-limit errors appear. | 2026-12-30 |
