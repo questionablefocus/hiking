@@ -51,7 +51,7 @@ Items marked *(built)* are live. The rest are planned.
 - *(built)* An editor in the admin (`/admin/books`): create a book (a draft, seen only in the admin, until published), edit its title, slug, area and intro, publish or unpublish it, move it up or down the order `/books` lists books in, and delete it (after a confirmation tick). Its routes are listed with any the public page can't show flagged. Saving a change refreshes the cached public pages at once.
 - *(built)* A book's routes in the editor: find main routes by name (the app's route search) and add them, remove them, move them up or down, and give each a short note. At most 100 routes a book.
 - *(built)* A preview of any book, draft or not, exactly as its public page shows it, map and all (`/admin/books/:id/preview`), saying how many of its routes are left out.
-- Three starter books are seeded as drafts for editing and publishing: England's National Trails, the Caminos to Santiago, and London's Capital Ring and LOOP (`scripts/route-books/starter-books.sql`, applied once to production).
+- Three books are published: England's National Trails, the Caminos to Santiago, and London's Capital Ring and LOOP. They started as drafts seeded from `scripts/route-books/starter-books.sql`, applied once to production.
 
 ### Admin
 - *(built)* A private admin at `/admin` for the site's one admin, behind Cloudflare Access (sign-in with a one-time code sent by email). It holds the route books editor (`/admin/books`).

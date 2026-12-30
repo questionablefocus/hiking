@@ -453,19 +453,21 @@ The user decides; the app shows the options.
 - [x] Mobile layout tests on desktop, Android (Pixel 7) and iPhone Safari (iPhone 15).
 - [ ] Check keyboard behaviour on real phones; it can't be emulated.
 
-**A6. Route books + admin** ✅ *(PRs #130–#135; drafts waiting for the user to publish)*
+**A6. Route books + admin** ✅ *(PRs #130–#135, #139)*
 - [x] `/admin` behind Cloudflare Access: one allowed admin (the user), signing in with an emailed one-time code. The Worker checks the Access JWT itself and refuses admin requests when Access isn't configured. Admins are added or removed under Zero Trust → Access → Applications → Hiking admin.
 - [x] Create, edit and order route books: title, area, intro text (plain text) and a hand-picked, ordered list of routes with a note each. Books are drafts until published, with a preview. No cover images for now.
 - [x] Public route book pages (`/books/:slug`, server-rendered) and a browse page (`/books`). Books reference routes by ID and are joined at query time; a route that has gone is skipped publicly and flagged in the admin. Old book slugs redirect.
 - [x] Editing a book refreshes cached pages: a trigger-maintained change counter is part of the page cache's data version.
 - [x] Starter drafts seeded: England's National Trails (15 routes; the Pennine Bridleway isn't in OSM as a walking route), the Caminos to Santiago (6), London's Capital Ring and LOOP (2).
-- [ ] The user edits and publishes the starter books.
-- [ ] A map on each book page showing the book's routes, using the map-page layout (A7).
+- [x] The user edits and publishes the starter books (all three published 2026-12-30).
+- [x] A map on each book page showing only the book's routes, from the overview route lines, using the map-page layout (A7). Also used by the admin preview. *(PR #139)*
+- [x] Attribution consolidated *(PR #141)*: maps carry "© OpenStreetMap", the basemap credit and "Sources and licences"; pages without a map get one footer line.
 
 **A8. Follow-ups batch** *(started 2026-12-30)*
 - [ ] Planner: type a distance for an individual day (only dragging the day's end exists).
 - [ ] Planner: give unnamed places a better label than repeating their type.
 - [ ] Route page: hide the difficulty and surface breakdowns when mostly unrecorded.
+- [ ] Home page: hovering or focusing a list item picks out its line on the map, and the other way round, as on book pages.
 - [ ] Data: the London LOOP's sections become stages of the LOOP (see D3.1).
 
 ### Later
