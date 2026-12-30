@@ -2,8 +2,9 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
 import type { RouteBook } from "~/lib/route-books";
+import { boundingBoxAround } from "~/lib/route-data";
 import type { RouteLinePointer } from "~/lib/route-lines-layer.client";
-import { boundsAroundRoutes, useOverviewLinesOf } from "~/lib/use-overview-lines";
+import { useOverviewLinesOf } from "~/lib/use-overview-lines";
 
 import { DataSourcesFooter } from "./DataSourcesFooter";
 import { HikingMap } from "./HikingMap";
@@ -33,7 +34,7 @@ export function RouteBookMapPage({
 }) {
   const routes = useMemo(() => book.entries.map((entry) => entry.route), [book]);
   const routeLines = useOverviewLinesOf(overviewLinesFile, routes);
-  const bookBounds = useMemo(() => boundsAroundRoutes(routes), [routes]);
+  const bookBounds = useMemo(() => boundingBoxAround(routes.map((route) => route.bbox)), [routes]);
   const [highlight, setHighlight] = useState<RouteHighlight | null>(null);
   const navigate = useNavigate();
 

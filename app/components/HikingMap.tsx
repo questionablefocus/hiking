@@ -54,6 +54,27 @@ function visibleBoundingBox(map: MapLibreMap): BoundingBox {
   return [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
 }
 
+/**
+ * Keeps a point's screen position, updated after every pan, on the map element under `datasetKey`, for end-to-end
+ * tests, which can't reach inside the map's canvas. Returns a function that stops updating it.
+ */
+function keepScreenPositionOnElement(
+  map: MapLibreMap,
+  element: HTMLElement,
+  datasetKey: string,
+  position: Position | null,
+): () => void {
+  const record = () => {
+    const pixel = position ? map.project(position) : null;
+    element.dataset[datasetKey] = pixel ? `${Math.round(pixel.x)},${Math.round(pixel.y)}` : "";
+  };
+  record();
+  map.on("moveend", record);
+  return () => {
+    map.off("moveend", record);
+  };
+}
+
 /** A point on a route's line: the middle point of its longest part. */
 function pointOnLine({ geometry }: RouteGeometry): Position | null {
   const longestPart = geometry.coordinates.reduce<Position[]>(
@@ -145,24 +166,15 @@ export function HikingMap({
     if (loadedMap && routeLines) loadedMap.showRouteLines(loadedMap.map, routeLines);
   }, [loadedMap, routeLines]);
 
-  // A point on the picked-out line, in screen pixels once any pan has finished, is kept on the element for
-  // end-to-end tests, which can't reach inside the map's canvas.
-  const highlightedRouteLine = routeLines?.features.find((line) => line.properties.slug === highlightedRouteSlug);
+  const highlightedRouteLine = highlightedRouteSlug
+    ? routeLines?.features.find((line) => line.properties.slug === highlightedRouteSlug)
+    : undefined;
   useEffect(() => {
     const container = containerRef.current;
     if (!loadedMap || !container) return;
-    const { map } = loadedMap;
-    const recordHighlightedRoutePixel = () => {
-      const point = highlightedRouteLine ? pointOnLine(highlightedRouteLine) : null;
-      const pixel = point ? map.project(point) : null;
-      container.dataset.highlightedRoutePixel = pixel ? `${Math.round(pixel.x)},${Math.round(pixel.y)}` : "";
-    };
-    loadedMap.showHighlightedRouteLine(map, highlightedRouteLine?.properties.slug ?? null);
-    recordHighlightedRoutePixel();
-    map.on("moveend", recordHighlightedRoutePixel);
-    return () => {
-      map.off("moveend", recordHighlightedRoutePixel);
-    };
+    loadedMap.showHighlightedRouteLine(loadedMap.map, highlightedRouteLine?.properties.slug ?? null);
+    const pointOnHighlightedLine = highlightedRouteLine ? pointOnLine(highlightedRouteLine) : null;
+    return keepScreenPositionOnElement(loadedMap.map, container, "highlightedRoutePixel", pointOnHighlightedLine);
   }, [loadedMap, highlightedRouteLine]);
 
   useEffect(() => {
@@ -177,18 +189,9 @@ export function HikingMap({
   useEffect(() => {
     const container = containerRef.current;
     if (!loadedMap || !container) return;
-    const { map } = loadedMap;
-    // The marker's screen position, once any pan has finished, is kept on the element for end-to-end tests.
-    const recordSelectedPlacePixel = () => {
-      const pixel = selectedPlace ? map.project([selectedPlace.lon, selectedPlace.lat]) : null;
-      container.dataset.selectedPlacePixel = pixel ? `${Math.round(pixel.x)},${Math.round(pixel.y)}` : "";
-    };
-    loadedMap.showSelectedPlace(map, selectedPlace);
-    recordSelectedPlacePixel();
-    map.on("moveend", recordSelectedPlacePixel);
-    return () => {
-      map.off("moveend", recordSelectedPlacePixel);
-    };
+    loadedMap.showSelectedPlace(loadedMap.map, selectedPlace);
+    const selectedPlacePosition: Position | null = selectedPlace ? [selectedPlace.lon, selectedPlace.lat] : null;
+    return keepScreenPositionOnElement(loadedMap.map, container, "selectedPlacePixel", selectedPlacePosition);
   }, [loadedMap, selectedPlace]);
 
   // Keyed by value, so re-rendering with the same point doesn't redraw it. The marker's screen position is kept

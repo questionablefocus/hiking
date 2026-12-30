@@ -51,16 +51,17 @@ function fromMouse(handle: () => void) {
 
 function BookRouteItem({
   entry: { route, note },
-  isHighlighted,
-  isPickedOnMap,
+  pickedOn,
   onHighlight,
 }: {
   entry: RouteBookEntry;
-  isHighlighted: boolean;
-  isPickedOnMap: boolean;
+  /** Where the route was picked out, or null if it isn't. */
+  pickedOn: RouteHighlight["pickedOn"] | null;
   onHighlight: RouteHighlighting["onHighlight"];
 }) {
   const itemRef = useRef<HTMLLIElement>(null);
+  const isHighlighted = pickedOn !== null;
+  const isPickedOnMap = pickedOn === "map";
   // A route picked on the map is brought into view in the list (scrolling the panel, never the page).
   useEffect(() => {
     if (isPickedOnMap) itemRef.current?.scrollIntoView({ block: "nearest" });
@@ -91,18 +92,14 @@ function BookRouteItem({
 function BookRoutes({ entries, highlight, onHighlight }: { entries: RouteBookEntry[] } & RouteHighlighting) {
   return (
     <ol aria-label="Routes in this book" className="-mx-4 divide-y divide-stone-200">
-      {entries.map((entry) => {
-        const isHighlighted = highlight?.slug === entry.route.slug;
-        return (
-          <BookRouteItem
-            key={entry.route.slug}
-            entry={entry}
-            isHighlighted={isHighlighted}
-            isPickedOnMap={isHighlighted && highlight?.pickedOn === "map"}
-            onHighlight={onHighlight}
-          />
-        );
-      })}
+      {entries.map((entry) => (
+        <BookRouteItem
+          key={entry.route.slug}
+          entry={entry}
+          pickedOn={highlight?.slug === entry.route.slug ? highlight.pickedOn : null}
+          onHighlight={onHighlight}
+        />
+      ))}
     </ol>
   );
 }

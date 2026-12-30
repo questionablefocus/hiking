@@ -18,6 +18,20 @@ export const DEFAULT_ROUTE_LIST_LIMIT = 50;
 /** West, south, east, north in WGS84 degrees. */
 export type BoundingBox = [number, number, number, number];
 
+/** The smallest box holding all these boxes, or undefined if there are none. */
+export function boundingBoxAround(boxes: readonly BoundingBox[]): BoundingBox | undefined {
+  if (boxes.length === 0) return undefined;
+  return boxes.reduce<BoundingBox>(
+    ([west, south, east, north], box) => [
+      Math.min(west, box[0]),
+      Math.min(south, box[1]),
+      Math.max(east, box[2]),
+      Math.max(north, box[3]),
+    ],
+    boxes[0],
+  );
+}
+
 /** Share of the route's length per OSM tag value, in percent. */
 export type LengthShare = Record<string, number>;
 
