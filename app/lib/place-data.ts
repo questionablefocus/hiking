@@ -6,7 +6,12 @@ import { DISTANCE_UNITS, type DistanceUnits } from "./distance-unit-definitions"
 export const PLACES_TO_STAY = ["campsite", "bothy", "hut", "hostel", "guesthouse", "hotel"] as const;
 /** Useful for the day's walk: off by default, turned on together. */
 export const USEFUL_STOPS = ["water", "shop", "pub", "cafe", "station"] as const;
-export const PLACE_CATEGORIES = [...PLACES_TO_STAY, ...USEFUL_STOPS] as const;
+/**
+ * Only the places along the US long trails have these (the places import's US categories): shelters you can sleep
+ * in, like the Appalachian Trail's lean-tos, and post offices, where thru-hikers collect the food they mailed ahead.
+ */
+export const US_TRAIL_PLACES = ["shelter", "post_office"] as const;
+export const PLACE_CATEGORIES = [...PLACES_TO_STAY, ...USEFUL_STOPS, ...US_TRAIL_PLACES] as const;
 
 export type PlaceCategory = (typeof PLACE_CATEGORIES)[number];
 
@@ -22,6 +27,8 @@ export const PLACE_CATEGORY_LABELS: Record<PlaceCategory, string> = {
   pub: "Pub",
   cafe: "Café",
   station: "Station",
+  shelter: "Shelter",
+  post_office: "Post office",
 };
 
 /** What each kind of place is, as a noun in the middle of a sentence. */
@@ -37,6 +44,8 @@ const PLACE_KIND_NOUNS: Record<PlaceCategory, string> = {
   pub: "pub",
   cafe: "café",
   station: "station",
+  shelter: "shelter",
+  post_office: "post office",
 };
 
 function capitalised(text: string): string {
@@ -91,6 +100,8 @@ export const PLACE_CATEGORY_COLOURS: Record<PlaceCategory, string> = {
   pub: "#7c2d12",
   cafe: "#9a3412",
   station: "#334155",
+  shelter: "#4d7c0f",
+  post_office: "#b45309",
 };
 
 export const DEFAULT_PLACES_RADIUS_M = 2000;

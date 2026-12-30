@@ -15,12 +15,30 @@ const CHIP_LABELS: Record<PlaceCategory, string> = {
   pub: "Pubs",
   cafe: "Cafés",
   station: "Stations",
+  shelter: "Shelters",
+  post_office: "Post offices",
 };
 
-const CATEGORY_GROUPS: { legend: string; categories: readonly PlaceCategory[] }[] = [
+export interface PlaceKindGroup {
+  legend: string;
+  categories: readonly PlaceCategory[];
+}
+
+const PLACE_KIND_GROUPS: PlaceKindGroup[] = [
   { legend: "Places to stay", categories: PLACES_TO_STAY },
   { legend: "Useful stops", categories: USEFUL_STOPS },
 ];
+
+/** Along the US long trails, shelters are places to stay too, and post offices useful stops (US_TRAIL_PLACES). */
+const US_TRAIL_PLACE_KIND_GROUPS: PlaceKindGroup[] = [
+  { legend: "Places to stay", categories: [...PLACES_TO_STAY, "shelter"] },
+  { legend: "Useful stops", categories: [...USEFUL_STOPS, "post_office"] },
+];
+
+/** The kinds of place a route can have, by the countries it passes through. */
+export function placeKindGroupsFor(countries: readonly string[]): PlaceKindGroup[] {
+  return countries.includes("us") ? US_TRAIL_PLACE_KIND_GROUPS : PLACE_KIND_GROUPS;
+}
 
 const chipClassName =
   "inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent-600 aria-pressed:border-accent-700 aria-pressed:bg-accent-700 aria-pressed:text-white border-stone-300 bg-white text-stone-700 hover:bg-stone-100 aria-pressed:hover:bg-accent-800";
@@ -45,16 +63,19 @@ export function PlaceKindChips({
   radiusM,
   onRadiusChange,
   units,
+  groups = PLACE_KIND_GROUPS,
 }: {
   shownCategories: ReadonlySet<PlaceCategory>;
   onToggle: (category: PlaceCategory) => void;
   radiusM: number;
   onRadiusChange: (radiusM: number) => void;
   units: DistanceUnits;
+  /** Which kinds of place to offer, grouped (placeKindGroupsFor): the UK and Europe's unless given. */
+  groups?: readonly PlaceKindGroup[];
 }) {
   return (
     <div className="space-y-3">
-      {CATEGORY_GROUPS.map(({ legend, categories }) => (
+      {groups.map(({ legend, categories }) => (
         <fieldset key={legend}>
           <legend className="text-sm font-medium text-stone-800">{legend}</legend>
           <div className="mt-1 flex flex-wrap gap-2">

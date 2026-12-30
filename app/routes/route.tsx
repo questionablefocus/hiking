@@ -211,6 +211,7 @@ export default function RoutePage() {
             <ChildRoutes title="Alternatives and links" routes={route.variants} walkingEstimate="days-or-hours" />
             <PlacesAlongRouteSection
               state={placesAlongRoute}
+              countries={route.countries}
               selectedPlaceId={selectedPlaceId}
               onSelectPlace={setSelectedPlaceId}
             />
