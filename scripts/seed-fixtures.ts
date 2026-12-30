@@ -52,6 +52,7 @@ interface LocalBindings {
   PLACES_GB_DB: LocalDatabase;
   ASSETS_BUCKET: {
     head(key: string): Promise<unknown>;
+    get(key: string): Promise<{ text(): Promise<string> } | null>;
     put(key: string, body: Uint8Array | string, options: { httpMetadata: { contentType: string } }): Promise<unknown>;
   };
 }
@@ -123,7 +124,8 @@ async function seedLocal(seedRoutes: RouteRow[]) {
       ),
       seedFixtureBasemapUnlessLoaded(env.ASSETS_BUCKET),
     ]);
-    if (!(await env.ASSETS_BUCKET.head(OVERVIEW_POINTER_KEY))) {
+    const existingPointer = await env.ASSETS_BUCKET.get(OVERVIEW_POINTER_KEY);
+    if (!isCurrentFormatPointer(existingPointer ? await existingPointer.text() : null)) {
       await env.ASSETS_BUCKET.put(OVERVIEW_POINTER_KEY, readFileSync(seedOverviewPointerFile()), {
         httpMetadata: { contentType: "application/json" },
       });
@@ -180,21 +182,34 @@ async function seedPreview(seedRoutes: RouteRow[]) {
   await seedPreviewOverviewPointerUnlessLoaded(bucketName);
 }
 
+/**
+ * Whether there's an overview pointer worth keeping: one a routes import wrote in the current format (with walking
+ * times). An older one, or none, is replaced by the seed's.
+ */
+function isCurrentFormatPointer(pointerText: string | null): boolean {
+  if (!pointerText) return false;
+  try {
+    return typeof (JSON.parse(pointerText) as { walkingTimes?: unknown }).walkingTimes === "string";
+  } catch {
+    return false;
+  }
+}
+
 function seedOverviewPointerFile(): string {
   return path.join(ROUTES_SEED_DIRECTORY, "r2", OVERVIEW_POINTER_KEY);
 }
 
 /**
- * Points the preview's overview at the seed's, unless a routes import has written a real one (a preview import of
- * every route): the seed's 9 routes would replace it until the next import.
+ * Points the preview's overview at the seed's, unless a routes import has written a real one in the current format
+ * (a preview import of every route): the seed's 9 routes would replace it until the next import.
  */
 async function seedPreviewOverviewPointerUnlessLoaded(bucketName: string) {
   const pointerPath = `${bucketName}/${OVERVIEW_POINTER_KEY}`;
-  const hasPointer = await wrangler(["r2", "object", "get", pointerPath, "--remote", "--pipe"]).then(
-    () => true,
-    () => false,
+  const pointerText = await wrangler(["r2", "object", "get", pointerPath, "--remote", "--pipe"]).then(
+    ({ stdout }) => stdout,
+    () => null,
   );
-  if (hasPointer) return;
+  if (isCurrentFormatPointer(pointerText)) return;
   await wrangler([
     "r2",
     "object",
