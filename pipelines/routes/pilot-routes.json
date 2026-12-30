@@ -9,7 +9,136 @@
   ],
   "discover": { "networks": ["iwn", "nwn", "rwn"] },
   "exclude": [],
-  "group_overrides": [],
+  "group_overrides": [
+    {
+      "relation_id": 17698076,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 1), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698075,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 2), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698074,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 3), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698073,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 4), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698072,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 5), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698071,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 6), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698070,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 7), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698069,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 8), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698068,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 9), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698067,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 10), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698066,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 11), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698065,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 12), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698064,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 13), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698063,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 14), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698062,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 15), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698061,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 16), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698060,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 17), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698059,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 18), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698058,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 19), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698057,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 20), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698056,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 21), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 17698055,
+      "parent_relation_id": 4601,
+      "reason": "London LOOP (Section 24), with its station links: a copy of the LOOP's OSM stage, named after its short name"
+    },
+    {
+      "relation_id": 281571,
+      "parent_relation_id": 4601,
+      "kind": "variant",
+      "reason": "London Loop Diversion: an alternative round a closed footbridge on the London Outer Orbital Path"
+    },
+    {
+      "relation_id": 15001324,
+      "parent_relation_id": 8489236,
+      "kind": "variant",
+      "reason": "Chiltern Heritage Trail Temporary Diversion (ref CHTT): \"Temporary\" isn't a linking word, so its name doesn't match"
+    },
+    {
+      "relation_id": 9686281,
+      "parent_relation_id": 9686036,
+      "kind": "variant",
+      "reason": "EHW - Alternatives: the East Highland Way's alternatives, under its initials"
+    }
+  ],
   "routes": [
     {
       "slug": "west-highland-way",
