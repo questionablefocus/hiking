@@ -117,6 +117,7 @@ Climb uses a **3 m hysteresis threshold**: keep a reference height, and count a 
 | `config.py` | Reads the run config. |
 | `discovery.py` | Plans the run: routes, their stages and variants, exclusions. |
 | `quality.py` | The data quality report. |
+| `http_fetch.py` | Small fetches (published checksums, whether a Copernicus tile exists) with curl, retried 3 times with backoff: urllib's IPv6-first connections sometimes fail on GitHub's runners. |
 | `download.py`, `extract.py` | Cached, md5-checked downloads; the route relations in each extract, and the run's relations cut from each (`osmium getid`) and merged. |
 | `osm_model.py` | Reads ways (with node locations) and relations from an OSM file. |
 | `stitching.py` | Joins ways into walkable pieces in walking order, with holes and ferries as typed gaps. |

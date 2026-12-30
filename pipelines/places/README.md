@@ -48,7 +48,7 @@ Options:
 
 A UK run takes about two minutes plus the download (2.3 GB). All six countries download 5.3 GB and take about four minutes more.
 
-1. **Download** each extract (e.g. `europe/united-kingdom/united-kingdom-latest.osm.pbf`) from Geofabrik into `$HIKING_DATA_CACHE/osm/` (default `~/.cache/hiking-data`). A cached copy is reused while it matches Geofabrik's published MD5.
+1. **Download** each extract (e.g. `europe/united-kingdom/united-kingdom-latest.osm.pbf`) from Geofabrik into `$HIKING_DATA_CACHE/osm/` (default `~/.cache/hiking-data`). A cached copy is reused while it matches Geofabrik's published MD5. The MD5 is fetched with curl and retried 3 times with backoff (`http_fetch.py`), since urllib's IPv6-first connections sometimes fail on GitHub's runners.
 2. **Filter** each with `osmium tags-filter` down to candidate places and the boundary relation (about 25 s).
 3. **Extract** places as described above (about 20 s).
 4. **Diff** against what's live. Every country shares one database (`hiking-places-gb`, a historical name), and each row has a `country`. A run reads, changes and deletes only its own countries' rows. The job reads them in pages of 10,000, in `id` order (about 160,000 rows read for the UK, against D1's free 5 million a day), and compares each with the fresh run, ignoring `imported_at`. Attributes are compared as JSON objects, so key order doesn't matter. That gives three lists, each in `id` order:
