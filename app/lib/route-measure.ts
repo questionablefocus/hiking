@@ -31,7 +31,7 @@ function sampleRangeOfPiece(profile: ElevationProfile, pieceIndex: number): Samp
 }
 
 /** The last index in `values[first..last]` whose value is at most `target` (values never decrease). */
-function lastIndexAtMost(values: number[], target: number, first: number, last: number): number {
+export function lastIndexAtMost(values: number[], target: number, first: number, last: number): number {
   let low = first;
   let high = last;
   while (low < high) {

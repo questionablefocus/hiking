@@ -27,7 +27,7 @@ export default defineConfig({
       // Safari on iPhone lays out, scrolls and handles taps differently, so the mobile layout and the maps of the home
       // page and route books are checked in WebKit too.
       name: "mobile-webkit",
-      testMatch: ["mobile-layout.spec.ts", "book-map.spec.ts", "home-map.spec.ts"],
+      testMatch: ["mobile-layout.spec.ts", "book-map.spec.ts", "home-map.spec.ts", "long-trip.spec.ts"],
       use: { ...devices["iPhone 15"], launchOptions: {} },
     },
   ],

@@ -5,8 +5,9 @@
  *   node scripts/seed-fixtures.ts local|preview
  *
  * `local` loads the routes (fixtures/seed/routes/), the places near two of them (fixtures/seed/places/), a published
- * route book of three of the routes (fixtures/seed/route-books/) and, unless a basemap is already loaded, a tiny
- * Protomaps basemap (fixtures/basemap/) for `?basemap=protomaps`.
+ * route book of three of the routes (fixtures/seed/route-books/), a made-up route as long as the Pacific Crest Trail
+ * (scripts/lib/long-test-route.ts) and, unless a basemap is already loaded, a tiny Protomaps basemap
+ * (fixtures/basemap/) for `?basemap=protomaps`.
  * `preview` loads only the routes: the preview places database already has every UK place from the places import.
  * Run the D1 migrations first. Rows are upserted, so running it again is safe.
  */
@@ -18,6 +19,7 @@ import { promisify } from "node:util";
 import { getPlatformProxy } from "wrangler";
 
 import { type BasemapBuild, CURRENT_BASEMAP_BUILD_KEY } from "../app/lib/basemap-build.ts";
+import { longTestRoute } from "./lib/long-test-route.ts";
 import { readWranglerConfig, writePreviewD1Config } from "./lib/preview-wrangler-config.ts";
 import {
   PLACES_SEED_FILE,
@@ -150,13 +152,17 @@ async function seedLocal(seedRoutes: RouteRow[]) {
   const { env, dispose } = await getPlatformProxy<LocalBindings>({ persist: true });
   try {
     const seedPlaces = readSeedPlaces();
-    await upsertAll(env.CORE_DB, "routes", seedRoutes);
+    const longRoute = longTestRoute();
+    await upsertAll(env.CORE_DB, "routes", [...seedRoutes, longRoute.row]);
     await upsertAll(env.PLACES_GB_DB, "places", seedPlaces);
     console.log(`Seeded ${seedPlaces.length} places (local).`);
     await seedTestBook(env.CORE_DB);
     await Promise.all([
       ...routeObjectsOf(seedRoutes).map(({ key, file, contentType }) =>
         env.ASSETS_BUCKET.put(key, readFileSync(file), { httpMetadata: { contentType } }),
+      ),
+      ...longRoute.objects.map(({ key, body, contentType }) =>
+        env.ASSETS_BUCKET.put(key, body, { httpMetadata: { contentType } }),
       ),
       seedFixtureBasemapUnlessLoaded(env.ASSETS_BUCKET),
     ]);
