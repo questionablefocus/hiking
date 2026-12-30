@@ -3,6 +3,7 @@
 import json
 
 from hiking_routes.overview import (
+    OverviewEntries,
     OverviewKeys,
     OverviewPointer,
     build_overview,
@@ -99,3 +100,51 @@ def test_the_pointer_reads_back_as_it_was_written():
     pointer = OverviewPointer(OverviewKeys("r1", "l1"), OverviewKeys("r0", "l0"))
 
     assert OverviewPointer.from_json(json.loads(pointer.to_object().body)) == pointer
+
+
+def test_the_walking_times_cover_every_row_stages_and_variants_too_as_the_app_works_them_out():
+    walking_times = json.loads(build_overview(SEED_ROWS, seed_objects()).walking_times.body)
+
+    assert [entry["id"] for entry in walking_times] == sorted(row.id for row in SEED_ROWS)
+    south_downs_way = next(row for row in SEED_ROWS if row.slug == "south-downs-way")
+    seconds = next(entry["walkingSeconds"] for entry in walking_times if entry["id"] == south_downs_way.id)
+    assert round(seconds / 3600, 1) == 35.8
+
+
+def test_a_run_over_some_countries_keeps_the_other_countries_walking_times():
+    entries = OverviewEntries(
+        [],
+        [],
+        [
+            {"id": "osm:relation:1", "countries": ["gb"], "walkingSeconds": 3600},
+            {"id": "osm:relation:2", "countries": ["es", "fr"], "walkingSeconds": 7200},
+        ],
+    )
+
+    assert [entry["id"] for entry in entries.outside(["gb"]).walking_times] == ["osm:relation:2"]
+
+
+def test_a_pointer_from_before_walking_times_reads_and_is_replaced():
+    old = OverviewPointer.from_json({"routes": "r1", "lines": "l1"})
+
+    pointer, deleted = next_pointer(old, OverviewKeys("r1", "l1", "w1"))
+
+    assert old.current == OverviewKeys("r1", "l1")
+    assert pointer == OverviewPointer(OverviewKeys("r1", "l1", "w1"), previous=OverviewKeys("r1", "l1"))
+    assert deleted == set()
+    assert json.loads(pointer.to_object().body) == {
+        "routes": "r1",
+        "lines": "l1",
+        "walkingTimes": "w1",
+        "previous": {"routes": "r1", "lines": "l1"},
+    }
+
+
+def test_a_route_whose_change_waits_for_a_later_load_keeps_its_current_walking_time():
+    south_downs_way = next(row for row in SEED_ROWS if row.slug == "south-downs-way")
+
+    overview = build_overview(SEED_ROWS, seed_objects(), held_walking_times={south_downs_way.id: 1234})
+
+    walking_times = {entry["id"]: entry["walkingSeconds"] for entry in json.loads(overview.walking_times.body)}
+    summary = next(entry for entry in json.loads(overview.routes.body) if entry["slug"] == "south-downs-way")
+    assert walking_times[south_downs_way.id] == summary["walkingSeconds"] == 1234

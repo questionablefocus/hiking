@@ -23,6 +23,6 @@ def write_seed(output: RunOutput, seed_dir: Path) -> None:
     shutil.rmtree(objects_root, ignore_errors=True)  # routes that dropped out leave nothing behind
     overview = build_overview(output.rows, {obj.key: obj.body for obj in output.objects})
     pointer = OverviewPointer(overview.keys)
-    write_objects([*output.objects, overview.routes, overview.lines, pointer.to_object()], objects_root)
+    write_objects([*output.objects, *overview.files, pointer.to_object()], objects_root)
     rows = [asdict(row) for row in output.rows]
     (seed_dir / "routes.json").write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n")

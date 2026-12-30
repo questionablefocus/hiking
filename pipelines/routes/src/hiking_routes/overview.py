@@ -1,14 +1,17 @@
-"""The overview the app browses from: every main route's summary and its line, as two static files in R2.
+"""The overview the app browses from: every main route's summary and line, and every row's walking time, as static
+files in R2.
 
 Browsing the map needs every main route at once. Reading them from D1 on each map move, and each line from R2 on
-its own, costs hundreds of rows read and dozens of Worker requests a visit; two files written once per import cost
-neither. Formats are documented in docs/schema.md ("The browsing overview").
+its own, costs hundreds of rows read and dozens of Worker requests a visit; files written once per import cost
+neither. Walking times are worked out here once, rather than from profiles at request time. Formats are documented
+in docs/schema.md ("The browsing overview").
 
-- overview/routes-<hash>.json: a summary of each main route (kind "route"), in id order.
+- overview/routes-<hash>.json: a summary of each main route (kind "route"), in slug order.
 - overview/route-lines-<hash>.geojson: each main route's line, simplified to 50 m, with its slug and network.
-- overview/current.json: the pointer to the current pair (and the pair before it, kept for a rollback), written
-  last, so the app never reads half an overview. Files are named by their content, so an unchanged overview
-  writes nothing.
+- overview/walking-times-<hash>.json: every row's walking time (any kind), in id order.
+- overview/current.json: the pointer to the current set of files (and the set before it, kept for a rollback),
+  written last, so the app never reads half an overview. Files are named by their content, so an unchanged
+  overview writes nothing.
 """
 
 import hashlib
@@ -31,13 +34,25 @@ SECONDS_PER_HOUR = 3600
 
 @dataclass(frozen=True)
 class OverviewKeys:
-    """The R2 keys of one overview: its route summaries and its lines."""
+    """The R2 keys of one overview: its route summaries, its lines and every row's walking time (None in a pointer
+    written before walking times were part of the overview)."""
 
     routes: str
     lines: str
+    walking_times: str | None = None
 
     def as_set(self) -> set[str]:
-        return {self.routes, self.lines}
+        return {key for key in (self.routes, self.lines, self.walking_times) if key}
+
+    @classmethod
+    def from_json(cls, body: dict) -> "OverviewKeys":
+        return cls(body["routes"], body["lines"], body.get("walkingTimes"))
+
+    def to_json(self) -> dict:
+        body = {"routes": self.routes, "lines": self.lines}
+        if self.walking_times:
+            body["walkingTimes"] = self.walking_times
+        return body
 
 
 @dataclass(frozen=True)
@@ -50,12 +65,12 @@ class OverviewPointer:
     @classmethod
     def from_json(cls, body: dict) -> "OverviewPointer":
         previous = body.get("previous")
-        return cls(OverviewKeys(body["routes"], body["lines"]), OverviewKeys(**previous) if previous else None)
+        return cls(OverviewKeys.from_json(body), OverviewKeys.from_json(previous) if previous else None)
 
     def to_object(self) -> R2Object:
-        body: dict = {"routes": self.current.routes, "lines": self.current.lines}
+        body: dict = self.current.to_json()
         if self.previous:
-            body["previous"] = {"routes": self.previous.routes, "lines": self.previous.lines}
+            body["previous"] = self.previous.to_json()
         return R2Object(CURRENT_OVERVIEW_KEY, "application/json", compact_json(body))
 
     def keys(self) -> set[str]:
@@ -64,7 +79,7 @@ class OverviewPointer:
 
 def next_pointer(existing: OverviewPointer | None, overview: OverviewKeys) -> tuple[OverviewPointer | None, set[str]]:
     """The pointer to write for a new overview (None if it's the current one already), and the keys no longer
-    named by either the new current pair or the pair it replaces, to delete once the pointer is written."""
+    named by either the new current set or the set it replaces, to delete once the pointer is written."""
     if existing and existing.current == overview:
         return None, set()
     pointer = OverviewPointer(overview, existing.current if existing else None)
@@ -76,23 +91,29 @@ def next_pointer(existing: OverviewPointer | None, overview: OverviewKeys) -> tu
 class Overview:
     routes: R2Object
     lines: R2Object
+    walking_times: R2Object
     route_count: int
 
     @property
     def keys(self) -> OverviewKeys:
-        return OverviewKeys(self.routes.key, self.lines.key)
+        return OverviewKeys(self.routes.key, self.lines.key, self.walking_times.key)
+
+    @property
+    def files(self) -> tuple[R2Object, R2Object, R2Object]:
+        return self.routes, self.lines, self.walking_times
 
 
 @dataclass(frozen=True)
 class OverviewEntries:
-    """Route summaries and their lines, as the overview files hold them."""
+    """Route summaries, their lines and every row's walking time, as the overview files hold them."""
 
     summaries: list[dict]
     lines: list[dict]
+    walking_times: list[dict]
 
     @classmethod
-    def from_files(cls, routes_body: list[dict], lines_body: dict) -> "OverviewEntries":
-        return cls(routes_body, lines_body["features"])
+    def from_files(cls, routes_body: list[dict], lines_body: dict, walking_times_body: list[dict]) -> "OverviewEntries":
+        return cls(routes_body, lines_body["features"], walking_times_body)
 
     def outside(self, countries: Iterable[str]) -> "OverviewEntries":
         """The routes that pass through none of these countries: another run's routes, which a run over these
@@ -100,33 +121,51 @@ class OverviewEntries:
         countries = set(countries)
         summaries = [summary for summary in self.summaries if not countries & set(summary["countries"])]
         slugs = {summary["slug"] for summary in summaries}
-        return OverviewEntries(summaries, [line for line in self.lines if line["properties"]["slug"] in slugs])
+        lines = [line for line in self.lines if line["properties"]["slug"] in slugs]
+        walking_times = [entry for entry in self.walking_times if not countries & set(entry["countries"])]
+        return OverviewEntries(summaries, lines, walking_times)
 
 
 def build_overview(
-    rows: list[RouteRow], objects_by_key: dict[str, bytes], kept: OverviewEntries | None = None
+    rows: list[RouteRow],
+    objects_by_key: dict[str, bytes],
+    kept: OverviewEntries | None = None,
+    held_walking_times: dict[str, int] | None = None,
 ) -> Overview:
-    """The overview of these rows' main routes, from their R2 objects (10 m lines and elevation profiles), plus the
-    kept entries of other countries' routes. Entries are in slug order, so the same routes make the same files
-    whichever run writes them."""
+    """The overview of these rows, from their R2 objects (10 m lines and elevation profiles), plus the kept entries of
+    other countries' routes. `held_walking_times` are the current times of rows whose change waits for a later
+    load, so a time always matches the profile the app has. Summaries and lines are in slug order and walking times
+    in id order, so the same routes make the same files whichever run writes them."""
+    kept = kept or OverviewEntries([], [], [])
+    held_walking_times = held_walking_times or {}
+    seconds_by_id = {
+        row.id: held_walking_times[row.id]
+        if row.id in held_walking_times
+        else round(walking_seconds(json.loads(objects_by_key[row.profile_key])))
+        for row in rows
+    }
     main_routes = [row for row in rows if row.kind == "route"]
-    kept = kept or OverviewEntries([], [])
     parts = part_names_by_route(rows)
     summaries = kept.summaries + [
-        route_summary(row, json.loads(objects_by_key[row.profile_key]), parts.get(row.id, [])) for row in main_routes
+        route_summary(row, seconds_by_id[row.id], parts.get(row.id, [])) for row in main_routes
     ]
     lines = kept.lines + [overview_line(row, json.loads(objects_by_key[row.geometry_key])) for row in main_routes]
+    walking_times = kept.walking_times + [walking_time_entry(row, seconds_by_id[row.id]) for row in rows]
     summaries.sort(key=lambda summary: summary["slug"])
     lines.sort(key=lambda line: line["properties"]["slug"])
+    walking_times.sort(key=lambda entry: entry["id"])
     collection = {"type": "FeatureCollection", "features": lines}
     return Overview(
         routes=_named_by_content("overview/routes-{}.json", "application/json", compact_json(summaries)),
         lines=_named_by_content("overview/route-lines-{}.geojson", "application/geo+json", compact_json(collection)),
+        walking_times=_named_by_content(
+            "overview/walking-times-{}.json", "application/json", compact_json(walking_times)
+        ),
         route_count=len(summaries),
     )
 
 
-def route_summary(row: RouteRow, profile: dict, part_names: list[str] | None = None) -> dict:
+def route_summary(row: RouteRow, walking_time_s: int, part_names: list[str] | None = None) -> dict:
     """What the home page lists and filters by: the same fields as the app's RouteSummary, plus network,
     countries and the names of its parts, so a search for a section finds its route."""
     return {
@@ -140,7 +179,7 @@ def route_summary(row: RouteRow, profile: dict, part_names: list[str] | None = N
         "descentM": row.descent_m,
         "roundtrip": row.roundtrip == 1,
         "bbox": [row.min_lon, row.min_lat, row.max_lon, row.max_lat],
-        "walkingSeconds": round(walking_seconds(profile)),
+        "walkingSeconds": walking_time_s,
         "partNames": part_names or [],
     }
 
@@ -172,6 +211,12 @@ def part_name(name: str, main_name: str) -> str:
     if rest.startswith("(") and rest.endswith(")") and rest.count("(") == 1:
         rest = rest[1:-1]
     return rest.lstrip("-\u2013\u2014:,/ ").strip() or name
+
+
+def walking_time_entry(row: RouteRow, walking_time_s: int) -> dict:
+    """A row's walking time (any kind of row, so route pages and lists show their stages' times too), with its
+    countries, so a run over some countries can keep the others'."""
+    return {"id": row.id, "countries": json.loads(row.countries), "walkingSeconds": walking_time_s}
 
 
 def walking_seconds(profile: dict) -> float:

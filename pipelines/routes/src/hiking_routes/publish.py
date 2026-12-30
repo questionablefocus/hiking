@@ -6,7 +6,7 @@
    except those of rows whose change is still pending, so a row never points at objects newer than itself.
 3. Load the changes into D1 (one SQL file, ending with the import_runs row).
 4. Delete the R2 objects of routes that were removed, check the name search index, and save the manifest.
-5. Write the overview the app browses from (overview.py), if it changed: its two files, then overview/current.json.
+5. Write the overview the app browses from (overview.py), if it changed: its three files, then overview/current.json.
 
 A run with unchanged OSM data writes no route rows and uploads nothing. Delete routes/_manifest.json from the
 bucket to force every object to be uploaded again.
@@ -114,7 +114,9 @@ def publish(
     manifest |= {obj.key: hashes[obj.key] for obj in changed}
     if manifest != uploaded:
         write_manifest(target, manifest)
-    publish_overview(target, run, live_rows_after_load(run, live, pending_ids))
+    publish_overview(
+        target, run, live_rows_after_load(run, live, pending_ids), waiting_ids=pending_ids & live.rows.keys()
+    )
     return batch
 
 
@@ -130,34 +132,41 @@ def live_rows_after_load(run: RunToPublish, live: LiveState, pending_ids: set[st
     return rows
 
 
-def publish_overview(target: Target, run: RunToPublish, rows: list[RouteRow]) -> None:
+def publish_overview(
+    target: Target, run: RunToPublish, rows: list[RouteRow], waiting_ids: set[str] | frozenset[str] = frozenset()
+) -> None:
     """Uploads the overview of these rows if it isn't the current one: its new files first, then
-    overview/current.json naming them, then deletes the files neither the new pair nor the one it replaced use.
-    Routes outside the run's countries are kept from the current overview as they are."""
+    overview/current.json naming them, then deletes the files neither the new set nor the one it replaced use.
+    Routes outside the run's countries are kept from the current overview as they are, and so are the walking
+    times of live rows whose change waits for a later load (`waiting_ids`)."""
     existing_body = read_json_object(target, CURRENT_OVERVIEW_KEY, missing_ok=True)
     existing = OverviewPointer.from_json(existing_body) if existing_body else None
-    kept = current_entries(target, existing).outside(run.countries) if existing else None
-    overview = build_overview(rows, {obj.key: obj.body for obj in run.objects}, kept)
+    current = current_entries(target, existing) if existing else None
+    kept = current.outside(run.countries) if current else None
+    held = {e["id"]: e["walkingSeconds"] for e in (current.walking_times if current else []) if e["id"] in waiting_ids}
+    overview = build_overview(rows, {obj.key: obj.body for obj in run.objects}, kept, held)
     pointer, retired = next_pointer(existing, overview.keys)
     if pointer is None:
         print("Overview unchanged")
         return
     already_uploaded = existing.current.as_set() if existing else set()
-    for obj in (overview.routes, overview.lines):
+    for obj in overview.files:
         if obj.key not in already_uploaded:
             put_body(target, obj)
     put_body(target, pointer.to_object())
     for key in sorted(retired):
         delete_object(target, key)
-    print(f"Overview of {overview.route_count} main routes: {overview.routes.key}, {overview.lines.key}")
+    print(f"Overview of {overview.route_count} main routes: {', '.join(obj.key for obj in overview.files)}")
 
 
 def current_entries(target: Target, pointer: OverviewPointer) -> OverviewEntries:
-    """The entries of the overview the pointer names. Both files must be readable: an overview rebuilt without
-    them would drop every other country's routes."""
+    """The entries of the overview the pointer names. Its files must be readable: an overview rebuilt without them
+    would drop every other country's routes. (A pointer from before walking times were in the overview has none.)"""
     routes_body = _read_json(target, pointer.current.routes)
     lines_body = _read_json(target, pointer.current.lines)
-    return OverviewEntries.from_files(routes_body, lines_body)
+    walking_times_key = pointer.current.walking_times
+    walking_times_body = _read_json(target, walking_times_key) if walking_times_key else []
+    return OverviewEntries.from_files(routes_body, lines_body, walking_times_body)
 
 
 def _read_json(target: Target, key: str):

@@ -43,6 +43,8 @@ def test_the_overview_is_the_one_the_import_makes_of_these_routes():
 
     assert current["routes"] == overview.routes.key
     assert seed_object(current["routes"]) == overview.routes.body
+    assert current["walkingTimes"] == overview.walking_times.key
+    assert seed_object(current["walkingTimes"]) == overview.walking_times.body
     # Projections differ in the last digit between platforms (the seed is made on macOS, CI runs on Linux), so the
     # lines are compared to within their rounding rather than byte for byte.
     committed = json.loads(seed_object(current["lines"]))["features"]

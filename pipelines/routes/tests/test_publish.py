@@ -87,7 +87,8 @@ def test_a_first_run_uploads_every_object_before_loading_every_row(cloudflare, t
 
     assert batch.status == "succeeded"
     assert len(cloudflare.route_ids()) == 4
-    assert len(cloudflare.puts()) == 4 * 2 + 1 + 3  # two objects per row, the manifest, and the overview's three
+    # Two objects per row, the manifest, and the overview's three files and its pointer.
+    assert len(cloudflare.puts()) == 4 * 2 + 1 + 4
     assert cloudflare.events.index("load rows") > cloudflare.events.index("put routes/osm-relation-1/profile.json")
     assert cloudflare.events.index(f"put {MANIFEST_KEY}") > cloudflare.events.index("load rows")
 
@@ -180,6 +181,8 @@ def test_a_run_writes_the_overview_of_its_main_routes_after_the_rows_and_names_i
     assert summaries[0]["walkingSeconds"] > 0
     lines = json.loads(cloudflare.bucket[current["lines"]])
     assert [feature["properties"]["slug"] for feature in lines["features"]] == ["test-way"]
+    walking_times = json.loads(cloudflare.bucket[current["walkingTimes"]])
+    assert {entry["id"] for entry in walking_times} == cloudflare.route_ids()  # stages and variants too
 
 
 def test_an_unchanged_overview_is_not_written_again(cloudflare, tmp_path, sampler):
@@ -200,7 +203,7 @@ def test_a_changed_overview_replaces_the_current_one_and_keeps_the_one_before_it
 
     third = current_overview(cloudflare)
     assert json.loads(cloudflare.bucket[third["routes"]])[0]["name"] == "Test Way Renamed Again"
-    assert third["previous"] == {"routes": second["routes"], "lines": second["lines"]}
+    assert third["previous"] == {key: second[key] for key in ("routes", "lines", "walkingTimes")}
     assert first["routes"] not in cloudflare.bucket  # two overviews back: deleted
     assert third["lines"] == first["lines"] in cloudflare.bucket  # the lines didn't change, so they're kept
     assert f"put {third['lines']}" not in cloudflare.events  # and weren't uploaded again
