@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 
 import { DEFAULT_PLACES_RADIUS_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
+import { useRememberedPlaceCategories } from "./remembered-place-categories";
 import { usePlacesLookups } from "./use-places-lookups";
 
 /** The radius choices offered for places, in metres. */
@@ -23,16 +24,21 @@ export function placesPath(slug: string, radiusM: number, category: PlaceCategor
   return `/api/routes/${encodeURIComponent(slug)}/places?radius=${radiusM}&categories=${category}${near}`;
 }
 
-/** Switching kinds of place on and off, shared by the route page and the planner. */
+/**
+ * Switching kinds of place on and off, shared by the route page and the planner. Signed in, it starts with the kinds
+ * the person last had on, and remembers each change for their account.
+ */
 export function useShownCategories() {
-  const [shownCategories, setShownCategories] = useState<ReadonlySet<PlaceCategory>>(new Set());
+  const remembered = useRememberedPlaceCategories();
+  const [shownCategories, setShownCategories] = useState<ReadonlySet<PlaceCategory>>(
+    () => new Set(remembered.categories),
+  );
   function toggleCategory(category: PlaceCategory) {
-    setShownCategories((shown) => {
-      const next = new Set(shown);
-      if (next.has(category)) next.delete(category);
-      else next.add(category);
-      return next;
-    });
+    const next = new Set(shownCategories);
+    if (next.has(category)) next.delete(category);
+    else next.add(category);
+    setShownCategories(next);
+    remembered.remember([...next]);
   }
   return { shownCategories, toggleCategory };
 }

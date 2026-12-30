@@ -4,7 +4,7 @@ The D1 tables, by database. Migrations live in `migrations/<database>/` and are 
 
 ## core
 
-The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country, saved trip plans and route books live here. Migrations: [`0002_routes.sql`](../migrations/core/0002_routes.sql) and [`0003_routes_import.sql`](../migrations/core/0003_routes_import.sql), [`0004_route_slug_aliases.sql`](../migrations/core/0004_route_slug_aliases.sql), [`0005_routes_diff_load.sql`](../migrations/core/0005_routes_diff_load.sql), [`0006_plans.sql`](../migrations/core/0006_plans.sql), [`0007_route_local_names.sql`](../migrations/core/0007_route_local_names.sql), [`0008_route_books.sql`](../migrations/core/0008_route_books.sql) and [`0009_plan_owners.sql`](../migrations/core/0009_plan_owners.sql).
+The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country, saved trip plans and route books live here. Migrations: [`0002_routes.sql`](../migrations/core/0002_routes.sql) and [`0003_routes_import.sql`](../migrations/core/0003_routes_import.sql), [`0004_route_slug_aliases.sql`](../migrations/core/0004_route_slug_aliases.sql), [`0005_routes_diff_load.sql`](../migrations/core/0005_routes_diff_load.sql), [`0006_plans.sql`](../migrations/core/0006_plans.sql), [`0007_route_local_names.sql`](../migrations/core/0007_route_local_names.sql), [`0008_route_books.sql`](../migrations/core/0008_route_books.sql), [`0009_plan_owners.sql`](../migrations/core/0009_plan_owners.sql) and [`0010_account_preferences.sql`](../migrations/core/0010_account_preferences.sql).
 
 ### `routes`
 
@@ -207,6 +207,17 @@ Old slugs of books that have been renamed, so `/books/<old-slug>` redirects perm
 #### `route_book_changes`
 
 One row (`id = 1`) whose `version` counts every insert, update and delete on the three tables above, bumped by triggers. It's part of the page cache's data version (`app/lib/data-version.server.ts`), so any edit to a book refreshes cached pages within a minute. A counter is used rather than, say, the latest `updated_at`, because it never returns to an earlier value (deleting the newest book would). Each change writes this row once more, which counts towards D1's rows written.
+
+
+### `account_preferences`
+
+What a signed-in person has chosen to keep, one row per account, written by `POST /api/preferences/place-categories` and read by the root loader on each signed-in page load. Migration: [`0010_account_preferences.sql`](../migrations/core/0010_account_preferences.sql).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `account_id` | TEXT, primary key | The shared Questionable Focus sign-in's account ID (`session.accountId`), never an email. |
+| `place_categories` | TEXT (JSON) | The kinds of place last switched on, as a list of `places.category` values, e.g. `["campsite","water"]`. Unknown values are dropped when read. |
+| `updated_at` | TEXT | ISO 8601 UTC. |
 
 ## places
 

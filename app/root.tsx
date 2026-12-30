@@ -1,9 +1,11 @@
-import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
+import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData } from "react-router";
 
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { accountOf } from "~/lib/account";
 import { authClient, withSessionCookies } from "~/lib/auth.server";
 import { requestedBasemap } from "~/lib/basemap.server";
+import { placeCategoriesFor } from "~/lib/place-category-preferences.server";
+import { RememberedPlaceCategoriesProvider } from "~/lib/remembered-place-categories";
 import { sessionContext } from "~/lib/session-context";
 
 import type { Route } from "./+types/root";
@@ -34,8 +36,16 @@ export const middleware: Route.MiddlewareFunction[] = [
 ];
 
 export async function loader({ request, context }: Route.LoaderArgs) {
-  const canSignIn = (await authClient()) !== null;
-  return { basemap: requestedBasemap(request), account: accountOf(context.get(sessionContext), canSignIn) };
+  const session = context.get(sessionContext);
+  const [client, rememberedPlaceCategories] = await Promise.all([
+    authClient(),
+    session ? placeCategoriesFor(session.accountId) : null,
+  ]);
+  return {
+    basemap: requestedBasemap(request),
+    account: accountOf(session, client !== null),
+    rememberedPlaceCategories,
+  };
 }
 
 /** Never reloaded on navigation, so a `?basemap=` choice lasts the whole visit, not just its first page. */
@@ -68,7 +78,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  return <Outlet />;
+  const { rememberedPlaceCategories } = useLoaderData<typeof loader>();
+  return (
+    <RememberedPlaceCategoriesProvider fromServer={rememberedPlaceCategories}>
+      <Outlet />
+    </RememberedPlaceCategoriesProvider>
+  );
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {

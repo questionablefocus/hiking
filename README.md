@@ -31,7 +31,7 @@ Items marked *(built)* are live. The rest are planned.
 
 ### Places along a route
 - *(built)* A route opens with just the route. Switch on the kinds of place you want (campsites, bothies, huts, hostels, B&Bs, hotels, and useful stops: water, shops, pubs, cafés, stations) to see them within 1, 2 or 5 km, listed in the order you reach them with the distance off the route, and marked on the map. Choosing one in the list marks it on the map, and the other way round. Each place links to its website, or to OpenStreetMap when it has none. A place with no name is called by who runs it and where it is when OSM says ("National Trust campsite on Mill Lane", "Co-op shop in Lewes"), or else by its kind and route km ("Water point at km 45.4"), here, in the planner and in a saved plan's summary.
-- Each kind of place is looked up on its own, only when switched on, and cached, to keep database reads low (PLAN 1.14). Choices aren't remembered between visits until there are accounts.
+- Each kind of place is looked up on its own, only when switched on, and cached, to keep database reads low (PLAN 1.14). Signed out, choices aren't remembered between visits; signed in, they are (see Accounts).
 
 ### Multi-day planning
 - *(built)* Split a route (or part of it, either way round) into days: set the number of days or a distance a day (each sets the other), and add rest days. There's no fixed limit on days: as many as fit with none shorter than 0.5 km, so a whole Pacific Crest Trail in 150 to 200 days works. You decide where each day ends; the planner never picks for you. A rest day stays put when the days are re-split.
@@ -57,13 +57,10 @@ Items marked *(built)* are live. The rest are planned.
 ### Accounts
 - *(built, off in production until the shared sign-in goes live)* Optional sign-in with a Questionable Focus account, the same one as the other Questionable Focus apps, through the shared sign-in at `auth.questionablefocus.com`. Everything works without signing in. The header shows "Sign in" to a signed-out visitor, and a signed-in person's picture (or initial) with a menu: "Sign out" (of hiking) and "Sign out of all apps". Signing in or out comes back to the page it started from. Where sign-in isn't set up (production until go-live, and PR previews), no sign-in is offered.
 - *(built, with sign-in)* "My plans" (`/my-plans`, in the account menu): plans saved while signed in belong to the account and are listed there, newest first, with their days, route, distance and date. Share links keep working for anyone. A plan saved while signed out belongs to nobody and can't be claimed; opening someone else's plan while signed in offers "Save a copy to My plans", which copies it to your account and never moves theirs. The owner of a plan can delete it from its page, after a confirmation tick: its link then shows "This plan was deleted, or doesn't exist" for everyone.
-- Remembered place types: the types of place a signed-in person switches on are remembered on any device. Planned (PLAN A9).
+- *(built, with sign-in)* Remembered place types: the kinds of place a signed-in person switches on, on a route page or in the planner, are remembered for their account, so every route opens with them on, on any device. A change is saved a second after the last tap, or as the page closes (one row written); the root loader reads them back (one row read) on each signed-in page load, and a page still opens, with none on, if they can't be read. Signed out, routes open with none, as before.
 
 ### Admin
 - *(built)* A private admin at `/admin` for the site's one admin, behind Cloudflare Access (sign-in with a one-time code sent by email). It holds the route books editor (`/admin/books`).
-
-### Planned later
-- Remembered place types (see Accounts).
 
 ### Not in scope
 - Drawing custom routes. The app only covers named, official routes.
@@ -149,6 +146,7 @@ Pages: `/` (browse and search, from the browsing overview: `GET /api/overview/:f
 | `GET /api/routes/:slug/profile` | The elevation profile (heights every 25 m) |
 | `GET /api/routes/:slug/gpx` | A GPX download with the licence notices |
 | `GET /api/routes/:slug/places?radius=…&categories=…&near=…` | Places within `radius` metres of the route (default 2000, at most 5000), in the order you reach them, with each one's distance off the route and km along it. `categories` is a comma list (default all; the app asks for one at a time). `near` is a km mark: only places within 3 km of it along the route (a night's stop), rounded to 0.5 km |
+| `POST /api/preferences/place-categories` | Remembers the kinds of place switched on (`{ "placeCategories": [...] }`) for the signed-in account. Unknown kinds are dropped. Only signed in, from hiking's own pages (`Origin`), with a body under 1 KB, and 30 changes a minute per account |
 | `POST /api/plans` | Saves a trip plan and returns its link. Needs a Turnstile token, and allows 10 saves a minute from one IP address. The format is in [docs/schema.md](docs/schema.md#plans) |
 
 The self-hosted Protomaps basemap (PLAN A5), read from the PMTiles archive that `basemap/current.json` in R2 names (see [the basemap refresh](#data-pipelines)):
@@ -245,6 +243,7 @@ All in the **Questionable Focus** account (`0ac8324553f5b1429dcffdb31b30a309`), 
 | `ASSETS_BUCKET` | R2 | `hiking-assets` | `hiking-preview-assets` |
 
 | `PLAN_CREATIONS` | Rate limiting | 10 plan saves a minute per IP | Same |
+| `PREFERENCE_CHANGES` | Rate limiting | 30 place-category changes a minute per account | Same |
 
 `PLACES_GB_DB` holds every country's places (a `country` column says whose), not just the UK's: D1's free plan allows 10 databases per account, so the countries share one (decision 2026-12-29). The `gb` in its names is historical. The D1 databases live in Western Europe (`weur`). Add a migration with `pnpm exec wrangler d1 migrations create CORE_DB <name>` (or `PLACES_GB_DB`).
 

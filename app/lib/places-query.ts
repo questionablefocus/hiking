@@ -1,11 +1,13 @@
-import { DEFAULT_PLACES_RADIUS_M, MAX_PLACES_RADIUS_M, PLACE_CATEGORIES, type PlaceCategory } from "./place-data";
+import {
+  DEFAULT_PLACES_RADIUS_M,
+  isPlaceCategory,
+  MAX_PLACES_RADIUS_M,
+  PLACE_CATEGORIES,
+  type PlaceCategory,
+} from "./place-data";
 import type { PlacesQuery } from "./places-along-route.server";
 
 export class InvalidPlacesQuery extends Error {}
-
-function isPlaceCategory(value: string): value is PlaceCategory {
-  return (PLACE_CATEGORIES as readonly string[]).includes(value);
-}
 
 function parseRadius(value: string | null): number {
   if (value === null || value === "") return DEFAULT_PLACES_RADIUS_M;
