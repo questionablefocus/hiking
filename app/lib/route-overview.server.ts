@@ -65,21 +65,41 @@ function overviewFileHeaders(name: string): HeadersInit {
 }
 
 /**
- * The current overview: its files and every main route's summary. Null if there isn't one yet (before the routes
- * import's first run with it), or its routes file has gone, so the page can say so rather than fail.
+ * A reader of one kind of overview file that keeps what it last parsed, by file name: a file never changes, so it's
+ * parsed once per isolate, and the same value is handed out every time. What's worked out from it and kept by
+ * identity (route-overview.ts: search words, browsing order) is therefore worked out once too.
  */
-export async function loadCurrentOverview(): Promise<{ files: OverviewFiles; routes: OverviewRoute[] } | null> {
-  const files = await currentOverviewFiles();
-  const routesResponse = files ? await overviewFileResponse(files.routes) : null;
-  if (!files || !routesResponse) return null;
-  return {
-    files: { routes: files.routes, lines: files.lines },
-    routes: (await routesResponse.json()) as OverviewRoute[],
+function parsedOncePerFile<T>(parse: (json: unknown) => T): (file: string) => Promise<T | null> {
+  let last: { file: string; parsed: T } | null = null;
+  return async (file) => {
+    if (last?.file === file) return last.parsed;
+    const response = await overviewFileResponse(file);
+    if (!response) return null;
+    last = { file, parsed: parse(await response.json()) };
+    return last.parsed;
   };
 }
 
-/** The walking times last read, by file name: a file never changes, so it's parsed once per isolate. */
-let parsedWalkingTimes: { file: string; times: Map<string, number> } | null = null;
+/** The routes file: about 130 KB of JSON. Read-only, as it's shared by every request in the isolate. */
+const overviewRoutesIn = parsedOncePerFile((json) => json as readonly OverviewRoute[]);
+
+const walkingTimesIn = parsedOncePerFile(
+  (json) =>
+    new Map((json as { id: string; walkingSeconds: number }[]).map((entry) => [entry.id, entry.walkingSeconds])),
+);
+
+/**
+ * The current overview: its files and every main route's summary. Null if there isn't one yet (before the routes
+ * import's first run with it), or its routes file has gone, so the page can say so rather than fail.
+ */
+export async function loadCurrentOverview(): Promise<{
+  files: OverviewFiles;
+  routes: readonly OverviewRoute[];
+} | null> {
+  const files = await currentOverviewFiles();
+  const routes = files ? await overviewRoutesIn(files.routes) : null;
+  return files && routes ? { files: { routes: files.routes, lines: files.lines }, routes } : null;
+}
 
 /**
  * Every route's walking time (stages and variants too), by route id, as the routes import worked them out from
@@ -87,11 +107,5 @@ let parsedWalkingTimes: { file: string; times: Map<string, number> } | null = nu
  */
 export async function overviewWalkingTimes(): Promise<Map<string, number> | null> {
   const file = (await currentOverviewFiles())?.walkingTimes;
-  if (!file) return null;
-  if (parsedWalkingTimes?.file === file) return parsedWalkingTimes.times;
-  const response = await overviewFileResponse(file);
-  if (!response) return null;
-  const entries = (await response.json()) as { id: string; walkingSeconds: number }[];
-  parsedWalkingTimes = { file, times: new Map(entries.map((entry) => [entry.id, entry.walkingSeconds])) };
-  return parsedWalkingTimes.times;
+  return file ? walkingTimesIn(file) : null;
 }
