@@ -14,17 +14,11 @@ import {
   type AdminBook,
   BOOK_STATUSES,
   hasErrors,
+  invalidBookForm,
   readRouteBookFields,
   ROUTE_BOOK_LIMITS,
 } from "~/lib/route-books-admin";
-import {
-  bookIdFrom,
-  deleteBook,
-  findBookForAdmin,
-  SlugTakenError,
-  slugTaken,
-  updateBook,
-} from "~/lib/route-books-admin.server";
+import { bookIdFrom, deleteBook, findBookForAdmin, SlugTakenError, updateBook } from "~/lib/route-books-admin.server";
 
 import type { Route } from "./+types/admin.book";
 
@@ -42,11 +36,11 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 
 async function saveBookFrom(bookId: number, form: FormData) {
   const { fields, errors } = readRouteBookFields(form);
-  if (hasErrors(errors)) return data({ errors, fields }, { status: 400 });
+  if (hasErrors(errors)) return invalidBookForm(fields, errors);
   try {
     if (!(await updateBook(bookId, fields))) throw data(null, { status: 404 });
   } catch (error) {
-    if (error instanceof SlugTakenError) return slugTaken(error, fields);
+    if (error instanceof SlugTakenError) return invalidBookForm(fields, { slug: error.message });
     throw error;
   }
   return redirect(`/admin/books/${bookId}`);
@@ -122,7 +116,7 @@ function BookFieldsForm({ book, result }: { book: AdminBook; result?: ActionResu
         defaultValue={shown.intro}
         error={errors.intro}
       />
-      <StatusChoice status={shown.status ?? book.status} />
+      <StatusChoice status={shown.status} />
       <FormError error={errors.status} />
       <button type="submit" className={PRIMARY_BUTTON_CLASS_NAME}>
         Save

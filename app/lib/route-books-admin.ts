@@ -1,5 +1,7 @@
 /** Route books in the admin: what it shows, and reading and checking what's typed. Safe to import in the browser. */
 
+import { data } from "react-router";
+
 export const BOOK_STATUSES = ["draft", "published"] as const;
 export type BookStatus = (typeof BOOK_STATUSES)[number];
 
@@ -109,6 +111,11 @@ export function readRouteBookFields(form: FormData): { fields: RouteBookFields; 
 
 function withoutEmptyErrors(errors: RouteBookFieldErrors): RouteBookFieldErrors {
   return Object.fromEntries(Object.entries(errors).filter(([, error]) => error !== undefined));
+}
+
+/** The form shown again with what's wrong: what was typed, and the errors by field. */
+export function invalidBookForm(fields: RouteBookFields, errors: RouteBookFieldErrors) {
+  return data({ errors, fields }, { status: 400 });
 }
 
 export function hasErrors(errors: RouteBookFieldErrors): boolean {

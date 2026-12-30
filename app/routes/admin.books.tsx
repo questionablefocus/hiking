@@ -1,22 +1,18 @@
-import { data, Form, Link, redirect, useActionData, useLoaderData } from "react-router";
+import { Form, Link, redirect, useActionData, useLoaderData } from "react-router";
 
-import {
-  FormError,
-  PRIMARY_BUTTON_CLASS_NAME,
-  SECONDARY_BUTTON_CLASS_NAME,
-  TextField,
-} from "~/components/admin/admin-form";
+import { PRIMARY_BUTTON_CLASS_NAME, SECONDARY_BUTTON_CLASS_NAME, TextField } from "~/components/admin/admin-form";
 import { AdminPage } from "~/components/admin/AdminPage";
 import { TextLink } from "~/components/TextLink";
 import { requireAdmin } from "~/lib/admin.server";
 import {
   type AdminBookListing,
   hasErrors,
+  invalidBookForm,
   type MoveDirection,
   readRouteBookFields,
   ROUTE_BOOK_LIMITS,
 } from "~/lib/route-books-admin";
-import { createBook, listBooksForAdmin, moveBook, SlugTakenError, slugTaken } from "~/lib/route-books-admin.server";
+import { createBook, listBooksForAdmin, moveBook, SlugTakenError } from "~/lib/route-books-admin.server";
 
 import type { Route } from "./+types/admin.books";
 
@@ -32,12 +28,12 @@ export async function loader({ context }: Route.LoaderArgs) {
 /** Adds a draft book from the title, slug and area typed, then opens it for editing. */
 async function createBookFrom(form: FormData) {
   const { fields, errors } = readRouteBookFields(form);
-  if (hasErrors(errors)) return data({ errors, fields }, { status: 400 });
+  if (hasErrors(errors)) return invalidBookForm(fields, errors);
   try {
     const bookId = await createBook({ ...fields, status: "draft" });
     return redirect(`/admin/books/${bookId}`);
   } catch (error) {
-    if (error instanceof SlugTakenError) return slugTaken(error, fields);
+    if (error instanceof SlugTakenError) return invalidBookForm(fields, { slug: error.message });
     throw error;
   }
 }
@@ -99,7 +95,9 @@ function BookRow({ book, isFirst, isLast }: { book: AdminBookListing; isFirst: b
           {[book.area, `${book.routeCount} ${book.routeCount === 1 ? "route" : "routes"}`].filter(Boolean).join(" · ")}
         </p>
         {book.problemRouteCount > 0 && (
-          <p className="text-sm font-medium text-red-700">{`${book.problemRouteCount} can't be shown`}</p>
+          <p className="text-sm font-medium text-red-700">
+            {`${book.problemRouteCount} ${book.problemRouteCount === 1 ? "route" : "routes"} can't be shown publicly`}
+          </p>
         )}
       </div>
       <MoveButton book={book} direction="up" disabled={isFirst} />
@@ -140,7 +138,6 @@ function NewBookForm() {
           defaultValue={result?.fields.area}
           error={errors.area}
         />
-        <FormError error={errors.intro ?? errors.status} />
         <button type="submit" className={PRIMARY_BUTTON_CLASS_NAME}>
           Create a draft
         </button>

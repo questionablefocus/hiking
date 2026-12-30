@@ -10,7 +10,6 @@ import type {
   BookRouteProblem,
   BookStatus,
   MoveDirection,
-  RouteBookFieldErrors,
   RouteBookFields,
 } from "./route-books-admin";
 
@@ -132,12 +131,6 @@ export class SlugTakenError extends Error {
   constructor(slug: string) {
     super(`Another book already has the slug ${slug}.`);
   }
-}
-
-/** The form's answer when the slug typed belongs to another book: the error on the slug, and what was typed. */
-export function slugTaken(error: SlugTakenError, fields: RouteBookFields) {
-  const errors: RouteBookFieldErrors = { slug: error.message };
-  return data({ errors, fields }, { status: 400 });
 }
 
 function isUniqueSlugViolation(error: unknown): boolean {

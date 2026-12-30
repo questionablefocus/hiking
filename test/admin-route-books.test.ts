@@ -44,7 +44,7 @@ describe("the admin's list of route books", () => {
     const rows = await textsOf(html, '[aria-label="Route books"] > li');
     expect(rows.slice(-2)).toEqual([
       expect.stringMatching(/^Listed first Draft 0 routes/),
-      expect.stringMatching(/^Listed second Published 1 route 1 can't be shown/),
+      expect.stringMatching(/^Listed second Published 1 route 1 route can't be shown publicly/),
     ]);
   });
 
