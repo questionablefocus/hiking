@@ -52,7 +52,6 @@ interface LocalBindings {
   PLACES_GB_DB: LocalDatabase;
   ASSETS_BUCKET: {
     head(key: string): Promise<unknown>;
-    get(key: string): Promise<{ text(): Promise<string> } | null>;
     put(key: string, body: Uint8Array | string, options: { httpMetadata: { contentType: string } }): Promise<unknown>;
   };
 }
@@ -83,7 +82,7 @@ const OVERVIEW_POINTER_KEY = "overview/current.json";
 
 /**
  * The seed's objects for R2: each route's line and profile, and the files of the browsing overview of them. The
- * overview's pointer is written separately, last (seedOverviewPointerUnlessLoaded), as the routes import does.
+ * overview's pointer is written separately, last, as the routes import does.
  */
 function routeObjectsOf(seedRoutes: RouteRow[]): { key: string; file: string; contentType: string }[] {
   const overviewKeys = readdirSync(path.join(ROUTES_SEED_DIRECTORY, "r2", "overview"))
@@ -124,12 +123,11 @@ async function seedLocal(seedRoutes: RouteRow[]) {
       ),
       seedFixtureBasemapUnlessLoaded(env.ASSETS_BUCKET),
     ]);
-    const existingPointer = await env.ASSETS_BUCKET.get(OVERVIEW_POINTER_KEY);
-    if (!isCurrentFormatPointer(existingPointer ? await existingPointer.text() : null)) {
-      await env.ASSETS_BUCKET.put(OVERVIEW_POINTER_KEY, readFileSync(seedOverviewPointerFile()), {
-        httpMetadata: { contentType: "application/json" },
-      });
-    }
+    // Locally the seed's overview always wins, written last: tests expect its 9 routes, and a full local overview
+    // comes back with `routes-import --target local`.
+    await env.ASSETS_BUCKET.put(OVERVIEW_POINTER_KEY, readFileSync(seedOverviewPointerFile()), {
+      httpMetadata: { contentType: "application/json" },
+    });
   } finally {
     await dispose();
   }

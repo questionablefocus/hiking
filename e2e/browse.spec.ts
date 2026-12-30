@@ -78,6 +78,16 @@ test("a name search narrows the map to the routes it finds", async ({ page }) =>
   await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "1");
 });
 
+test("a search can find a route by one of its stages, and says which", async ({ page }) => {
+  await page.goto("/");
+
+  await page.getByRole("searchbox", { name: "Search routes by name" }).fill("pennine edale");
+
+  await expect(routeList(page).getByRole("link")).toHaveCount(1);
+  await expect(routeList(page)).toContainText("Pennine Way");
+  await expect(routeList(page)).toContainText("matches Edale to Crowden");
+});
+
 test("the trails filter shows national or regional routes", async ({ page }) => {
   await page.goto("/");
   await openFilters(page);

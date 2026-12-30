@@ -26,7 +26,7 @@ const REGIONAL_ROUTES = Array.from({ length: 118 }, (_, index) =>
   overviewRoute(`regional-${index}`, `Aaa Regional ${String(index).padStart(3, "0")}`, "rwn"),
 );
 const ROUTES = [
-  overviewRoute("zed-trail", "Zed Trail", "nwn"),
+  { ...overviewRoute("zed-trail", "Zed Trail", "nwn"), ref: "ZT", partNames: ["Section 03", "Hastings Link"] },
   overviewRoute("yew-path", "Yew Path", "iwn"),
   ...REGIONAL_ROUTES,
 ];
@@ -82,6 +82,35 @@ describe("browsing the routes from the overview", () => {
 
     expect(await listedRoutesIn(html)).toEqual(["/routes/regional-7"]);
     expect(html).toContain("1 route matching your search");
+  });
+});
+
+describe("searching by a route's parts", () => {
+  it("finds a route by its name and one of its parts' names, saying which part", async () => {
+    const { html } = await fetchHomePage("?q=zed+hastings");
+
+    expect(await listedRoutesIn(html)).toEqual(["/routes/zed-trail"]);
+    expect(html).toContain("matches Hastings Link");
+  });
+
+  it("finds a route by its ref and one of its parts' names too", async () => {
+    const { html } = await fetchHomePage("?q=zt+section+03");
+
+    expect(await listedRoutesIn(html)).toEqual(["/routes/zed-trail"]);
+    expect(html).toContain("matches Section 03");
+  });
+
+  it("doesn't find a route by a part on a word too short to mean much", async () => {
+    const { html } = await fetchHomePage("?q=li");
+
+    expect(await listedRoutesIn(html)).toEqual([]);
+  });
+
+  it("needs no hint when the route's own name matches, and copes with routes that list no parts", async () => {
+    const { html } = await fetchHomePage("?q=yew");
+
+    expect(await listedRoutesIn(html)).toEqual(["/routes/yew-path"]);
+    expect(html).not.toContain("matches ");
   });
 });
 

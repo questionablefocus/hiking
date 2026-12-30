@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import type { BoundingBox, RouteLines, RouteSummary } from "./route-data";
+import type { BoundingBox, ListedRoute, RouteLines } from "./route-data";
 import {
   browseCriteriaFrom,
   browseRoutes,
@@ -10,7 +10,7 @@ import {
   type OverviewRoute,
   overviewFilePath,
   ROUTES_PER_PAGE,
-  routeSummaryOf,
+  listedRoutesOf,
   routesInView,
 } from "./route-overview";
 import { useApiJson } from "./use-api-json";
@@ -27,12 +27,12 @@ export function hasLoadedOverviewRoutes(): boolean {
 /** What the server rendered: the first page of matching routes and how many match, until the overview arrives. */
 export interface ServerRenderedResults {
   overviewFiles: OverviewFiles | null;
-  firstPage: RouteSummary[];
+  firstPage: ListedRoute[];
   matchingCount: number;
 }
 
 export interface OverviewBrowsing {
-  routes: RouteSummary[];
+  routes: ListedRoute[];
   totalCount: number;
   scope: ResultsScope;
   /** The lines of the routes matching the search and filters (wherever they are), for the map. */
@@ -81,7 +81,11 @@ export function useOverviewBrowsing(
   const pagingKey = `${searchParams.toString()}|${viewKey(browsedView)}`;
   const [paging, setPaging] = useState({ key: pagingKey, pages: 1 });
   const pages = paging.key === pagingKey ? paging.pages : 1;
-  const routes = matching ? matching.slice(0, pages * ROUTES_PER_PAGE).map(routeSummaryOf) : firstPage;
+  const listed = useMemo(
+    () => (matching ? listedRoutesOf(matching.slice(0, pages * ROUTES_PER_PAGE), criteria.nameQuery) : null),
+    [matching, pages, criteria.nameQuery],
+  );
+  const routes = listed ?? firstPage;
 
   return {
     routes,
