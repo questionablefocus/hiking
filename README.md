@@ -44,8 +44,12 @@ Items marked *(built)* are live. The rest are planned.
 ### Works on any device
 - *(built)* Mobile-first and fully responsive. Distances in km or miles (heights in metres or feet).
 
+### Route books
+- *(built)* Hand-picked collections of routes for an area, to help people discover routes near home or where they're going on holiday. `/books` lists the published books (each with its area, number of routes and total distance), and each book's page has its intro and its routes in order, with their distance, ascent, walking time or recommended days and an optional note, linked to their pages. Linked from the header of every page.
+- *(built)* Books refer to routes by ID, joined when a page is shown: a route that has left the routes import, or is no longer a main route, is left out. A renamed book's old address redirects to the new one.
+- A small admin tool to write, order and publish books (`/admin`, behind Cloudflare Access). Books are drafts, seen only in the admin, until published.
+
 ### Planned later
-- **Route books:** hand-picked collections of routes for an area, to help people discover routes near home or where they're going on holiday.
 - Accounts and saved plans.
 
 ### Not in scope
@@ -63,7 +67,7 @@ Everything runs on Cloudflare:
 | Places to stay and other points of interest | D1: one database per country |
 | Route geometry, elevation profiles, the browsing overview, map tiles (PMTiles) | R2 |
 | Admin tool (route books) | Cloudflare Access |
-| Response caching | The Cache API (free on the Workers Free plan, unlike KV writes), including rendered pages: each page is kept under its URL, the deployed version and the latest import runs (`workers/page-cache.ts`), so a repeat visit skips rendering |
+| Response caching | The Cache API (free on the Workers Free plan, unlike KV writes), including rendered pages: each page is kept under its URL, the deployed version and the data version (the latest import runs, the count of route book changes and the overview and basemap pointers; `workers/page-cache.ts`), so a repeat visit skips rendering and any import or book edit shows within a minute |
 
 Data import jobs run on a schedule in GitHub Actions to start with. They may move to Cloudflare Containers and Workflows later.
 
@@ -120,7 +124,7 @@ Full licence details and attribution snippets are in [docs/data-sources.md](docs
 
 Code layout: `app/` is the React Router app (routes in `app/routes.ts`, `GET /api/health` in `app/routes/api.health.ts`, the route data access layer in `app/lib/routes.server.ts`, walking time and the climb rule in `app/lib/walking-time.ts`), `workers/app.ts` is the Worker entry (it answers basemap requests itself, in `workers/basemap-tiles.ts`, and hands everything else to React Router), `migrations/<database>/` holds the D1 migrations (applied by `scripts/apply-d1-migrations.ts`), `test/` the Worker tests (each test file starts with the seed routes loaded) and `e2e/` the Playwright tests. Every map page (home, route, planner, saved plan) uses the same frame (`app/components/map-page-layout.ts`): exactly the screen's height, so the page itself never scrolls, only the route panel's content (`app/components/RoutePanel.tsx`, a bottom sheet on phones and a side panel on desktop).
 
-Pages: `/` (browse and search, from the browsing overview: `GET /api/overview/:file` serves its files, named by content, for browsers to keep for good), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner; `?from=<plan id>` starts from a saved plan) and `/plans/:id` (a saved plan's summary). The routes API, all cacheable for a few minutes or revalidated by ETag:
+Pages: `/` (browse and search, from the browsing overview: `GET /api/overview/:file` serves its files, named by content, for browsers to keep for good), `/routes/:slug` (a route), `/routes/:slug/plan` (the trip planner; `?from=<plan id>` starts from a saved plan), `/plans/:id` (a saved plan's summary), `/books` (the published route books) and `/books/:slug` (a route book; drafts are 404s, and a book's old slug redirects). The routes API, all cacheable for a few minutes or revalidated by ETag:
 
 | Endpoint | Returns |
 |---|---|

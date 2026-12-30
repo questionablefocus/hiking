@@ -4,7 +4,7 @@ The D1 tables, by database. Migrations live in `migrations/<database>/` and are 
 
 ## core
 
-The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country and saved trip plans live here; route books will join them later. Migrations: [`0002_routes.sql`](../migrations/core/0002_routes.sql) and [`0003_routes_import.sql`](../migrations/core/0003_routes_import.sql), [`0004_route_slug_aliases.sql`](../migrations/core/0004_route_slug_aliases.sql), [`0005_routes_diff_load.sql`](../migrations/core/0005_routes_diff_load.sql) and [`0006_plans.sql`](../migrations/core/0006_plans.sql).
+The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country, saved trip plans and route books live here. Migrations: [`0002_routes.sql`](../migrations/core/0002_routes.sql) and [`0003_routes_import.sql`](../migrations/core/0003_routes_import.sql), [`0004_route_slug_aliases.sql`](../migrations/core/0004_route_slug_aliases.sql), [`0005_routes_diff_load.sql`](../migrations/core/0005_routes_diff_load.sql), [`0006_plans.sql`](../migrations/core/0006_plans.sql), [`0007_route_local_names.sql`](../migrations/core/0007_route_local_names.sql) and [`0008_route_books.sql`](../migrations/core/0008_route_books.sql).
 
 ### `routes`
 
@@ -157,6 +157,53 @@ Saved trip plans from the multi-day planner (`/routes/<slug>/plan`), shared by l
 - `inputs` are the planner's inputs as the person left them (`TripInputs` in `app/lib/trip-plan.ts`). `direction`, `fromKm` and `toKm` are the stretch walked, in route km from the official start (`fromKm` < `toKm` either way round), within the route's length.
 - `inputs.days` is the trip in order (`TripDay`): a walking day ends at `endKm`, and a rest day (`"rest": true`) is spent where the day before it ended. The person set these; the planner never picks a place. Saving checks the planner's rules: each day ends further along than the one before, the last at the end of the stretch; 1 to 40 walking days; a rest day only between two walking days.
 - `starred` is a flat list of snapshots of the places the person starred, as they were when starred (PLAN 1.7), at most 300. The summary page groups them under the night whose stop is within 3 km of them, and lists the rest as "Other starred places". The page is drawn from the plan, the route and its profile alone: it never reads the places data.
+
+### Route books
+
+Hand-curated collections of main routes (PLAN A6), such as "England's National Trails": a title, an area, an intro and an ordered list of routes. Written only by the admin (`/admin`, behind Cloudflare Access) and the one-off starter seed. Read by `/books` and `/books/<slug>` (`app/lib/route-books.server.ts`). Migration: [`0008_route_books.sql`](../migrations/core/0008_route_books.sql).
+
+#### `route_books`
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | INTEGER, primary key | The book's number, used by the admin. |
+| `slug` | TEXT, unique | URL slug, e.g. `englands-national-trails`: `/books/<slug>`. |
+| `title` | TEXT | E.g. `England's National Trails`. |
+| `area` | TEXT | Free text, e.g. `England`. Empty if the book has none. |
+| `intro` | TEXT | Plain text: paragraphs separated by blank lines. Shown as text, never as HTML. Empty if none. |
+| `status` | TEXT | `draft` (only the admin sees it; its page is a 404) or `published`. |
+| `position` | INTEGER | Order on `/books` (ascending, then by title). |
+| `created_at`, `updated_at` | TEXT | ISO 8601 UTC. |
+| `published_at` | TEXT or NULL | When the book was first published. NULL for a book never published. |
+
+Index `route_books_status_position (status, position)`.
+
+#### `route_book_routes`
+
+A book's routes, in order. Routes are referred to by ID alone and joined at query time: there's no foreign key into `routes`, because the routes import rewrites it (PLAN 1.1, independent datasets). A route that has left the import, or is now a stage or variant rather than a main route (`kind = 'route'`), is skipped on public pages and flagged in the admin. A route OSM recreated under a new ID is followed through `route_aliases`.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `book_id` | INTEGER | The book (`route_books.id`; deleting the book deletes its rows). |
+| `route_id` | TEXT | A `routes.id`, e.g. `osm:relation:4080347`. |
+| `position` | INTEGER | 0-based order within the book. |
+| `note` | TEXT or NULL | An optional short note shown under the route. |
+
+Primary key `(book_id, route_id)`: a route is in a book at most once.
+
+#### `route_book_slug_aliases`
+
+Old slugs of books that have been renamed, so `/books/<old-slug>` redirects permanently to the current slug (only while the book is published).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `old_slug` | TEXT, primary key | A slug the book used to have. |
+| `book_id` | INTEGER | The book (`route_books.id`; deleting the book deletes its aliases). Indexed. |
+| `created_at` | TEXT | ISO 8601 UTC. |
+
+#### `route_book_changes`
+
+One row (`id = 1`) whose `version` counts every insert, update and delete on the three tables above, bumped by triggers. It's part of the page cache's data version (`app/lib/data-version.server.ts`), so any edit to a book refreshes cached pages within a minute. A counter is used rather than, say, the latest `updated_at`, because it never returns to an earlier value (deleting the newest book would). Each change writes this row once more, which counts towards D1's rows written.
 
 ## places
 

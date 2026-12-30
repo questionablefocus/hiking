@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DATA_VERSION_CACHE_KEY } from "~/lib/data-version.server";
 import { forgetCached } from "~/lib/edge-cache.server";
 
+import { insertBook } from "./support/route-books";
+
 beforeAll(() => {
   // The Worker tests run with the page cache off (vitest.config.ts); these are the cache's own.
   Object.assign(env, { PAGE_CACHE: "on" });
@@ -63,6 +65,26 @@ describe("pages served from the edge cache", () => {
     await afterTheDataVersionIsReadAgain();
 
     expect((await fetchPage("/?q=pennine")).cache).toBe("miss");
+  });
+
+  it("renders a route book afresh once any book has been edited, and drops a deleted book's page", async () => {
+    const bookId = await insertBook({ slug: "cached-book", title: "Before the edit" });
+    await fetchPage("/books/cached-book");
+    expect((await fetchPage("/books/cached-book")).cache).toBe("hit");
+
+    await env.CORE_DB.prepare("UPDATE route_books SET title = 'After the edit', updated_at = ? WHERE id = ?")
+      .bind("2026-12-30T18:00:00.000Z", bookId)
+      .run();
+    await afterTheDataVersionIsReadAgain();
+    const edited = await fetchPage("/books/cached-book");
+
+    expect(edited.cache).toBe("miss");
+    expect(edited.body).toContain("After the edit");
+
+    await env.CORE_DB.prepare("DELETE FROM route_books WHERE id = ?").bind(bookId).run();
+    await afterTheDataVersionIsReadAgain();
+
+    expect((await fetchPage("/books/cached-book")).response.status).toBe(404);
   });
 
   it("never caches the API, or a page that isn't found", async () => {
