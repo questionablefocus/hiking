@@ -13,7 +13,14 @@ import { placeName } from "~/lib/place-data";
 import { findSavedPlan, renderSavedPlan } from "~/lib/saved-plans.server";
 import { plannedTripGpx } from "~/lib/trip-gpx";
 import { tripOverlayOfDays } from "~/lib/trip-overlay";
-import { type DayOutline, dayStatsOf, placeFromStarred, type StarredPlace, starredByNight } from "~/lib/trip-plan";
+import {
+  type DayOutline,
+  dayStatsOf,
+  outlinesWithEffort,
+  placeFromStarred,
+  type StarredPlace,
+  starredByNight,
+} from "~/lib/trip-plan";
 import { formatTripSummary, profileBandsOf, tripTitle, tripTotalsOf } from "~/lib/trip-summary";
 import { useRouteLines } from "~/lib/use-route-lines";
 import { useRouteProfile } from "~/lib/use-route-profile";
@@ -97,7 +104,10 @@ export default function SavedPlan() {
     () => (routeProfile ? dayStatsOf(routeProfile.profile, saved.inputs) : null),
     [routeProfile, saved],
   );
-  const days: DayOutline[] = dayStats ?? outlines;
+  const days: DayOutline[] = useMemo(
+    () => (dayStats ? outlinesWithEffort(outlines, dayStats) : outlines),
+    [dayStats, outlines],
+  );
   const locator = routeProfile?.locator ?? null;
   const starred = useMemo(() => starredByNight(saved.inputs.days, saved.starred), [saved]);
   const tripOverlay = useMemo(() => (locator ? tripOverlayOfDays(days, locator) : null), [days, locator]);

@@ -234,6 +234,18 @@ export function dayOutlinesOf(inputs: TripInputs): DayOutline[] {
   });
 }
 
+/**
+ * The plan's outline with each walking day's effort added from its stats (both from the same plan), keeping the
+ * outline's stretch and distance so nothing already shown changes once the profile arrives.
+ */
+export function outlinesWithEffort(outlines: DayOutline[], stats: DayStats[]): DayOutline[] {
+  return outlines.map((outline, index) => {
+    const day = stats[index];
+    if (outline.kind !== "walk" || day.kind !== "walk") return outline;
+    return { ...outline, ascentM: day.ascentM, descentM: day.descentM, walkingSeconds: day.walkingSeconds };
+  });
+}
+
 /** Each day's stretch and how hard it is: distance, climb (3 m rule) and walking time (Tobler, walking direction). */
 export function dayStatsOf(profile: ElevationProfile, inputs: TripInputs): DayStats[] {
   const track = tripTrack(profile, inputs);
