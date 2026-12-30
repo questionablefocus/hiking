@@ -22,14 +22,14 @@ from dataclasses import dataclass, field, replace
 from .d1_sql import sql_literal
 from .route_rows import RouteRow
 
-# Rows written per statement. routes has 4 indexes (primary key, slug, bbox, parent); a name or ref change also
-# runs the FTS triggers (a delete and an insert in routes_fts's shadow tables).
+# Rows written per statement. routes has 4 indexes (primary key, slug, bbox, parent); a name, local name or ref
+# change also runs the FTS triggers (a delete and an insert in routes_fts's shadow tables).
 ESTIMATED_ROWS_WRITTEN = {
     "insert": 5 + 3,  # row, 4 index entries, FTS insert
     "delete": 5 + 3,
     "update": 1,  # the row, plus INDEX_COLUMNS and FTS_COLUMNS below when they change
     "index": 2,  # per index whose columns change (old entry out, new entry in)
-    "fts": 6,  # name or ref changed: FTS delete and insert
+    "fts": 6,  # name, local name or ref changed: FTS delete and insert
     "small": 2,  # an alias row, a parked slug, the import_runs row
 }
 INDEX_COLUMNS = {
@@ -37,7 +37,7 @@ INDEX_COLUMNS = {
     "bbox": {"min_lon", "max_lon", "min_lat", "max_lat"},
     "parent": {"parent_id", "kind", "position"},
 }
-FTS_COLUMNS = {"name", "ref"}
+FTS_COLUMNS = {"name", "local_name", "ref"}  # the columns routes_fts indexes (migration 0007)
 COMPARED_COLUMNS = [column for column in RouteRow.columns() if column not in ("id", "imported_at")]
 NETWORK_ORDER = {"nwn": 0, "iwn": 1, "rwn": 2}
 

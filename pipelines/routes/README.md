@@ -48,7 +48,7 @@ D1 counts the row plus each index entry a write touches, and the FTS triggers wr
 |---|---|---|
 | Insert a route row | 8 | the row, 4 index entries (primary key, slug, bbox, parent), ~3 for the FTS insert trigger |
 | Delete a route row | 8 | the same in reverse |
-| Update a route row | 1 + 2 per changed index + 6 if `name` or `ref` changed | only the changed columns are set, so untouched indexes and the FTS trigger don't fire |
+| Update a route row | 1 + 2 per changed index + 6 if `name`, `local_name` or `ref` changed | only the changed columns are set, so untouched indexes and the FTS trigger don't fire |
 | Alias row, parked slug, `import_runs` row | 2–4 | |
 
 The first measured run (before this design) wrote 10,290 rows to re-load 1,143 unchanged rows through a staging table and rebuild the search index, roughly 4 rows per row upsert plus about 1 per row for the index rebuild, which these estimates follow with some margin. Each load prints Wrangler's own count of rows written, to check them against.
