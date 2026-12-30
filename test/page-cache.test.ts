@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DATA_VERSION_CACHE_KEY } from "~/lib/data-version.server";
 import { forgetCached } from "~/lib/edge-cache.server";
 
+import { submitAdminForm } from "./support/admin";
 import { insertBook } from "./support/route-books";
 
 beforeAll(() => {
@@ -85,6 +86,24 @@ describe("pages served from the edge cache", () => {
     await afterTheDataVersionIsReadAgain();
 
     expect((await fetchPage("/books/cached-book")).response.status).toBe(404);
+  });
+
+  it("shows a book published in the admin on /books straight away, in the admin's own data centre", async () => {
+    const bookId = await insertBook({ slug: "just-published", title: "Just published", status: "draft" });
+    await afterTheDataVersionIsReadAgain();
+    await fetchPage("/books");
+    expect((await fetchPage("/books")).cache).toBe("hit");
+
+    await submitAdminForm(`/admin/books/${bookId}`, {
+      intent: "save",
+      title: "Just published",
+      slug: "just-published",
+      status: "published",
+    });
+    const books = await fetchPage("/books");
+
+    expect(books.cache).toBe("miss");
+    expect(books.body).toContain("Just published");
   });
 
   it("never caches the API, or a page that isn't found", async () => {
