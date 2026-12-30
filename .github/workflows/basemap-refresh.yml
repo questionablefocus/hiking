@@ -22,6 +22,7 @@ concurrency:
 
 permissions:
   contents: read
+  packages: read # the shared sign-in client, from GitHub Packages (.github/actions/setup)
 
 env:
   PMTILES_VERSION: 1.31.2

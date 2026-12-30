@@ -4,6 +4,8 @@ import path from "node:path";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
+import { TEST_APP } from "./test/fake-issuer-app";
+
 const TURNSTILE_SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 /** The Turnstile token the stand-in for Cloudflare's siteverify accepts (test/saved-plans.test.ts). Any other token fails. */
 const TURNSTILE_TOKEN_THAT_PASSES = "a-human";
@@ -23,12 +25,26 @@ const testAccessSigningKeys = {
   ],
 };
 
+/**
+ * Sends one of the Worker's requests on from Node, as it is: the fake auth service (test/fake-issuer-setup.ts) is
+ * the only other server the tests reach. Redirects go back to the Worker, which follows them or not as it asked.
+ */
+async function passedOn(request: Request): Promise<Response> {
+  const hasBody = !["GET", "HEAD"].includes(request.method);
+  return fetch(request.url, {
+    method: request.method,
+    headers: [...request.headers],
+    body: hasBody ? await request.arrayBuffer() : undefined,
+    redirect: "manual",
+  });
+}
+
 /** Stands in for Cloudflare's Turnstile siteverify and the test Access team's keys, so tests never call out. */
 async function outboundFetch(request: Request): Promise<Response> {
   if (request.url === `https://${TEST_ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs`) {
     return Response.json(testAccessSigningKeys);
   }
-  if (request.url !== TURNSTILE_SITEVERIFY_URL) return fetch(request);
+  if (request.url !== TURNSTILE_SITEVERIFY_URL) return passedOn(request);
   const form = await request.formData();
   const success =
     form.get("secret") === "test-turnstile-secret" && form.get("response") === TURNSTILE_TOKEN_THAT_PASSES;
@@ -39,7 +55,7 @@ async function outboundFetch(request: Request): Promise<Response> {
 // the same server bundle and generated config that gets deployed.
 export default defineConfig({
   plugins: [
-    cloudflareTest(async () => ({
+    cloudflareTest(async ({ inject }) => ({
       wrangler: { configPath: "./build/server/wrangler.json" },
       remoteBindings: false,
       miniflare: {
@@ -55,6 +71,9 @@ export default defineConfig({
           ADMIN_DEV_EMAIL: "",
           TEST_ACCESS_SIGNING_KEY: JSON.stringify(testAccessKeyPair.privateKey.export({ format: "jwk" })),
           TEST_ACCESS_SIGNING_KEY_ID,
+          // Sign-in against a fake auth service (test/fake-issuer-setup.ts).
+          AUTH_ISSUER: inject("fakeIssuerUrl"),
+          HIKING_CLIENT_SECRET: TEST_APP.clientSecret,
         },
         outboundService: outboundFetch,
       },
@@ -68,5 +87,6 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
     setupFiles: ["test/support/seed-fixtures.ts"],
+    globalSetup: ["test/fake-issuer-setup.ts"],
   },
 });

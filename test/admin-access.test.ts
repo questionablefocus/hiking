@@ -1,7 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
-import wranglerConfig from "../wrangler.jsonc?raw";
 import {
   ADMIN_EMAIL,
   accessToken,
@@ -10,8 +9,7 @@ import {
   signedInHeaders,
   type TokenOptions,
 } from "./support/access-tokens";
-
-const SITE = "https://hiking.test";
+import { deployedSettings, SITE } from "./support/site";
 
 function base64UrlJson(value: unknown): string {
   return btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -181,8 +179,6 @@ describe("local development's admin sign-in", () => {
   });
 
   it("is never set in the deployed configuration, for production or previews", () => {
-    const deployedSettings = [...wranglerConfig.matchAll(/"ADMIN_DEV_EMAIL":\s*"([^"]*)"/g)].map((match) => match[1]);
-
-    expect(deployedSettings).toEqual(["", ""]);
+    expect(deployedSettings("ADMIN_DEV_EMAIL")).toEqual(["", ""]);
   });
 });

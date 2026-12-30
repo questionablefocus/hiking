@@ -31,6 +31,13 @@
     "ACCESS_AUD": "f736c6233d721d3f2ec4b561fcb14e4f4e463a788998b89330a30964f0618dd2",
     // Local development's admin sign-in, set only in .dev.vars (and only honoured on localhost). Always empty here.
     "ADMIN_DEV_EMAIL": "",
+    // The shared Questionable Focus sign-in's origin (app/lib/auth.server.ts). Empty, so signing in is off, until the
+    // auth service goes live: PLAN.md A9 "Go-live" has the steps, which also add the client secret,
+    // HIKING_CLIENT_SECRET, as a Worker secret.
+    "AUTH_ISSUER": "",
+    // Local runs' client secret for the fake sign-in (e2e/fake-issuer.ts), set only in .dev.vars and only used with a
+    // localhost AUTH_ISSUER. Declared here because wrangler reads only declared names from .dev.vars. Always empty here.
+    "LOCAL_HIKING_CLIENT_SECRET": "",
   },
   "secrets": { "required": ["TURNSTILE_SECRET_KEY"] },
   // Saving trip plans: at most 10 a minute from one IP address.
@@ -65,6 +72,10 @@
       "ACCESS_TEAM_DOMAIN": "",
       "ACCESS_AUD": "",
       "ADMIN_DEV_EMAIL": "",
+      // Previews can't sign in until the auth service has a preview deployment (its PLAN, Q6). Never point a preview
+      // at the fake sign-in: anyone could sign in to it as anyone.
+      "AUTH_ISSUER": "",
+      "LOCAL_HIKING_CLIENT_SECRET": "",
     },
     "ratelimits": [{ "name": "PLAN_CREATIONS", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }],
     "d1_databases": [

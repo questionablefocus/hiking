@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  packages: read # the shared sign-in client, from GitHub Packages (.github/actions/setup)
 
 jobs:
   deploy-preview:
@@ -30,6 +31,7 @@ jobs:
       cancel-in-progress: true
     permissions:
       contents: read
+      packages: read
       pull-requests: write
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -80,6 +82,7 @@ jobs:
       cancel-in-progress: true
     permissions:
       contents: read
+      packages: read
       pull-requests: write
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
