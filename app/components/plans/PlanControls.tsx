@@ -6,6 +6,7 @@ import {
   PRIMARY_BUTTON_CLASS_NAME,
   SECONDARY_BUTTON_CLASS_NAME,
 } from "~/components/button-styles";
+import { SubmitButton } from "~/components/SubmitButton";
 import { TextLink } from "~/components/TextLink";
 import { signInPath, useAccount } from "~/lib/account";
 import { type Collaborator, displayName, type PlanSharing } from "~/lib/plan-people";
@@ -35,9 +36,7 @@ function SaveACopy({ className }: { className: string }) {
   return (
     <Form method="post" className="flex flex-1">
       <input type="hidden" name="intent" value="save-copy" />
-      <button type="submit" className={className}>
-        Save a copy to My plans
-      </button>
+      <SubmitButton className={className}>Save a copy to My plans</SubmitButton>
     </Form>
   );
 }
@@ -92,9 +91,7 @@ function Confirmed({
           <input type="checkbox" name="confirm" value="yes" required className="mt-1" />
           {confirmation}
         </label>
-        <button type="submit" className={DANGER_BUTTON_CLASS_NAME}>
-          {button}
-        </button>
+        <SubmitButton className={DANGER_BUTTON_CLASS_NAME}>{button}</SubmitButton>
       </Form>
     </details>
   );
@@ -104,9 +101,7 @@ function InviteLinkForm({ intent, label }: { intent: "invite-on" | "invite-off";
   return (
     <Form method="post" className="flex flex-1">
       <input type="hidden" name="intent" value={intent} />
-      <button type="submit" className={SECONDARY_BUTTON_CLASS_NAME}>
-        {label}
-      </button>
+      <SubmitButton className={SECONDARY_BUTTON_CLASS_NAME}>{label}</SubmitButton>
     </Form>
   );
 }
@@ -119,9 +114,9 @@ function CollaboratorItem({ collaborator }: { collaborator: Collaborator }) {
         <input type="hidden" name="intent" value="remove" />
         <input type="hidden" name="person" value={collaborator.handle} />
         <input type="hidden" name="joined" value={collaborator.joinedAt} />
-        <button type="submit" className="font-semibold text-red-700 underline">
+        <SubmitButton className="font-semibold text-red-700 underline">
           {`Remove ${displayName(collaborator.name)}`}
-        </button>
+        </SubmitButton>
       </Form>
     </li>
   );

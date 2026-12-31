@@ -1,6 +1,7 @@
 import { data, Form, redirect, useLoaderData } from "react-router";
 
 import { PRIMARY_BUTTON_CLASS_NAME, SECONDARY_BUTTON_CLASS_NAME } from "~/components/button-styles";
+import { SubmitButton } from "~/components/SubmitButton";
 import { TextLink } from "~/components/TextLink";
 import { TextPage } from "~/components/TextPage";
 import { isWithinPlanEditLimit } from "~/lib/plan-edit-limit.server";
@@ -81,16 +82,12 @@ export default function JoinPlan() {
         with me in your My plans.
       </p>
       <Form method="post">
-        <button type="submit" className={`${PRIMARY_BUTTON_CLASS_NAME} w-full`}>
-          Join and edit
-        </button>
+        <SubmitButton className={`${PRIMARY_BUTTON_CLASS_NAME} w-full`}>Join and edit</SubmitButton>
       </Form>
       <p>Or make a copy of your own, which only you change:</p>
       <Form method="post" action={`/plans/${id}`}>
         <input type="hidden" name="intent" value="save-copy" />
-        <button type="submit" className={`${SECONDARY_BUTTON_CLASS_NAME} w-full`}>
-          Save a copy to My plans instead
-        </button>
+        <SubmitButton className={`${SECONDARY_BUTTON_CLASS_NAME} w-full`}>Save a copy to My plans instead</SubmitButton>
       </Form>
     </TextPage>
   );
