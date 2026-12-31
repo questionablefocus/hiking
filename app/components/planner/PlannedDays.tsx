@@ -16,7 +16,7 @@ import type { TripPlanState } from "~/lib/use-trip-plan";
 import type { ElevationProfile } from "~/lib/walking-time";
 
 import { LINK_BUTTON_CLASS_NAME } from "../button-styles";
-import { useOpenForPrinting } from "../Fold";
+import { FoldSummary, useOpenForPrinting } from "../Fold";
 import { DistanceField } from "../NumberField";
 import { PlaceLink, PlaceSummary } from "../PlaceDetails";
 import { DayEndSlider, MiniProfile, RestDayHeading, SHORTEST_DAY_M } from "./DayProfile";
@@ -201,17 +201,12 @@ function WalkingDayCard({
   return (
     <li className="break-inside-avoid border-t border-stone-200" aria-label={`Day ${day.dayNumber}`}>
       <details ref={foldRef} className="group">
-        {/* A grid rather than a wrapper, as a summary holds only text and headings. */}
-        <summary className="grid min-h-14 cursor-pointer list-none grid-cols-[1fr_auto] content-center items-center gap-x-3 py-2 focus-visible:outline-2 focus-visible:outline-accent-600 [&::-webkit-details-marker]:hidden">
-          <h4 className="font-bold text-stone-900">{`Day ${day.dayNumber} · ${formatDistance(day.distanceM, units)}`}</h4>
-          <span
-            aria-hidden="true"
-            className="row-span-2 text-stone-600 transition-transform group-open:rotate-90 print:hidden"
-          >
-            ›
-          </span>
-          <span className="text-sm text-stone-700">{dayRowFacts(day, plan, units)}</span>
-        </summary>
+        <FoldSummary
+          title={
+            <h4 className="font-bold text-stone-900">{`Day ${day.dayNumber} · ${formatDistance(day.distanceM, units)}`}</h4>
+          }
+          detail={dayRowFacts(day, plan, units)}
+        />
         <div className="space-y-2 pb-3">
           <p className="text-sm text-stone-700">
             {`${formatDistance(day.fromKm * 1000, units)} to ${formatDistance(day.toKm * 1000, units)} along the route · ↓ ${formatHeight(day.descentM, units)}`}
