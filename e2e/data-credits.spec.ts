@@ -1,17 +1,12 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import { openPlannerSignedIn } from "./support/accounts.ts";
-
-/** A published book of three seed routes, loaded locally by `pnpm db:seed:local`. */
-const TEST_BOOK_PATH = "/books/test-three-national-trails";
-
-function mapCredits(page: Page) {
-  return page.locator(".maplibregl-ctrl-attrib");
-}
+import { TEST_BOOK_PATH } from "./support/books.ts";
+import { map, mapCredits, waitForMapToLoad } from "./support/map.ts";
+import { saveCurrentPlan } from "./support/planner.ts";
+import { expect, type Page, test } from "./support/test.ts";
 
 /** The map's credits show "© OpenStreetMap", linked to its copyright page, and link to every source's full notice. */
 async function expectMapCreditsWithSourcesLink(page: Page) {
-  await expect(page.getByTestId("map")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  await waitForMapToLoad(page);
   const osmCredit = mapCredits(page).getByRole("link", { name: "© OpenStreetMap" });
   await expect(osmCredit).toBeVisible();
   await expect(osmCredit).toHaveAttribute("href", "https://www.openstreetmap.org/copyright");
@@ -46,14 +41,13 @@ test("a saved plan credits its data in the map's attribution, and in the credits
   page,
 }) => {
   await openPlannerSignedIn(page);
-  await page.getByRole("button", { name: "Save and share this plan" }).click();
-  await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });
+  await saveCurrentPlan(page);
 
   await expectMapCreditsWithSourcesLink(page);
   await expectNoCreditsBesideTheMap(page);
 
   await page.emulateMedia({ media: "print" });
-  await expect(page.getByTestId("map")).toBeHidden();
+  await expect(map(page)).toBeHidden();
   await expect(creditsLine(page)).toHaveText("© OpenStreetMap · Elevation: Copernicus · Sources and licences");
 });
 

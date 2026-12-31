@@ -1,9 +1,13 @@
-import { expect, type Page, test } from "@playwright/test";
+import { TEST_BOOK_PATH } from "./support/books.ts";
+import {
+  expectHoverAndClickRouteLine,
+  expectRoutePickedOut,
+  expectTapRouteLineTwiceToOpen,
+  map,
+  waitForMapToLoad,
+} from "./support/map.ts";
+import { expect, type Page, test } from "./support/test.ts";
 
-import { DOUBLE_TAP_INTERVAL_MS, highlightedLineOnScreen } from "./support/route-lines";
-
-/** A published book of three seed routes that don't touch, loaded locally by `pnpm db:seed:local`. */
-const TEST_BOOK_PATH = "/books/test-three-national-trails";
 const BOOK_ROUTES = [
   { slug: "south-downs-way", name: "South Downs Way" },
   { slug: "cotswold-way", name: "Cotswold Way" },
@@ -11,10 +15,6 @@ const BOOK_ROUTES = [
 ];
 /** Every main route in the seed's browsing overview. */
 const OVERVIEW_ROUTE_COUNT = 9;
-
-function map(page: Page) {
-  return page.getByTestId("map");
-}
 
 function bookRoutes(page: Page) {
   return page.getByRole("list", { name: "Routes in this book" });
@@ -26,18 +26,14 @@ function bookRoute(page: Page, name: string) {
 
 async function openTestBook(page: Page) {
   await page.goto(TEST_BOOK_PATH);
-  await expect(map(page)).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
-}
-
-async function expectPickedOut(page: Page, { slug, name }: { slug: string; name: string }) {
-  await expect(map(page)).toHaveAttribute("data-highlighted-route", slug);
-  await expect(bookRoute(page, name)).toHaveAttribute("data-highlighted", "true");
+  await waitForMapToLoad(page);
 }
 
 /** Focusing the route's list item picks out its line, which is on the map. */
 async function expectLineOnMapWhenFocused(page: Page, route: { slug: string; name: string }) {
-  await bookRoute(page, route.name).getByRole("link").focus();
-  await expectPickedOut(page, route);
+  const item = bookRoute(page, route.name);
+  await item.getByRole("link").focus();
+  await expectRoutePickedOut(page, item, route.slug);
   await expect(map(page)).toHaveAttribute("data-highlighted-route-pixel", /^\d+,\d+$/);
 }
 
@@ -61,19 +57,12 @@ test("pointing at a route in the list picks out its line on the map, and the oth
   await openTestBook(page);
   await expect(map(page)).toHaveAttribute("data-route-lines", "3");
 
-  await bookRoute(page, cotswoldWay.name).hover();
-  await expectPickedOut(page, cotswoldWay);
-  const lineOnScreen = await highlightedLineOnScreen(map(page));
-
-  await page.getByRole("heading", { name: "Three National Trails (test book)" }).hover();
-  await expect(map(page)).toHaveAttribute("data-highlighted-route", "");
-  await expect(bookRoute(page, cotswoldWay.name)).toHaveAttribute("data-highlighted", "false");
-
-  await page.mouse.move(lineOnScreen.x, lineOnScreen.y);
-  await expectPickedOut(page, cotswoldWay);
-
-  await page.mouse.click(lineOnScreen.x, lineOnScreen.y);
-  await expect(page).toHaveURL(/\/routes\/cotswold-way$/);
+  await expectHoverAndClickRouteLine(page, {
+    routeItem: bookRoute(page, cotswoldWay.name),
+    slug: cotswoldWay.slug,
+    awayTarget: page.getByRole("heading", { name: "Three National Trails (test book)" }),
+    expectedUrl: /\/routes\/cotswold-way$/,
+  });
 });
 
 test("tapping a route's line picks out its list item, and tapping it again opens the route", async ({
@@ -84,21 +73,14 @@ test("tapping a route's line picks out its list item, and tapping it again opens
   const hadriansWall = BOOK_ROUTES[2];
   await openTestBook(page);
   await expect(map(page)).toHaveAttribute("data-route-lines", "3");
-  const link = bookRoute(page, hadriansWall.name).getByRole("link");
-  await link.focus();
-  const lineOnScreen = await highlightedLineOnScreen(map(page));
-  await link.blur();
-  await expect(map(page)).toHaveAttribute("data-highlighted-route", "");
 
-  await page.touchscreen.tap(lineOnScreen.x, lineOnScreen.y);
-  await expectPickedOut(page, hadriansWall);
-  await expect(bookRoute(page, hadriansWall.name)).toBeInViewport();
-  await expect(page).toHaveURL(new RegExp(`${TEST_BOOK_PATH}$`));
-
-  // Two taps in quick succession are a double tap, which Safari doesn't turn into a second click.
-  await page.waitForTimeout(DOUBLE_TAP_INTERVAL_MS);
-  await page.touchscreen.tap(lineOnScreen.x, lineOnScreen.y);
-  await expect(page).toHaveURL(/\/routes\/hadrians-wall-path$/);
+  await expectTapRouteLineTwiceToOpen(page, {
+    routeItem: bookRoute(page, hadriansWall.name),
+    slug: hadriansWall.slug,
+    stayUrl: new RegExp(`${TEST_BOOK_PATH}$`),
+    expectedUrl: /\/routes\/hadrians-wall-path$/,
+    assertItemInViewport: true,
+  });
 });
 
 test("the book's list still works when the map's route lines can't load", async ({ page }) => {

@@ -1,8 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
-
+import { boundingBoxOf, map, routePanel, zoomInMap } from "./support/map.ts";
 import { haveChosenPlaces, placesSection } from "./support/places.ts";
 import { openFold } from "./support/route-page.ts";
 import { placesSettings } from "./support/settings.ts";
+import { expect, type Page, test } from "./support/test.ts";
 
 function placesList(page: Page) {
   return page.getByRole("list", { name: "Places along the route" });
@@ -43,14 +43,15 @@ test("a route opens with just the route: no places are shown or looked up until 
 }) => {
   const placesRequests = recordPlacesRequests(page);
   await page.goto("/routes/south-downs-way");
-  await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "1", { timeout: 20_000 });
+  await expect(map(page)).toHaveAttribute("data-route-lines", "1", { timeout: 20_000 });
 
   await expect(placesSection(page)).toContainText("No places shown. Choose places to stay and stops in settings");
   await expect(placesSection(page).getByRole("button")).toHaveCount(0);
   await expect(placesList(page)).toBeHidden();
-  await expect(page.getByTestId("map")).toHaveAttribute("data-places", "0");
+  await expect(map(page)).toHaveAttribute("data-places", "0");
   expect(placesRequests).toEqual([]);
 });
+
 test("each kind of place chosen is looked up once, on its own, and kinds the route can't have aren't", async ({
   page,
 }) => {
@@ -64,6 +65,7 @@ test("each kind of place chosen is looked up once, on its own, and kinds the rou
   await expect(placesList(page)).toContainText("YHA Truleigh Hill", { timeout: 20_000 });
   expect(placesRequests.toSorted()).toEqual(["?radius=2000&categories=campsite", "?radius=2000&categories=hostel"]);
 });
+
 test("the South Downs Way lists places to stay in the order you reach them, including YHA Truleigh Hill", async ({
   page,
 }) => {
@@ -76,11 +78,14 @@ test("the South Downs Way lists places to stay in the order you reach them, incl
     "href",
     "https://www.yha.org.uk/hostel/yha-truleigh-hill",
   );
-  const kmMarks = (
-    await placesList(page).getByRole("listitem").locator("button > span:first-child").allTextContents()
-  ).map((mark) => Number(mark.replace("km ", "")));
+  const kmMarks = (await placesList(page).getByRole("listitem").getByRole("button").allTextContents()).map((text) => {
+    const match = text.trim().match(/^km (\d+(?:\.\d+)?)/);
+    if (!match) throw new Error(`Expected km mark at start of place button text: ${text}`);
+    return Number(match[1]);
+  });
+  expect(kmMarks.length).toBeGreaterThan(0);
   expect(kmMarks).toEqual(kmMarks.toSorted((a, b) => a - b));
-  await expect(page.getByTestId("map")).not.toHaveAttribute("data-places", "0", { timeout: 20_000 });
+  await expect(map(page)).not.toHaveAttribute("data-places", "0", { timeout: 20_000 });
 });
 
 test("places without a website link to OpenStreetMap instead", async ({ page }) => {
@@ -98,6 +103,7 @@ test("useful stops are listed alongside places to stay", async ({ page }) => {
   await expect(placesList(page)).toContainText("Pub ·");
   await expect(placesList(page)).toContainText("Drinking water ·");
 });
+
 test("a place with no name is called by its kind and where it is along the route, not by its kind alone", async ({
   page,
 }) => {
@@ -111,6 +117,7 @@ test("a place with no name is called by its kind and where it is along the route
   ).toBeVisible({ timeout: 20_000 });
   await expect(placesList(page).getByText(/^Drinking water$/)).toHaveCount(0);
 });
+
 test("a kind of place switched off in settings, reached from the route page, is no longer shown there", async ({
   page,
 }) => {
@@ -130,6 +137,24 @@ test("a kind of place switched off in settings, reached from the route page, is 
   await expect(placesList(page)).not.toContainText("Hotel ·");
 });
 
+test("switching off the last active place category clears map markers and hides the list", async ({ page }) => {
+  await haveChosenPlaces(page, ["hostel"]);
+  await page.goto("/routes/south-downs-way");
+  await expect(placesList(page)).toBeVisible({ timeout: 20_000 });
+  await expect(map(page)).not.toHaveAttribute("data-places", "0", { timeout: 20_000 });
+
+  await placesSection(page).getByRole("link", { name: "Change the places shown" }).click();
+  const hostels = placesSettings(page).getByRole("button", { name: "Hostels and albergues", exact: true });
+  await expect(hostels).toHaveAttribute("aria-pressed", "true");
+  await hostels.click();
+  await expect(hostels).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("link", { name: "← Back" }).click();
+
+  await expect(placesSection(page)).toContainText("No places shown. Choose places to stay and stops in settings");
+  await expect(placesList(page)).toBeHidden();
+  await expect(map(page)).toHaveAttribute("data-places", "0");
+});
+
 test("the list starts with the first 10 places, and shows them all on request", async ({ page }) => {
   await openSouthDownsWay(page);
   const found = await placesFound(page);
@@ -140,6 +165,7 @@ test("the list starts with the first 10 places, and shows them all on request", 
 
   await expect(placesList(page).getByRole("listitem")).toHaveCount(found);
 });
+
 test("a wider distance from the route, chosen in settings, finds more places", async ({ page }) => {
   await openSouthDownsWay(page);
   const within2km = await placesFound(page);
@@ -150,36 +176,73 @@ test("a wider distance from the route, chosen in settings, finds more places", a
   await expect(placesSection(page).locator("output")).toContainText("within 5 km", { timeout: 20_000 });
   await expect.poll(() => placesFound(page)).toBeGreaterThan(within2km);
 });
+
 test("choosing a place in the list marks it on the map", async ({ page }) => {
   await openSouthDownsWay(page);
-  await expect(page.getByTestId("map")).not.toHaveAttribute("data-places", "0", { timeout: 20_000 });
+  const mapElement = map(page);
+  await expect(mapElement).not.toHaveAttribute("data-places", "0", { timeout: 20_000 });
   await showAllPlaces(page);
 
-  await placesList(page)
-    .getByRole("button", { name: /YHA Truleigh Hill.*Hostel/ })
-    .click();
+  const truleighHillButton = placesList(page).getByRole("button", { name: /YHA Truleigh Hill.*Hostel/ });
+  await truleighHillButton.click();
 
-  await expect(page.getByTestId("map")).toHaveAttribute("data-selected-place", "osm:way:365077500");
+  await expect(truleighHillButton).toHaveAttribute("aria-pressed", "true");
+  await expect(mapElement).toHaveAttribute("data-selected-place-pixel", /^\d+,\d+$/);
+});
+
+test("clicking or tapping a place marker on the map selects it in the places list", async ({ page, isMobile }) => {
+  await haveChosenPlaces(page, ["hostel"]);
+  await page.goto("/routes/south-downs-way");
+  const mapElement = map(page);
+  await expect(placesList(page)).toBeVisible({ timeout: 20_000 });
+  await expect(mapElement).not.toHaveAttribute("data-places", "0", { timeout: 20_000 });
+
+  const truleighHill = placesList(page).getByRole("button", { name: /YHA Truleigh Hill/ });
+  const anotherHostel = placesList(page).getByRole("button").filter({ hasNotText: "YHA Truleigh Hill" }).first();
+
+  await truleighHill.click();
+  await expect(truleighHill).toHaveAttribute("aria-pressed", "true");
+  await expect(mapElement).toHaveAttribute("data-selected-place-pixel", /^\d+,\d+$/);
+
+  const panelBox = await boundingBoxOf(routePanel(page));
+  const mapBox = await boundingBoxOf(mapElement);
+  const uncoveredHeight = Math.min(mapBox.height, panelBox.y > mapBox.y ? panelBox.y - mapBox.y : mapBox.height);
+  await expect
+    .poll(async () => {
+      const [x, y] = ((await mapElement.getAttribute("data-selected-place-pixel")) ?? "").split(",").map(Number);
+      return x > 0 && x < mapBox.width && y > 0 && y < uncoveredHeight;
+    })
+    .toBe(true);
+  const [targetX, targetY] = (await mapElement.getAttribute("data-selected-place-pixel"))!.split(",").map(Number);
+
+  // Select another hostel so Truleigh Hill is deselected while its marker stays at the same pixel on screen.
+  await anotherHostel.click();
+  await expect(anotherHostel).toHaveAttribute("aria-pressed", "true");
+  await expect(truleighHill).toHaveAttribute("aria-pressed", "false");
+  await expect(mapElement).not.toHaveAttribute("data-selected-place-pixel", `${targetX},${targetY}`);
+
+  if (isMobile) await page.touchscreen.tap(mapBox.x + targetX, mapBox.y + targetY);
+  else await page.mouse.click(mapBox.x + targetX, mapBox.y + targetY);
+
+  await expect(truleighHill).toHaveAttribute("aria-pressed", "true");
+  await expect(anotherHostel).toHaveAttribute("aria-pressed", "false");
 });
 
 test("a place chosen in the list is brought into the part of the map the panel doesn't cover", async ({ page }) => {
   await openSouthDownsWay(page);
-  const map = page.getByTestId("map");
-  await expect(map).not.toHaveAttribute("data-places", "0", { timeout: 20_000 });
-  const zoomIn = page.getByRole("button", { name: "Zoom in" });
-  await zoomIn.click();
-  await zoomIn.click();
-  await zoomIn.click();
+  const mapElement = map(page);
+  await expect(mapElement).not.toHaveAttribute("data-places", "0", { timeout: 20_000 });
+  await zoomInMap(page, 3);
 
   await showAllPlaces(page);
   await placesList(page).getByRole("button").last().click();
 
-  const panelBox = (await page.getByRole("region", { name: "Route panel" }).boundingBox())!;
-  const mapBox = (await map.boundingBox())!;
+  const panelBox = await boundingBoxOf(routePanel(page));
+  const mapBox = await boundingBoxOf(mapElement);
   const uncoveredHeight = Math.min(mapBox.height, panelBox.y > mapBox.y ? panelBox.y - mapBox.y : mapBox.height);
   await expect
     .poll(async () => {
-      const [x, y] = ((await map.getAttribute("data-selected-place-pixel")) ?? "").split(",").map(Number);
+      const [x, y] = ((await mapElement.getAttribute("data-selected-place-pixel")) ?? "").split(",").map(Number);
       return x > 0 && x < mapBox.width && y > 0 && y < uncoveredHeight;
     })
     .toBe(true);
@@ -189,21 +252,59 @@ test("moving to a stage never shows the route's places while the stage's load", 
   await haveChosenPlaces(page, ["campsite", "hotel"]);
   await page.goto("/routes/west-highland-way");
   await expect(placesList(page)).toBeVisible({ timeout: 20_000 });
+
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   await page.route("**/api/routes/west-highland-way-milngavie-to-drymen/places?*", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    await route.continue();
+    await gate;
+    await route.fallback();
   });
 
-  await openFold(page, "Stages");
-  await page
-    .getByRole("list", { name: "Stages" })
-    .getByRole("link", { name: /Milngavie to Drymen/ })
-    .click();
+  try {
+    await openFold(page, "Stages");
+    await page
+      .getByRole("list", { name: "Stages" })
+      .getByRole("link", { name: /Milngavie to Drymen/ })
+      .click();
 
-  await expect(page.getByText("Part of West Highland Way")).toBeVisible();
-  await expect(placesSection(page).locator("output")).toHaveText("Finding places along the route…");
-  await expect(placesList(page)).toBeHidden();
+    await expect(page.getByText("Part of West Highland Way")).toBeVisible();
+    await expect(placesSection(page).locator("output")).toHaveText("Finding places along the route…");
+    await expect(placesList(page)).toBeHidden();
+  } finally {
+    release();
+  }
+
   await expect(placesSection(page).locator("output")).toHaveText(/^\d+ places? within/, { timeout: 10_000 });
+  await expect(placesList(page)).toBeVisible();
+});
+
+test("failing to load places shows an error with retry rather than saying nothing was found", async ({ page }) => {
+  let failPlaces = true;
+  await page.route("**/api/routes/south-downs-way/places?*", async (route) => {
+    if (failPlaces) {
+      await route.fulfill({ status: 500, body: "Internal error" });
+      return;
+    }
+    await route.fallback();
+  });
+
+  await haveChosenPlaces(page, ["hostel"]);
+  await page.goto("/routes/south-downs-way");
+
+  const section = placesSection(page);
+  await expect(section.locator("output")).toHaveText("Couldn't load places along the route. Please try again.");
+  await expect(section.locator("output")).not.toContainText("Nothing within");
+  const retry = section.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible();
+
+  failPlaces = false;
+  await retry.click();
+
+  await expect(retry).toBeHidden();
+  await expect(placesList(page)).toBeVisible({ timeout: 20_000 });
+  await expect(section.locator("output")).toHaveText(/^\d+ places? within/);
 });
 
 test("shops are looked up 20 km from the route, whatever distance is chosen, and listed nearest the trail first", async ({

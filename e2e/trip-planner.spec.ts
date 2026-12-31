@@ -1,44 +1,29 @@
 import { readFile } from "node:fs/promises";
 
-import { expect, type Page, test } from "@playwright/test";
-
 import { signInAsNewAccount } from "./support/accounts.ts";
-import { openDays, openFold } from "./support/planner.ts";
+import { boundingBoxOf, map } from "./support/map.ts";
+import {
+  day,
+  itinerary,
+  openDays,
+  openFold,
+  openPlanner,
+  saveCurrentPlan,
+  setDays,
+  settings,
+} from "./support/planner.ts";
 import { chooseDistanceUnits, haveChosenSettings } from "./support/settings.ts";
+import { expect, type Page, test } from "./support/test.ts";
 
 test.beforeEach(async ({ page }) => {
   await signInAsNewAccount(page);
 });
-
-function itinerary(page: Page) {
-  return page.getByRole("region", { name: "Itinerary" });
-}
-
-function settings(page: Page) {
-  return page.getByRole("region", { name: "Trip settings" });
-}
-
-/** Types a number of days and presses Enter, which is when the trip is re-split. */
-async function setDays(page: Page, days: string) {
-  const field = settings(page).getByRole("spinbutton", { name: "Days" });
-  await field.fill(days);
-  await field.press("Enter");
-}
-
-function day(page: Page, dayNumber: number) {
-  return itinerary(page).getByRole("listitem", { name: `Day ${dayNumber}`, exact: true, includeHidden: true });
-}
 
 /** Opens every day of the itinerary in turn, as someone reading it would: each night's places are looked up as it opens. */
 async function openEveryDay(page: Page) {
   const closedDay = itinerary(page).locator("li > details:not([open]) > summary").first();
   // oxlint-disable-next-line no-await-in-loop -- one day after another, as a reader opens them
   while (await closedDay.isVisible()) await closedDay.click();
-}
-
-async function openPlanner(page: Page) {
-  await page.goto("/routes/south-downs-way/plan");
-  await expect(itinerary(page)).toBeVisible({ timeout: 20_000 });
 }
 
 test("planning a trip from a route page splits the South Downs Way into 7 days, with a stop each night", async ({
@@ -127,6 +112,19 @@ test("places near each night are looked up only once a kind is switched on, and 
   ).toBeVisible({ timeout: 20_000 });
 });
 
+test("switching off the last place category in the planner clears map place markers", async ({ page }) => {
+  await openPlanner(page);
+  await openFold(page, "Places near each night");
+  const campsites = settings(page).getByRole("button", { name: "Campsites" });
+  await campsites.click();
+  await openDays(page, 1, 2);
+  await expect(map(page)).not.toHaveAttribute("data-places", "0", { timeout: 20_000 });
+
+  await campsites.click();
+  await expect(campsites).toHaveAttribute("aria-pressed", "false");
+  await expect(map(page)).toHaveAttribute("data-places", "0");
+});
+
 test("unnamed places are told apart by where they are, near each night, when starred and in the saved summary", async ({
   page,
 }) => {
@@ -141,9 +139,8 @@ test("unnamed places are told apart by where they are, near each night, when sta
   await expect(itinerary(page).getByText(/^Drinking water$/)).toHaveCount(0);
 
   await unnamedStars.first().click();
-  await page.getByRole("button", { name: "Save and share this plan" }).click();
+  await saveCurrentPlan(page);
 
-  await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });
   await expect(itinerary(page).getByRole("list", { name: /^Options for night \d$/ })).toContainText(label);
 });
 
@@ -171,7 +168,7 @@ test("a starred place stays with the plan when the days change, under other star
 test("a trip can start part way along, at a point chosen on the profile", async ({ page }) => {
   await openPlanner(page);
   const profile = page.getByRole("slider", { name: /^Elevation profile, / });
-  const box = (await profile.boundingBox())!;
+  const box = await boundingBoxOf(profile);
   await profile.click({ position: { x: box.width / 2, y: box.height / 2 } });
 
   await openFold(page, "Stretch and direction");
@@ -183,10 +180,32 @@ test("a trip can start part way along, at a point chosen on the profile", async 
   await expect(itinerary(page)).not.toContainText("· 163.6 km ·");
 });
 
+test("a trip can finish part way along, at a point chosen on the profile, and reset to the whole route", async ({
+  page,
+}) => {
+  await openPlanner(page);
+  const profile = page.getByRole("slider", { name: /^Elevation profile, / });
+  const box = await boundingBoxOf(profile);
+  await profile.click({ position: { x: box.width / 2, y: box.height / 2 } });
+
+  await openFold(page, "Stretch and direction");
+  await settings(page)
+    .getByRole("button", { name: /^Finish at / })
+    .click();
+
+  await expect(settings(page)).toContainText(/From 0\.0 km to 8\d\.\d km/);
+  await expect(itinerary(page)).not.toContainText("· 163.6 km ·");
+  await expect(settings(page).getByRole("spinbutton", { name: "Days" })).toHaveValue("4");
+
+  await settings(page).getByRole("button", { name: "Whole route" }).click();
+  await expect(settings(page)).toContainText("From 0.0 km to 163.6 km");
+  await expect(itinerary(page)).toContainText("7 days · 163.6 km");
+});
+
 /** Starts the trip at the middle of the elevation profile, and gives the new stretch's length in km. */
 async function startHalfWay(page: Page): Promise<number> {
   const profile = page.getByRole("slider", { name: /^Elevation profile, / });
-  const box = (await profile.boundingBox())!;
+  const box = await boundingBoxOf(profile);
   await profile.click({ position: { x: box.width / 2, y: box.height / 2 } });
   await openFold(page, "Stretch and direction");
   await settings(page)
@@ -232,9 +251,9 @@ test("the profile numbers every night of a short trip", async ({ page }) => {
 test("the map shows each day's stretch and the nights between them", async ({ page }) => {
   await openPlanner(page);
 
-  const map = page.getByTestId("map");
-  await expect(map).toHaveAttribute("data-trip-days", "7", { timeout: 20_000 });
-  await expect(map).toHaveAttribute("data-trip-nights", "6");
+  const mapElement = map(page);
+  await expect(mapElement).toHaveAttribute("data-trip-days", "7", { timeout: 20_000 });
+  await expect(mapElement).toHaveAttribute("data-trip-nights", "6");
 });
 
 test("dragging a day's end along its profile ends the day sooner and re-plans the next", async ({ page }) => {
@@ -251,7 +270,7 @@ test("dragging a day's end along its profile ends the day sooner and re-plans th
   await expect
     .poll(async () => Number(await firstDay.getByRole("slider", { name: /^Move this day's end/ }).inputValue()))
     .toBeLessThan(Number(before) - 2000);
-  const firstDayEnd = (await firstDay.locator("p").first().textContent())!.match(/to (\d+\.\d) km/)![1];
+  const firstDayEnd = (await firstDay.textContent())!.match(/to (\d+\.\d) km/)![1];
   await expect(day(page, 2)).toContainText(`${firstDayEnd} km to`);
 });
 
@@ -337,16 +356,111 @@ test("prints just the itinerary", async ({ page }) => {
   await page.emulateMedia({ media: "print" });
 
   await expect(itinerary(page)).toBeVisible();
-  await expect(page.getByTestId("map")).toBeHidden();
+  await expect(map(page)).toBeHidden();
   await expect(settings(page)).toBeHidden();
   await expect(page.getByRole("region", { name: "Take it with you" })).toBeHidden();
   await expect(page.getByRole("region", { name: "Save and share" })).toBeHidden();
 });
 
+test("shows a clear error when saving a plan fails with 429 or 500, and lets the user retry", async ({ page }) => {
+  await openPlanner(page);
+  let attempt = 0;
+  await page.route("**/api/plans", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.fallback();
+      return;
+    }
+    attempt += 1;
+    if (attempt === 1) {
+      await route.fulfill({
+        status: 429,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "Too many plans saved from here just now. Try again in a minute." }),
+      });
+      return;
+    }
+    if (attempt === 2) {
+      await route.fulfill({ status: 500, body: "Internal Server Error" });
+      return;
+    }
+    await route.fallback();
+  });
+
+  const saveSection = page.getByRole("region", { name: "Save and share" });
+  const saveButton = saveSection.getByRole("button", { name: "Save and share this plan" });
+
+  await saveButton.click();
+  await expect(saveSection.locator("output")).toHaveText(
+    "Too many plans saved from here just now. Try again in a minute.",
+  );
+  await expect(page).toHaveURL(/\/routes\/south-downs-way\/plan$/);
+
+  await saveButton.click();
+  await expect(saveSection.locator("output")).toHaveText("Couldn't save the plan. Please try again.");
+  await expect(page).toHaveURL(/\/routes\/south-downs-way\/plan$/);
+
+  await saveButton.click();
+  await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });
+  await expect(page.getByRole("heading", { level: 2, name: "7-day trip on the South Downs Way" })).toBeVisible();
+});
+
+test("failing to load the route profile in the planner shows an error with retry, and retrying loads the itinerary", async ({
+  page,
+}) => {
+  let failProfile = true;
+  await page.route("**/api/routes/south-downs-way/profile", async (route) => {
+    if (failProfile) {
+      await route.fulfill({ status: 500, body: "Internal error" });
+      return;
+    }
+    await route.fallback();
+  });
+
+  await page.goto("/routes/south-downs-way/plan");
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText(
+    "Couldn't load the route's elevation profile, which the planner needs to split the trip.",
+  );
+
+  failProfile = false;
+  await alert.getByRole("button", { name: "Try again" }).click();
+
+  await expect(alert).toBeHidden();
+  await expect(itinerary(page)).toContainText("7 days · 163.6 km", { timeout: 20_000 });
+});
+
+test("a saved plan lets the user copy its link and download GPX files", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await openPlanner(page);
+  await saveCurrentPlan(page);
+
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
+
+  const exportsSection = page.getByRole("region", { name: "Take it with you" });
+  await expect(exportsSection).toBeVisible({ timeout: 20_000 });
+  await openFold(page, "Download GPX or print");
+
+  const oneTrackDownload = page.waitForEvent("download");
+  await exportsSection.getByRole("button", { name: "GPX: one track, nights as waypoints" }).click();
+  const oneTrack = await oneTrackDownload;
+  expect(oneTrack.suggestedFilename()).toBe("south-downs-way-trip.gpx");
+  const oneTrackGpx = await readFile(await oneTrack.path(), "utf8");
+  expect(oneTrackGpx.match(/<trk>/g)).toHaveLength(1);
+  expect(oneTrackGpx.match(/<wpt /g)).toHaveLength(6);
+  expect(oneTrackGpx).toContain("© OpenStreetMap contributors, available under the Open Database License (ODbL) 1.0");
+
+  const perDayDownload = page.waitForEvent("download");
+  await exportsSection.getByRole("button", { name: "GPX: a track for each day" }).click();
+  const perDay = await perDayDownload;
+  expect(perDay.suggestedFilename()).toBe("south-downs-way-trip-by-day.gpx");
+  expect((await readFile(await perDay.path(), "utf8")).match(/<trk>/g)).toHaveLength(7);
+});
+
 test("a saved plan lists every day's stretch and distance even if the route's profile can't load", async ({ page }) => {
   await openPlanner(page);
-  await page.getByRole("button", { name: "Save and share this plan" }).click();
-  await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });
+  await saveCurrentPlan(page);
   await expect(day(page, 1)).toContainText(/23\.4 km · ↑ \d/, { timeout: 20_000 });
   await page.route("**/api/routes/*/profile", (route) => route.abort());
 
@@ -357,6 +471,9 @@ test("a saved plan lists every day's stretch and distance even if the route's pr
     await expect(day(page, dayNumber)).toContainText(/\d+\.\d km to \d+\.\d km along the route/);
   }
   await expect(day(page, 1)).toContainText("23.4 km · ↑ … · ↓ … · about …");
+  await expect(page.getByRole("alert")).toContainText(
+    "Couldn't load the elevation profile, climbing stats or GPX export.",
+  );
 });
 
 test("saving a plan shares a summary of each night's starred options, and its owner can go on editing it", async ({
@@ -380,14 +497,13 @@ test("saving a plan shares a summary of each night's starred options, and its ow
   const starredName = starLabel.replace(/^Star /, "");
   await starButtons.first().click();
 
-  await page.getByRole("button", { name: "Save and share this plan" }).click();
+  await saveCurrentPlan(page);
 
-  await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { level: 2, name: "8-day trip on the South Downs Way" })).toBeVisible();
   await expect(day(page, 2)).toContainText("18.3 km ·");
   await expect(day(page, 4)).toContainText("Day 4: rest day");
   await expect(itinerary(page).getByRole("list", { name: /^Options for night \d$/ })).toContainText(starredName);
-  await expect(page.getByTestId("map")).toHaveAttribute("data-trip-nights", "6", { timeout: 20_000 });
+  await expect(map(page)).toHaveAttribute("data-trip-nights", "6", { timeout: 20_000 });
   await expect(page.getByRole("region", { name: "Take it with you" })).toBeVisible();
 
   await page.getByRole("link", { name: "Edit plan" }).click();
