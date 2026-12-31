@@ -16,7 +16,7 @@ function itinerary(page: Page) {
 }
 
 function day(page: Page, dayNumber: number) {
-  return itinerary(page).getByRole("listitem", { name: `Day ${dayNumber}`, exact: true });
+  return itinerary(page).getByRole("listitem", { name: `Day ${dayNumber}`, exact: true, includeHidden: true });
 }
 
 async function pageScroll(page: Page): Promise<number> {
@@ -37,9 +37,8 @@ test("a whole long-distance trail can be planned in 150 days, and every day reac
   await planWholeTrail(page);
 
   const lastNight = day(page, WALKING_DAYS - 1);
-  await lastNight.scrollIntoViewIfNeeded();
-  await expect(lastNight).toBeInViewport();
   await openDays(page, WALKING_DAYS - 1);
+  await expect(lastNight).toBeInViewport();
   const distanceToday = lastNight.getByRole("spinbutton", { name: "km today" });
   await distanceToday.fill("20");
   await distanceToday.press("Enter");
@@ -47,6 +46,21 @@ test("a whole long-distance trail can be planned in 150 days, and every day reac
   await expect(lastNight).toContainText(`Day ${WALKING_DAYS - 1} · 20.0 km`);
   await expect(day(page, WALKING_DAYS)).toContainText("You've arrived");
   expect(await pageScroll(page), "the page scrolled: only the panel should").toBe(0);
+});
+
+test("a long trip lists its days in closed blocks of ten, each saying how far it goes", async ({ page }) => {
+  await planWholeTrail(page);
+
+  const blocks = itinerary(page).getByRole("listitem", { name: /^Days \d+ to \d+$/ });
+  await expect(blocks).toHaveCount(WALKING_DAYS / 10);
+  await expect(blocks.first()).toContainText(/Days 1 to 10\s*›?\s*28\d\.\d km/);
+  await expect(day(page, 1)).toBeHidden();
+  const itineraryBox = (await itinerary(page).boundingBox())!;
+  expect(itineraryBox.height, "the itinerary is as long as its days, not its blocks").toBeLessThan(1500);
+
+  await openDays(page, 15);
+  await expect(day(page, 15)).toBeVisible();
+  await expect(day(page, 1)).toBeHidden();
 });
 
 test("on a long trip, places are looked up only for the days opened", async ({ page }) => {
@@ -61,6 +75,7 @@ test("on a long trip, places are looked up only for the days opened", async ({ p
   await openDays(page, 1);
   await expect.poll(() => placesRequests.length).toBeGreaterThan(0);
   const afterDayOne = placesRequests.length;
+  await itinerary(page).getByRole("listitem", { name: "Days 91 to 100" }).locator(":scope > details > summary").click();
   await day(page, 100).scrollIntoViewIfNeeded();
   await expect(day(page, 100)).toBeInViewport();
   expect(placesRequests.length, "nights looked up before their days were opened").toBe(afterDayOne);

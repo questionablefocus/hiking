@@ -130,11 +130,22 @@ export function DayHeading({ day, units }: { day: WalkingDayOutline; units: Dist
   );
 }
 
+/** How deep a day's heading is: under the itinerary's heading, or under a block of ten days' (PlannedDays). */
+export type DayHeadingLevel = "h4" | "h5";
+
 /** A rest day's heading and where it's spent. */
-export function RestDayHeading({ dayNumber, afterNight }: { dayNumber: number; afterNight: number }) {
+export function RestDayHeading({
+  dayNumber,
+  afterNight,
+  headingLevel: Heading = "h4",
+}: {
+  dayNumber: number;
+  afterNight: number;
+  headingLevel?: DayHeadingLevel;
+}) {
   return (
     <>
-      <h4 className="font-bold text-stone-900">{`Day ${dayNumber}: rest day`}</h4>
+      <Heading className="font-bold text-stone-900">{`Day ${dayNumber}: rest day`}</Heading>
       <p className="text-sm text-stone-700">{`Another night where night ${afterNight} was spent.`}</p>
     </>
   );

@@ -30,7 +30,7 @@ function itinerary(page: Page) {
 }
 
 function day(page: Page, dayNumber: number) {
-  return itinerary(page).getByRole("listitem", { name: `Day ${dayNumber}`, exact: true });
+  return itinerary(page).getByRole("listitem", { name: `Day ${dayNumber}`, exact: true, includeHidden: true });
 }
 
 async function pageMeasurements(page: Page) {

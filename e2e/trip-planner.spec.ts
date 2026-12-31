@@ -26,7 +26,7 @@ async function setDays(page: Page, days: string) {
 }
 
 function day(page: Page, dayNumber: number) {
-  return itinerary(page).getByRole("listitem", { name: `Day ${dayNumber}`, exact: true });
+  return itinerary(page).getByRole("listitem", { name: `Day ${dayNumber}`, exact: true, includeHidden: true });
 }
 
 /** Opens every day of the itinerary in turn, as someone reading it would: each night's places are looked up as it opens. */

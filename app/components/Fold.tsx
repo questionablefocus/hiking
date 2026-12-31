@@ -30,7 +30,7 @@ export function useOpenForPrinting() {
 
 /**
  * What a closed fold shows: its title (a heading), how many things are inside, and what's chosen there, with a chevron
- * that turns as it opens. At least 48 px tall. Inside a `<details>` with the `group` class.
+ * that turns as it opens. At least 48 px tall. The first child of a `<details>`.
  */
 export function FoldSummary({ title, count, detail }: { title: ReactNode; count?: number; detail?: string }) {
   return (
@@ -39,7 +39,8 @@ export function FoldSummary({ title, count, detail }: { title: ReactNode; count?
       {title}
       <span className="row-span-2 flex items-center gap-2 text-sm text-stone-600">
         {count}
-        <span aria-hidden="true" className="transition-transform group-open:rotate-90 print:hidden">
+        {/* Turned by its own fold only, not by a fold around it (a block of days around a day). */}
+        <span aria-hidden="true" className="transition-transform print:hidden [details[open]>summary>span>&]:rotate-90">
           ›
         </span>
       </span>
@@ -71,7 +72,7 @@ export function Fold({
     <details
       ref={foldRef}
       {...(section && routeSectionAttribute(section))}
-      className="group -mx-4 border-t border-stone-200 px-4"
+      className="-mx-4 border-t border-stone-200 px-4"
     >
       <FoldSummary title={<h3 className="font-semibold text-stone-900">{title}</h3>} count={count} detail={detail} />
       <div className="pb-4">{children}</div>
