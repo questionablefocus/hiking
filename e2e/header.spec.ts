@@ -33,3 +33,18 @@ test("the header's controls are one row of touch targets, signed out and signed 
 
   await expectOneRowOfTouchTargets(page, [routeBooks, settings, accountMenu]);
 });
+
+test("Route books is a book icon with a tooltip, and its words beside it wherever there's room", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/");
+  const routeBooks = page.getByRole("banner").getByRole("link", { name: "Route books" });
+
+  await expect(routeBooks).toHaveAttribute("title", "Route books");
+  if (isMobile) await expect(routeBooks.getByText("Route books")).toBeHidden();
+  else await expect(routeBooks.getByText("Route books")).toBeVisible();
+
+  await routeBooks.click();
+  await expect(page).toHaveURL(/\/books$/);
+});

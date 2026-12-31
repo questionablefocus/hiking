@@ -30,7 +30,7 @@ test("a book written and published in the admin can be found and read on /books"
   await publishBookWithTheSouthDownsWay(page, title);
 
   await page.goto("/");
-  await page.getByRole("link", { name: "Route books" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Route books" }).click();
   await page.getByRole("link", { name: new RegExp(title) }).click();
 
   await expect(page.getByRole("heading", { name: title, level: 2 })).toBeVisible();
