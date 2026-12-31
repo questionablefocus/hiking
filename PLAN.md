@@ -526,7 +526,7 @@ Plans become something you make signed in, keep editing at one link, and can wor
 **A12. Header polish** *(the user's brief, 2026-12-31)*
 - [x] **Sign-in return address:** a kept page's "Sign in" no longer sends people back to the address of whoever filled the cache (`?return_to=%2F%3Fcb%3D5112` on the home page). The server's HTML names the page by its path; the browser adds the visitor's own query once hydrated. *(PR #211)*
 - [x] **One set of header controls:** "Sign in", the settings icon, "Route books" and the signed-in avatar in one group, with the same height (44 px), spacing, hover, rounding and keyboard focus ring (a new quiet button style in `button-styles.ts`). *(PR #212)*
-- [x] **A Route books icon:** an open-book icon in the header (`RouteBooksIcon`, drawn like the settings gear), named "Route books" for screen readers and in its tooltip; the words stay beside it from 640 px wide, the icon alone on phones. *(PR #TBD)*
+- [x] **A Route books icon:** an open-book icon in the header (`RouteBooksIcon`, drawn like the settings gear), named "Route books" for screen readers and in its tooltip; the words stay beside it from 640 px wide, the icon alone on phones. *(PR #214)*
 
 ### Later
 - **Places filtering:** richer filters (price, facilities, opening times).
