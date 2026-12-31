@@ -14,6 +14,20 @@ export interface Settings {
   placeCategories: readonly PlaceCategory[];
   /** How far from a route to show them (shops and post offices are always looked for further: RESUPPLY_RADIUS_M). */
   placesRadiusM: PlacesRadiusM;
+  /** How far someone usually walks in a day, for the planner's first split; null for each route's recommended days. */
+  dayDistanceM: number | null;
+  /** The kinds of place the planner shows near each night to start with. */
+  nightPlaceCategories: readonly PlaceCategory[];
+}
+
+/** The usual distance a day someone can choose, in metres: kept to whole 100 m steps. */
+export const DAY_DISTANCE_LIMITS_M = { shortest: 5000, longest: 60000, step: 100 } as const;
+
+function dayDistanceIn(value: unknown): number | null | undefined {
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  const { shortest, longest, step } = DAY_DISTANCE_LIMITS_M;
+  return value >= shortest && value <= longest ? Math.round(value / step) * step : undefined;
 }
 
 /** What's used where nothing has been chosen. */
@@ -21,6 +35,8 @@ export const DEFAULT_SETTINGS: Settings = {
   distanceUnits: DEFAULT_DISTANCE_UNITS,
   placeCategories: [],
   placesRadiusM: DEFAULT_PLACES_RADIUS_M,
+  dayDistanceM: null,
+  nightPlaceCategories: [],
 };
 
 /**
@@ -35,6 +51,9 @@ const READERS: { [Name in keyof Settings]: (value: unknown) => Settings[Name] | 
   // Kinds of place that don't exist (or no longer do) are left out, keeping the rest.
   placeCategories: (value) => placeCategoriesIn(value) ?? undefined,
   placesRadiusM: (value) => (isPlacesRadiusM(value) ? value : undefined),
+  // null is a choice too: back to each route's recommended days.
+  dayDistanceM: dayDistanceIn,
+  nightPlaceCategories: (value) => placeCategoriesIn(value) ?? undefined,
 };
 
 function isSettingName(name: string): name is keyof Settings {

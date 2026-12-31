@@ -36,8 +36,9 @@ export function PlaceKindChips({
 }: {
   shownCategories: ReadonlySet<PlaceCategory>;
   onToggle: (category: PlaceCategory) => void;
-  radiusM: number;
-  onRadiusChange: (radiusM: PlacesRadiusM) => void;
+  /** How far from the route to look, offered as a choice when `onRadiusChange` is given. */
+  radiusM?: number;
+  onRadiusChange?: (radiusM: PlacesRadiusM) => void;
   units: DistanceUnits;
   /** Which kinds of place to offer, grouped (placeKindGroupsFor, or ALL_PLACE_KIND_GROUPS). */
   groups: readonly PlaceKindGroup[];
@@ -63,27 +64,29 @@ export function PlaceKindChips({
           </div>
         </fieldset>
       ))}
-      <fieldset>
-        <legend className="text-sm font-medium text-stone-800">Within</legend>
-        <div className="mt-1 flex rounded-lg border border-stone-300 p-0.5">
-          {PLACES_RADIUS_CHOICES_M.map((choiceM) => (
-            <label
-              key={choiceM}
-              className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md text-sm font-semibold text-stone-700 hover:bg-stone-100 has-checked:bg-accent-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-accent-600"
-            >
-              <input
-                type="radio"
-                name="places-radius"
-                value={choiceM}
-                checked={radiusM === choiceM}
-                onChange={() => onRadiusChange(choiceM)}
-                className="sr-only"
-              />
-              {formatRoundDistance(choiceM, units)}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      {onRadiusChange && (
+        <fieldset>
+          <legend className="text-sm font-medium text-stone-800">Within</legend>
+          <div className="mt-1 flex rounded-lg border border-stone-300 p-0.5">
+            {PLACES_RADIUS_CHOICES_M.map((choiceM) => (
+              <label
+                key={choiceM}
+                className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md text-sm font-semibold text-stone-700 hover:bg-stone-100 has-checked:bg-accent-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-accent-600"
+              >
+                <input
+                  type="radio"
+                  name="places-radius"
+                  value={choiceM}
+                  checked={radiusM === choiceM}
+                  onChange={() => onRadiusChange(choiceM)}
+                  className="sr-only"
+                />
+                {formatRoundDistance(choiceM, units)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
     </div>
   );
 }

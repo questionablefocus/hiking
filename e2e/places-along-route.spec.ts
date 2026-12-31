@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { haveChosenPlaces, placesSection } from "./support/places.ts";
+import { placesSettings } from "./support/settings.ts";
 
 function placesList(page: Page) {
   return page.getByRole("list", { name: "Places along the route" });
@@ -117,7 +118,7 @@ test("a kind of place switched off in settings, reached from the route page, is 
   await expect(placesList(page)).toContainText("Hotel ·");
 
   await placesSection(page).getByRole("link", { name: "Change the places shown" }).click();
-  const hotels = page.getByRole("button", { name: "Hotels", exact: true });
+  const hotels = placesSettings(page).getByRole("button", { name: "Hotels", exact: true });
   await expect(hotels).toHaveAttribute("aria-pressed", "true");
   await hotels.click();
   await expect(hotels).toHaveAttribute("aria-pressed", "false");

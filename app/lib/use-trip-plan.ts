@@ -22,10 +22,11 @@ import {
   withWalkingDayCount,
 } from "./trip-plan";
 import type { Direction, TripStretch } from "./trip-track";
-import { useChosenPlaces } from "./use-chosen-places";
+import { useChosenNightPlaces } from "./use-chosen-places";
 import { placesPath } from "./use-places-along-route";
 import { usePlacesLookups } from "./use-places-lookups";
 import type { RouteProfile } from "./use-route-profile";
+import { useSettings } from "./use-settings";
 import { estimateWalkingSeconds, recommendedDays } from "./walking-time";
 
 export interface TripPlanState {
@@ -65,10 +66,16 @@ function wholeRouteOf(route: RouteDetail, routeProfile: RouteProfile): TripStret
   return { direction: "forward", fromKm: 0, toKm: lengthKm };
 }
 
-function defaultInputsFor(route: RouteDetail, routeProfile: RouteProfile): TripInputs {
+/**
+ * A new plan: the whole route, split into the days of someone's usual distance a day (settings), or else the route's
+ * recommended days.
+ */
+function defaultInputsFor(route: RouteDetail, routeProfile: RouteProfile, dayDistanceM: number | null): TripInputs {
   const stretch = wholeRouteOf(route, routeProfile);
   const walkingSeconds = route.walkingSeconds ?? estimateWalkingSeconds(routeProfile.profile);
-  return { ...stretch, days: evenDays(stretch, recommendedDays(walkingSeconds)) };
+  const walkingDays =
+    dayDistanceM === null ? recommendedDays(walkingSeconds) : walkingDaysAt(stretch, dayDistanceM / 1000);
+  return { ...stretch, days: evenDays(stretch, walkingDays) };
 }
 
 /** The nights whose stops are in view, or nearly: only their places are looked up. */
@@ -93,11 +100,11 @@ function useNightsInView() {
  * other nights (scrolled past, or before the days changed) still show.
  */
 /**
- * The kinds of place to show near each night, and how far from the route: starting with those chosen in settings that
- * the route can have; a change here is for this plan alone.
+ * The kinds of place to show near each night, and how far from the route: starting with those chosen for nights in
+ * settings that the route can have; a change here is for this plan alone.
  */
 function usePlacesShownNearNights(countries: readonly string[]) {
-  const chosen = useChosenPlaces(countries);
+  const chosen = useChosenNightPlaces(countries);
   const [shownCategories, setShownCategories] = useState(chosen.shownCategories);
   const [radiusM, setRadiusM] = useState<number>(chosen.radiusM);
   function toggleCategory(category: PlaceCategory) {
@@ -169,11 +176,12 @@ export function useTripPlan(
   /** A plan to start from: a saved plan being edited, in place or as a copy, or a kept draft. */
   startingPlan: PlanContent | null,
 ): TripPlanState {
+  const [{ dayDistanceM }] = useSettings();
   const [changedInputs, setChangedInputs] = useState<TripInputs | null>(startingPlan?.inputs ?? null);
   const [starred, setStarred] = useState<StarredPlace[]>(startingPlan?.starred ?? []);
   const inputs = useMemo(
-    () => changedInputs ?? defaultInputsFor(route, routeProfile),
-    [changedInputs, route, routeProfile],
+    () => changedInputs ?? defaultInputsFor(route, routeProfile, dayDistanceM),
+    [changedInputs, route, routeProfile, dayDistanceM],
   );
   const days = useMemo(() => dayStatsOf(routeProfile.profile, inputs), [routeProfile, inputs]);
   const places = usePlacesNearNights(route, inputs);

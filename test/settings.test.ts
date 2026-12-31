@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CookieJar, fetchAs, signIn } from "./support/accounts";
-import { textOf, textsOf } from "./support/html";
+import { attributesOf, textOf, textsOf } from "./support/html";
 import { keepSettings } from "./support/settings";
 
 /** What a route page says about the places it shows, as the server renders it. */
@@ -9,6 +9,13 @@ async function placesShownFor(jar: CookieJar, slug = "south-downs-way"): Promise
   const html = await (await fetchAs(jar, `/routes/${slug}`)).text();
   const [shown] = await textsOf(html, '[aria-label="Places along the route"] p');
   return shown;
+}
+
+/** A signed-in person's usual distance a day, in km, as the settings page shows it, or that they have none. */
+async function usualDayDistanceOn(jar: CookieJar): Promise<string> {
+  const html = await (await fetchAs(jar, "/settings")).text();
+  const [value] = await attributesOf(html, 'input[type="number"]', "value");
+  return value ?? "the route's recommended days";
 }
 
 /** The distance units checked on a server-rendered /settings page. */
@@ -138,6 +145,20 @@ describe("settings", () => {
 
     expect(await checkedDistanceUnitsIn(signedOut)).toEqual(["km"]);
     expect(await checkedDistanceUnitsIn(signedIn)).toEqual(["mi"]);
+  });
+
+  it("keeps a usual distance a day between 5 and 60 km, in 100 m steps, or none", async () => {
+    const ada = await signIn({ email: "ada.day-distance@example.com" });
+
+    await keepSettings(ada.jar, { dayDistanceM: 24_960 });
+    expect(await usualDayDistanceOn(ada.jar)).toBe("25");
+    await keepSettings(ada.jar, { dayDistanceM: 100 });
+    await keepSettings(ada.jar, { dayDistanceM: 1_000_000 });
+    await keepSettings(ada.jar, { dayDistanceM: "far" });
+    expect(await usualDayDistanceOn(ada.jar)).toBe("25");
+
+    await keepSettings(ada.jar, { dayDistanceM: null });
+    expect(await usualDayDistanceOn(ada.jar)).toBe("the route's recommended days");
   });
 
   it("says where settings are kept", async () => {
