@@ -1,6 +1,6 @@
 /**
  * The fake Questionable Focus sign-in that local runs and the end-to-end tests sign in with (e2e/fake-issuer.ts).
- * .dev.vars.example repeats the port and secret, as AUTH_ISSUER and LOCAL_HIKING_CLIENT_SECRET.
+ * .dev.vars.example repeats the port and secret, as AUTH_ISSUER and HIKING_CLIENT_SECRET.
  */
 export const FAKE_ISSUER_PORT = 4181;
 export const FAKE_ISSUER_URL = `http://localhost:${FAKE_ISSUER_PORT}`;

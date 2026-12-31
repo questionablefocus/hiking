@@ -13,7 +13,7 @@ import type { Route } from "./+types/api.plans";
 
 /**
  * Who's saving, or why they can't: a signed-in person, from hiking's own pages; or, only where signing in is off
- * (production until go-live), someone signed out, who must pass a Turnstile check.
+ * (PR previews), someone signed out, who must pass a Turnstile check.
  */
 async function creatorOf(
   request: Request,

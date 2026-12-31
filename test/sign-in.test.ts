@@ -11,7 +11,7 @@ async function headerOf(jar: CookieJar, path = "/books"): Promise<string> {
   return textOf(await (await fetchAs(jar, path)).text(), "header");
 }
 
-/** As in production before go-live, and on PR previews. */
+/** As on PR previews. */
 const SIGN_IN_NOT_SET_UP = { AUTH_ISSUER: "", HIKING_CLIENT_SECRET: "" };
 
 describe("signing in", () => {
@@ -116,15 +116,14 @@ describe("signing out", () => {
   });
 });
 
-describe("where sign-in isn't set up (production before go-live, PR previews)", () => {
-  it("is how production and previews are deployed until go-live", () => {
-    expect(deployedSettings("AUTH_ISSUER")).toEqual(["", ""]);
-    expect(deployedSettings("LOCAL_HIKING_CLIENT_SECRET")).toEqual(["", ""]);
+describe("where sign-in isn't set up (PR previews)", () => {
+  it("is on in production, with the shared sign-in, and off on previews", () => {
+    expect(deployedSettings("AUTH_ISSUER")).toEqual(["https://auth.questionablefocus.com", ""]);
   });
 
-  it("never uses the local runs' client secret with a sign-in that isn't on this machine", async () => {
+  it("stays off with the sign-in's origin but no client secret, as a preview without one would be", async () => {
     const header = await withSettings(
-      { ...SIGN_IN_NOT_SET_UP, AUTH_ISSUER: "https://auth.example", LOCAL_HIKING_CLIENT_SECRET: "x".repeat(40) },
+      { AUTH_ISSUER: "https://auth.questionablefocus.com", HIKING_CLIENT_SECRET: "" },
       () => headerOf(new CookieJar()),
     );
 

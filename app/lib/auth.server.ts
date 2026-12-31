@@ -5,9 +5,8 @@ import { HIKING_CLIENT_ID } from "./hiking-client-id";
 
 /**
  * Hiking's side of the shared Questionable Focus sign-in (auth.questionablefocus.com). The client is only imported
- * once sign-in is set up, so until then (production before go-live, PR previews) a newly started isolate never loads
- * it or its OAuth library. Anything else the app needs from the client comes from its light entries, `/cookies` and
- * `/errors`.
+ * where sign-in is set up, so elsewhere (PR previews) a newly started isolate never loads it or its OAuth library.
+ * Anything else the app needs from the client comes from its light entries, `/cookies` and `/errors`.
  */
 
 interface SignInSettings {
@@ -15,19 +14,10 @@ interface SignInSettings {
   clientSecret: string;
 }
 
-/**
- * The client secret: the Worker secret, or on local runs (the fake sign-in on localhost, the only http issuer the
- * client accepts) the one in .dev.vars, which wrangler only reads under a name the config declares.
- */
-function clientSecretFor(issuer: string): string | undefined {
-  if (env.HIKING_CLIENT_SECRET) return env.HIKING_CLIENT_SECRET;
-  const localSecret: string = env.LOCAL_HIKING_CLIENT_SECRET;
-  return URL.parse(issuer)?.hostname === "localhost" && localSecret ? localSecret : undefined;
-}
-
+/** The auth service's origin and hiking's client secret there (a Worker secret; on local runs, from .dev.vars). */
 function signInSettings(): SignInSettings | null {
   const issuer: string = env.AUTH_ISSUER;
-  const clientSecret = issuer ? clientSecretFor(issuer) : undefined;
+  const clientSecret: string | undefined = env.HIKING_CLIENT_SECRET;
   return issuer && clientSecret ? { issuer, clientSecret } : null;
 }
 
@@ -71,7 +61,7 @@ export async function isSignInOn(): Promise<boolean> {
 
 /**
  * Whether someone must sign in before making or changing a plan (PLAN A10): they're signed out, and signing in is on.
- * Where it's off (production until go-live), anyone can, as before accounts.
+ * Where it's off (PR previews), anyone can, as before accounts.
  */
 export async function mustSignInToPlan(session: Session | null): Promise<boolean> {
   return session === null && (await isSignInOn());
