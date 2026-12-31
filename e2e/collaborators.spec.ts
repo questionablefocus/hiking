@@ -29,9 +29,13 @@ test("the owner invites a friend by link, they edit the plan together, and the o
 
   await expect(friend).toHaveURL(new RegExp(`${planPath}/edit$`));
   await expect(friend.getByText("Shared with you by Someone: everyone on this plan sees your changes")).toBeVisible();
+  const saved = friend.waitForResponse(
+    (response) => response.request().method() === "PUT" && response.url().includes("/api/plans/"),
+  );
   await setDaysIn(friend).fill("9");
   await setDaysIn(friend).press("Enter");
-  await expect(friend.getByText("All changes saved")).toBeVisible({ timeout: 10_000 });
+  expect((await saved).status()).toBe(200);
+  await expect(friend.getByText("All changes saved")).toBeVisible();
 
   await page.reload();
   await expect(page.getByRole("heading", { level: 2, name: "9-day trip on the South Downs Way" })).toBeVisible();
