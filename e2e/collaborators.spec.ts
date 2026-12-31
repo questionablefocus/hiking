@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { openPlannerSignedIn, signInAsNewAccount } from "./support/accounts.ts";
+import { openFold } from "./support/planner.ts";
 
 function setDaysIn(page: Page) {
   return page.getByRole("region", { name: "Trip settings" }).getByRole("spinbutton", { name: "Days" });
@@ -19,6 +20,8 @@ test("the owner invites a friend by link, they edit the plan together, and the o
   await expect(page.getByText("Your plan", { exact: true })).toBeVisible();
 
   const sharing = page.getByRole("region", { name: "Invite people to edit" });
+  await expect(sharing).toContainText("No one else yet");
+  await openFold(page, "Invite people to edit");
   await sharing.getByRole("button", { name: "Make an invite link" }).click();
   const inviteUrl = await sharing.getByLabel("Invite link").inputValue();
   expect(inviteUrl).toMatch(new RegExp(`${planPath}/join/[A-Za-z0-9_-]{22}$`));
@@ -40,6 +43,8 @@ test("the owner invites a friend by link, they edit the plan together, and the o
 
   await page.reload();
   await expect(page.getByRole("heading", { level: 2, name: "9-day trip on the South Downs Way" })).toBeVisible();
+  await expect(sharing).toContainText("1 other person · invite link on");
+  await openFold(page, "Invite people to edit");
   const people = page.getByRole("list", { name: "People on this plan" });
   await expect(people).toContainText("Someone");
   await people.getByRole("button", { name: "Remove Someone" }).click();

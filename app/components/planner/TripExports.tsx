@@ -20,10 +20,10 @@ function downloadFile(contents: string, fileName: string, type: string) {
 
 const buttonClassName = `${SECONDARY_BUTTON_CLASS_NAME} w-full`;
 
-/** The plan as GPX (made in the browser, so unsaved plans can be downloaded too) or printed, folded away. */
+/** The plan as GPX (made in the browser, so unsaved plans can be downloaded too) or printed, folded away (in a FoldGroup). */
 export function TripExports({ slug, gpxFor }: { slug: string; gpxFor: (form: TripGpxForm) => string }) {
   return (
-    <section aria-label="Take it with you" className="-mx-4 border-b border-stone-200 px-4 print:hidden">
+    <section aria-label="Take it with you" className="print:hidden">
       <Fold title="Download GPX or print">
         <div className="space-y-2">
           {GPX_FORMS.map(({ form, label, fileSuffix }) => (

@@ -7,11 +7,14 @@ import {
   PRIMARY_BUTTON_CLASS_NAME,
   SECONDARY_BUTTON_CLASS_NAME,
 } from "~/components/button-styles";
+import { Fold, FoldGroup } from "~/components/Fold";
 import { SubmitButton } from "~/components/SubmitButton";
 import { TextLink } from "~/components/TextLink";
 import { signInPath, useAccount } from "~/lib/account";
 import { type Collaborator, displayName, type PlanSharing } from "~/lib/plan-people";
 import type { Viewer } from "~/lib/plan-viewer";
+
+const NOTE_CLASS_NAME = "text-sm text-stone-600";
 
 /** What a plan's page offers each person (PLAN A10b, A10c): edit, copy, share, leave or delete. Posted to the page. */
 
@@ -71,22 +74,21 @@ export function PlanAction({ viewer, planId, routeSlug }: { viewer: Viewer; plan
   );
 }
 
-/** A destructive change behind a confirmation tick: deleting a plan, or leaving one. */
+/** A destructive change behind a confirmation tick, folded away: deleting a plan, or leaving one. */
 function Confirmed({
-  summary,
+  title,
   intent,
   confirmation,
   button,
 }: {
-  summary: string;
+  title: string;
   intent: string;
   confirmation: string;
   button: string;
 }) {
   return (
-    <details className="text-sm text-stone-700">
-      <summary className="cursor-pointer font-semibold text-stone-800">{summary}</summary>
-      <Form method="post" className="mt-2 space-y-2">
+    <Fold title={title}>
+      <Form method="post" className="space-y-2 text-sm text-stone-700">
         <input type="hidden" name="intent" value={intent} />
         <label className="flex items-start gap-2">
           <input type="checkbox" name="confirm" value="yes" required className="mt-1" />
@@ -94,7 +96,7 @@ function Confirmed({
         </label>
         <SubmitButton className={DANGER_BUTTON_CLASS_NAME}>{button}</SubmitButton>
       </Form>
-    </details>
+    </Fold>
   );
 }
 
@@ -138,90 +140,123 @@ function PlanSharingSection({
 }) {
   const inviteUrl = sharing.inviteToken && `${siteOrigin}/plans/${planId}/join/${sharing.inviteToken}`;
   return (
-    <section aria-label="Invite people to edit" className="space-y-2 text-sm text-stone-700">
-      <h3 className="font-semibold text-stone-900">Invite people to edit</h3>
-      {inviteUrl ? (
-        <>
-          <p>
-            Anyone you send this link to can sign in and edit the plan with you. Everyone on it sees each other&apos;s
-            changes.
-          </p>
-          <input
-            readOnly
-            value={inviteUrl}
-            aria-label="Invite link"
-            onFocus={(event) => event.currentTarget.select()}
-            className="w-full rounded-md border border-stone-300 px-2 py-1 text-stone-800"
-          />
-          <div className="flex flex-wrap gap-2">
-            <CopyButton text={inviteUrl} label="Copy invite link" copiedLabel="Invite link copied" />
-            <InviteLinkForm intent="invite-on" label="Make a new link" />
-            <InviteLinkForm intent="invite-off" label="Turn the link off" />
-          </div>
-          <p className="text-xs text-stone-600">
-            A new link, or turning it off, stops the old one working. People already on the plan stay on it. Removing
-            someone makes a new link too, so they can't use the old one to join again.
-          </p>
-        </>
-      ) : (
-        <>
-          <p>
-            Make a link to send to people you&apos;d like to plan with. Anyone who opens it can sign in and edit the
-            plan with you.
-          </p>
-          <div className="flex">
-            <InviteLinkForm intent="invite-on" label="Make an invite link" />
-          </div>
-        </>
-      )}
-      {sharing.collaborators.length > 0 && (
-        <>
-          <h4 className="font-semibold text-stone-900">People on this plan</h4>
-          <ul aria-label="People on this plan" className="divide-y divide-stone-200">
-            {sharing.collaborators.map((collaborator) => (
-              <CollaboratorItem key={collaborator.handle} collaborator={collaborator} />
-            ))}
-          </ul>
-        </>
-      )}
+    <section aria-label="Invite people to edit">
+      <Fold title="Invite people to edit" detail={sharingDetail(sharing)}>
+        <div className="space-y-2 text-sm text-stone-700">
+          {inviteUrl ? (
+            <>
+              <p>
+                Anyone you send this link to can sign in and edit the plan with you. Everyone on it sees each
+                other&apos;s changes.
+              </p>
+              <input
+                readOnly
+                value={inviteUrl}
+                aria-label="Invite link"
+                onFocus={(event) => event.currentTarget.select()}
+                className="w-full rounded-md border border-stone-300 px-2 py-1 text-stone-800"
+              />
+              <div className="flex flex-wrap gap-2">
+                <CopyButton text={inviteUrl} label="Copy invite link" copiedLabel="Invite link copied" />
+                <InviteLinkForm intent="invite-on" label="Make a new link" />
+                <InviteLinkForm intent="invite-off" label="Turn the link off" />
+              </div>
+              <p className="text-xs text-stone-600">
+                A new link, or turning it off, stops the old one working. People already on the plan stay on it.
+                Removing someone makes a new link too, so they can't use the old one to join again.
+              </p>
+            </>
+          ) : (
+            <>
+              <p>
+                Make a link to send to people you&apos;d like to plan with. Anyone who opens it can sign in and edit the
+                plan with you.
+              </p>
+              <div className="flex">
+                <InviteLinkForm intent="invite-on" label="Make an invite link" />
+              </div>
+            </>
+          )}
+          {sharing.collaborators.length > 0 && (
+            <>
+              <h4 className="font-semibold text-stone-900">People on this plan</h4>
+              <ul aria-label="People on this plan" className="divide-y divide-stone-200">
+                {sharing.collaborators.map((collaborator) => (
+                  <CollaboratorItem key={collaborator.handle} collaborator={collaborator} />
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      </Fold>
     </section>
   );
 }
 
-/** The owner's own plan: in their My plans, theirs to share, and theirs to delete. */
+/** Who else is on the plan, and whether its invite link works, as the invite fold says while closed. */
+function sharingDetail({ collaborators, inviteToken }: PlanSharing): string {
+  const count = collaborators.length;
+  const people = count === 0 ? "No one else yet" : `${count} ${count === 1 ? "other person" : "other people"}`;
+  return inviteToken ? `${people} · invite link on` : people;
+}
+
+/** The owner's own plan: theirs to share. */
 export function OwnPlan({ planId, sharing, siteOrigin }: { planId: string; sharing: PlanSharing; siteOrigin: string }) {
   return (
-    <div className="space-y-4 print:hidden">
-      <p className="text-sm text-stone-700">
-        In <TextLink href="/my-plans">My plans</TextLink>
-      </p>
+    <FoldGroup>
       <PlanSharingSection planId={planId} sharing={sharing} siteOrigin={siteOrigin} />
-      <Confirmed
-        summary="Delete this plan"
-        intent="delete"
-        confirmation="Yes, delete it. Its link will stop working for everyone."
-        button="Delete plan"
-      />
+    </FoldGroup>
+  );
+}
+
+/** The owner's way to delete their plan, folded away at the end of its page. */
+export function DeletePlan() {
+  return (
+    <Confirmed
+      title="Delete this plan"
+      intent="delete"
+      confirmation="Yes, delete it. Its link will stop working for everyone."
+      button="Delete plan"
+    />
+  );
+}
+
+/** A plan shared with the person looking: theirs to copy. */
+export function SharedPlan() {
+  return (
+    <div className="flex print:hidden">
+      <SaveACopy className={SECONDARY_BUTTON_CLASS_NAME} />
     </div>
   );
 }
 
-/** A plan shared with the person looking: theirs to copy, or to leave. */
-export function SharedPlan() {
+/**
+ * Who can see a saved plan, and where the person looking keeps it: in their My plans, if it's theirs or shared with
+ * them. Where signing in is off, also that it can't be changed.
+ */
+export function WhoCanSeeIt({ viewer }: { viewer: Viewer }) {
+  const { canSignIn } = useAccount();
+  const whoCanSee = "Anyone with the link can see this plan.";
+  if (!canSignIn)
+    return <p className={NOTE_CLASS_NAME}>{`${whoCanSee} It can't be changed: editing it saves a new copy.`}</p>;
+  if (viewer !== "owner" && viewer !== "collaborator") return <p className={NOTE_CLASS_NAME}>{whoCanSee}</p>;
   return (
-    <div className="space-y-3 print:hidden">
-      <p className="text-sm text-stone-700">
-        In <TextLink href="/my-plans">My plans</TextLink>, under Shared with me
-      </p>
-      <div className="flex">
-        <SaveACopy className={SECONDARY_BUTTON_CLASS_NAME} />
-      </div>
-      <Confirmed
-        summary="Leave this plan"
-        intent="leave"
-        confirmation="Yes, leave it. To edit it again, you'll need an invite link from its owner."
-        button="Leave plan"
-      />
-    </div>
+    <p className={NOTE_CLASS_NAME}>
+      {`${whoCanSee} In `}
+      <TextLink href="/my-plans">My plans</TextLink>
+      {viewer === "collaborator" ? ", under Shared with me." : "."}
+    </p>
+  );
+}
+
+/** A collaborator's way to leave a plan, folded away at the end of its page. */
+export function LeavePlan() {
+  return (
+    <Confirmed
+      title="Leave this plan"
+      intent="leave"
+      confirmation="Yes, leave it. To edit it again, you'll need an invite link from its owner."
+      button="Leave plan"
+    />
   );
 }
