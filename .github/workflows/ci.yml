@@ -33,7 +33,7 @@ jobs:
       production: ${{ steps.deploy.outputs.production }}
       playwright-version: ${{ steps.deploy.outputs.playwright-version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # Main compares with the commit production runs, which can be any earlier commit. The repo is small.
@@ -106,7 +106,12 @@ jobs:
               - "!**/*.md"
               - "!docs/**"
               - "!pipelines/**"
-              - "!data-spike/**"
+              - "!fixtures/**"
+              - "!scripts/basemap/**"
+              - "!scripts/export-places-fixture.ts"
+              - "!scripts/route-books/**"
+              - "!.oxlintrc.json"
+              - "!.oxfmtrc.json"
               - "!test/**"
               - "!e2e/**"
               - "!vitest.config.ts"
@@ -115,7 +120,6 @@ jobs:
               - "!.github/workflows/basemap-refresh.yml"
               - "!.github/workflows/places-pipeline.yml"
               - "!.github/workflows/preview.yml"
-              - "!.github/workflows/python.yml"
               - "!.github/workflows/routes-pipeline.yml"
             playwright-version:
               - pnpm-lock.yaml
@@ -128,7 +132,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
@@ -143,7 +147,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
@@ -156,13 +160,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/playwright-browsers
       - run: pnpm e2e
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-report
@@ -198,7 +202,7 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/require-cloudflare-token
@@ -227,7 +231,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup

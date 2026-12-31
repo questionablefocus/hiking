@@ -1,6 +1,6 @@
 # D5 spike: the Caminos to Santiago and the Tour du Mont Blanc
 
-Run locally on 2026-12-29 against Geofabrik extracts from that day (OSM data up to 2026-12-28) and Copernicus GLO-30, with the production code in `pipelines/routes` and `pipelines/places`. Nothing was written to remote D1 or R2. The only remote call was one read-only `wrangler d1 list`, to count the account's databases. The full tables are in [`output/`](./output/), and how to re-run them is [at the end](#how-to-re-run).
+Run locally on 2026-12-29 against Geofabrik extracts from that day (OSM data up to 2026-12-28) and Copernicus GLO-30, with the production code in `pipelines/routes` and `pipelines/places`. Nothing was written to remote D1 or R2. The only remote call was one read-only `wrangler d1 list`, to count the account's databases. The one-off `data-spike/d5/` scripts and raw output tables have since been retired (preserved in git history).
 
 ## Recommendations
 
@@ -120,7 +120,7 @@ Each peaks at 1.7–2.4 GB of memory. France is the largest download. Deleting e
 
 ## 3. Joining quality
 
-From the production `routes-import` code, configured routes only ([`output/routes.md`](./output/routes.md) has every stage and variant, and [`output/gaps.md`](./output/gaps.md) every hole).
+From the production `routes-import` code, configured routes only (detailed per-stage/variant tables `routes.md` and `gaps.md` were generated in the spike).
 
 | Route | Walked km | Pieces | Holes | Ends vs configured | Published km | Diff | Countries |
 |---|---|---|---|---|---|---|---|
@@ -135,7 +135,7 @@ From the production `routes-import` code, configured routes only ([`output/route
 
 The Norte and the coastal Portugués had to be cut to their official starts to compare against Gronze; the cut points are 177 m and 28 m from Irún and Porto.
 
-**Ascent** (Copernicus GLO-30 at 25 m, threshold of 3 m; [`output/climb.md`](./output/climb.md) also has 2, 5, 8 and 10 m):
+**Ascent** (Copernicus GLO-30 at 25 m, threshold of 3 m; 2, 5, 8 and 10 m were also compared in the spike's `climb.md`):
 
 | Route | 3 m (ours) | 10 m | Published | Ours vs published |
 |---|---|---|---|---|
@@ -146,7 +146,7 @@ The Norte and the coastal Portugués had to be cut to their official starts to c
 | Fisterra–Muxía | 2,921 | 2,192 | 2,166 (Gronze, Santiago → Muxía + Muxía → Fisterra) | +35% |
 | Tour du Mont Blanc | 10,778 | 9,797 | 10,000 official, 10,080 Cicerone | +8% / +7% |
 
-Our 3 m threshold matched LDWA within 1.5% (median) on the UK pilot (`data-spike/FINDINGS.md` §3). Here it runs well above Gronze on the Caminos, which pass through towns, eucalyptus and oak (Copernicus is a surface model and counts trees and buildings). On the open Alpine TMB, it's within 8% of the official figure. Gronze doesn't say how it measures ascent, and its stage figures may be smoothed. A 10 m threshold matches Gronze within ±5% on four of the five comparable Caminos, but that is fitting to one source again. The UK showed that 5 m already under-counts by 9.4% against LDWA. Hold the threshold until we can test it against recorded GPS tracks.
+Our 3 m threshold matched LDWA within 1.5% (median) on the UK pilot ([`phase-0-spike-findings.md`](./phase-0-spike-findings.md) §3). Here it runs well above Gronze on the Caminos, which pass through towns, eucalyptus and oak (Copernicus is a surface model and counts trees and buildings). On the open Alpine TMB, it's within 8% of the official figure. Gronze doesn't say how it measures ascent, and its stage figures may be smoothed. A 10 m threshold matches Gronze within ±5% on four of the five comparable Caminos, but that is fitting to one source again. The UK showed that 5 m already under-counts by 9.4% against LDWA. Hold the threshold until we can test it against recorded GPS tracks.
 
 **Routes that need overrides** (none are built yet):
 
@@ -166,7 +166,7 @@ Our 3 m threshold matched LDWA within 1.5% (median) on the UK pilot (`data-spike
 
 ## 4. Places along each route (within 2 km)
 
-From the production categories, on the 12 regional extracts. The full summary, with tag counts, is in [`output/places-along-routes.json`](./output/places-along-routes.json).
+From the production categories, on the 12 regional extracts (full tag counts were recorded in `places-along-routes.json` in the spike).
 
 | Route | Campsite | Bothy | Hut | Hostel | Guesthouse | Hotel | Places to stay | With a website | With a phone | Water | Shop | Pub | Cafe |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -320,27 +320,5 @@ Nothing else is UK-specific: no time zone, currency or phone formatting, and the
 4. **The Norte and the Primitivo** end in OSM where they join the Francés (at Arzúa and Melide, 39 and 53 km from Santiago). Show them as in OSM, with "joins the Camino Francés at …", or append the Francés's last stretch so the distance runs to Santiago?
 5. **Ascent outside the UK** comes out 20–35% above Gronze on the Caminos. Keep the 3 m rule, which matched LDWA in the UK, and show the figure as approximate, or look for GPS tracks to recalibrate?
 6. **Variants:** import the Norte's 19 unnamed variants (named from their `from`/`to` tags), or only named ones? And which Caminos have official variants you care about (Francés: Valcarlos, Samos; Primitivo: Hospitales)?
-
-## How to re-run
-
-The scripts reuse the production pipelines: `pipelines/routes` and `pipelines/places` must be synced with `uv sync`.
-
-```sh
-# Downloads go to ~/.cache/hiking-data/osm/. A seed run fetches the routes' extracts and Copernicus tiles:
-cd pipelines/routes
-uv run routes-import --config international-routes.json --target seed --seed-dir /tmp/d5-seed
-
-# §1 and §3: relation trees, the join report (routes.md, gaps.md, climb.md, lines.geojson)
-uv run python -I ../../data-spike/d5/relations.py tree 124456 ~/.cache/hiking-data/work/route-relations-*.osm.pbf
-uv run python -I ../../data-spike/d5/routes_report.py international-routes.json /tmp/d5-report
-
-# §4: places within 2 km of each route, from the regional extracts
-cd ../places
-uv run --with pyproj python -I ../../data-spike/d5/places_along_routes.py /tmp/d5-report/lines.geojson /tmp/d5-places \
-  ~/.cache/hiking-data/osm/{portugal,galicia,asturias,cantabria,pais-vasco,navarra,la-rioja,castilla-y-leon,aquitaine,rhone-alpes,nord-ovest,switzerland}-latest.osm.pbf
-
-# §5: one whole country (download europe/<country>/<country>-latest.osm.pbf first)
-uv run python -I ../../data-spike/d5/places_volume.py es europe/spain ~/.cache/hiking-data/osm/spain-latest.osm.pbf /tmp/es.json
-```
 
 Data © OpenStreetMap contributors (ODbL). Elevation produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA. Published figures from gronze.com, caminodesantiago.gal (Xunta de Galicia), the FEAACS, Cicerone and autourdumontblanc.com, used for comparison only.

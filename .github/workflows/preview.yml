@@ -12,8 +12,8 @@ permissions:
   packages: read # the shared sign-in client, from GitHub Packages (.github/actions/setup)
 
 jobs:
-  deploy-preview:
-    name: Deploy PR preview
+  migrate-preview:
+    name: Migrate preview databases
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository
       && github.event.pull_request.user.login != 'dependabot[bot]'
@@ -25,8 +25,39 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
-      # Shared by both jobs, so a newer push, removing the label or closing the PR cancels a deploy in flight. Events
-      # that leave the preview alone (other labels, pushes to unlabelled PRs) skip both jobs, so they cancel nothing.
+      # All PR previews share the hiking-preview-* D1 databases: serialise migrations across PRs and never cancel one
+      # mid-migration.
+      group: preview-d1-migrations
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/require-cloudflare-token
+      - uses: ./.github/actions/setup
+      - run: pnpm db:migrate:preview
+
+  deploy-preview:
+    name: Deploy PR preview
+    needs: migrate-preview
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login != 'dependabot[bot]'
+      && (
+        (github.event.action == 'labeled' && github.event.label.name == 'preview')
+        || (contains(fromJSON('["opened", "reopened", "synchronize"]'), github.event.action)
+          && contains(github.event.pull_request.labels.*.name, 'preview'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      # Shared with delete-preview, so a newer push, removing the label or closing the PR cancels a deploy in flight
+      # (without cancelling D1 migrations, which already finished in migrate-preview).
       group: pr-preview-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     permissions:
@@ -38,17 +69,36 @@ jobs:
       PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
-      - uses: actions/checkout@v7
+      # Guard against a PR being closed or unlabelled while migrate-preview was running, so a stale deploy never
+      # recreates a preview that delete-preview already removed.
+      - id: still-active
+        name: Check the PR is still open with the preview label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq 'select(.state == "open" and any(.labels[]; .name == "preview"))' | grep -q .; then
+            echo "active=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "PR #$PR_NUMBER is closed or no longer has the preview label; skipping deploy."
+            echo "active=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.still-active.outputs.active == 'true'
         with:
           persist-credentials: false
       - uses: ./.github/actions/require-cloudflare-token
+        if: steps.still-active.outputs.active == 'true'
       - uses: ./.github/actions/setup
-      - run: pnpm db:migrate:preview
-      - run: pnpm build
+        if: steps.still-active.outputs.active == 'true'
+      - if: steps.still-active.outputs.active == 'true'
+        run: pnpm build
         env:
           APP_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
       - id: deploy
         name: Deploy preview
+        if: steps.still-active.outputs.active == 'true'
         env:
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.ndjson
         run: |
@@ -56,6 +106,7 @@ jobs:
           url=$(jq -er 'select(.type == "preview") | .preview_urls[0]' "$WRANGLER_OUTPUT_FILE_PATH")
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Comment the preview URL on the PR
+        if: steps.still-active.outputs.active == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -88,7 +139,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/require-cloudflare-token
