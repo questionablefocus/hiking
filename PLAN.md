@@ -520,7 +520,7 @@ Plans become something you make signed in, keep editing at one link, and can wor
     - [ ] The next step kept in view: "Save and share this plan" (planner) or the save status and "Done" (editor) in a bar at the panel's foot, part of the panel's layout so it stays put when a phone's keyboard opens. Days and km a day come first; "Stretch and direction" and "Places near each night" fold away, each saying what's chosen; the profile follows them; downloads and printing fold into "Download GPX or print". Who can see a saved plan is said on its page. *(PR #203)*
     - [x] The days as short rows ("Day 1 · 23.4 km", climb, time, starred places) that open to the day's profile, moving its end, the night's places and a rest day. Places are looked up only for opened days, so the lookups get no dearer. *(PR #204)*
     - [x] The saved plan page: "Copy link" and "Edit plan" first, with who can see it and where it's kept in one line, and "Invite people to edit" (saying who's on it), downloads and deleting or leaving folded away. *(PR #205)*
-    - [ ] The profile's day numbers only where they fit, on long trips.
+    - [x] The profile's night numbers only where they fit, on long trips: every 2nd, 5th, 10th… night, at least 24 px apart, with the bands shading that many days at a time. *(PR #206)*
     - [ ] Trips over 14 days grouped into closed blocks of ten days ("Days 11 to 20 · 231 km · 3 starred"), which open to their rows.
   - [ ] Delete the `a11-screenshots` branch once its PR images aren't needed.
 

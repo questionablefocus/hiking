@@ -73,6 +73,20 @@ test("on a long trip, places are looked up only for the days opened", async ({ p
   expect(await pageScroll(page)).toBe(0);
 });
 
+test("on a long trip, the profile numbers only as many nights as fit, evenly spaced", async ({ page }) => {
+  await planWholeTrail(page);
+
+  const nightNumbers = page.getByTestId("elevation-profile-days").locator("text");
+  const numbers = (await nightNumbers.allTextContents()).map(Number);
+  expect(numbers.length).toBeGreaterThan(2);
+  expect(numbers.length, "every night numbered, running into each other").toBeLessThan(20);
+  const step = numbers[0];
+  expect(numbers).toEqual(numbers.map((_, index) => step * (index + 1)));
+  const lefts = await nightNumbers.evaluateAll((texts) => texts.map((text) => text.getBoundingClientRect().left));
+  const gaps = lefts.slice(1).map((left, index) => left - lefts[index]);
+  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(20);
+});
+
 test("a 150-day plan saves, and its page lists every day", async ({ page, isMobile }) => {
   test.skip(isMobile, "saving is the same on every device; the phone tests above cover the itinerary");
   await planWholeTrail(page);
