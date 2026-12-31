@@ -86,56 +86,61 @@ function SaveStatus({ status, planId }: { status: AutosaveStatus; planId: string
   return status.isRetrying ? `${status.message} Trying again soon.` : status.message;
 }
 
-interface EditorHeadingProps {
-  planId: string;
-  savedAt: string;
-  routeName: string;
-  plan: TripPlanState;
-  viewer: Viewer;
-  label: string | null;
-}
-
-/**
- * The plan's title and facts, whether its changes are saved (`status`), and the way back to its page once done (which
- * waits for the changes to be saved: `useLeaveGuard`).
- */
-function EditorHeadingFrame({
-  planId,
+/** The plan's label (whose it is, and whether others see your changes), title and facts. */
+function EditorHeading({
   routeName,
   plan,
   viewer,
   label,
-  status,
-}: EditorHeadingProps & { status: ReactNode }) {
+}: {
+  routeName: string;
+  plan: TripPlanState;
+  viewer: Viewer;
+  label: string | null;
+}) {
   const [units] = useDistanceUnits();
-  const navigate = useNavigate();
   return (
     <>
       <PlanLabel label={label} viewer={viewer} />
       <h2 className="text-2xl font-bold text-stone-900">{tripTitle(plan.days, routeName)}</h2>
       <p className="text-sm text-stone-700">{formatTripSummary(plan.days, units)}</p>
-      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <output aria-live="polite" className="text-sm text-stone-700">
-          {status}
-        </output>
-        <button
-          type="button"
-          onClick={() => navigate(`/plans/${planId}`)}
-          className={`${PRIMARY_BUTTON_CLASS_NAME} min-w-24`}
-        >
-          Done
-        </button>
-      </div>
     </>
   );
 }
 
+interface EditorFooterProps {
+  planId: string;
+  savedAt: string;
+  plan: TripPlanState;
+}
+
+/**
+ * Kept in view at the panel's foot: whether the plan's changes are saved (`status`), or who else is here, and the way
+ * back to its page once done (which waits for the changes to be saved: `useLeaveGuard`).
+ */
+function EditorFooterFrame({ planId, status }: { planId: string; status: ReactNode }) {
+  const navigate = useNavigate();
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <output aria-live="polite" className="text-sm text-stone-700">
+        {status}
+      </output>
+      <button
+        type="button"
+        onClick={() => navigate(`/plans/${planId}`)}
+        className={`${PRIMARY_BUTTON_CLASS_NAME} min-w-24 shrink-0`}
+      >
+        Done
+      </button>
+    </div>
+  );
+}
+
 /** A plan of the owner's alone: each change saved to its link a moment after it's made. */
-function SavingEditorHeading(props: EditorHeadingProps) {
-  const { plan, planId, savedAt } = props;
+function SavingEditorFooter({ plan, planId, savedAt }: EditorFooterProps) {
   const content = useMemo(() => ({ inputs: plan.inputs, starred: plan.starred }), [plan.inputs, plan.starred]);
   const { status } = usePlanAutosave(planId, savedAt, content);
-  return <EditorHeadingFrame {...props} status={<SaveStatus status={status} planId={planId} />} />;
+  return <EditorFooterFrame planId={planId} status={<SaveStatus status={status} planId={planId} />} />;
 }
 
 /** "Alex", "Alex and Sam", "Alex, Sam and Kim". */
@@ -160,14 +165,14 @@ function liveStatusText(status: LiveStatus): string {
 }
 
 /** A plan with others on it: edited live, together, and saved by its room (A10d). */
-function LiveEditorHeading(props: EditorHeadingProps) {
-  const { status } = useLivePlan(props.planId, props.plan);
-  return <EditorHeadingFrame {...props} status={liveStatusText(status)} />;
+function LiveEditorFooter({ plan, planId }: EditorFooterProps) {
+  const { status } = useLivePlan(planId, plan);
+  return <EditorFooterFrame planId={planId} status={liveStatusText(status)} />;
 }
 
 export default function PlanEditor() {
   const { id, route, startingPlan, savedAt, isLive, viewer, label, pageUrl } = useLoaderData<typeof loader>();
-  const EditorHeading = isLive ? LiveEditorHeading : SavingEditorHeading;
+  const EditorFooter = isLive ? LiveEditorFooter : SavingEditorFooter;
   return (
     <TripPlanner
       key={id}
@@ -176,14 +181,7 @@ export default function PlanEditor() {
       pageUrl={pageUrl}
       renderHeading={(plan) =>
         plan ? (
-          <EditorHeading
-            planId={id}
-            savedAt={savedAt}
-            routeName={route.name}
-            plan={plan}
-            viewer={viewer}
-            label={label}
-          />
+          <EditorHeading routeName={route.name} plan={plan} viewer={viewer} label={label} />
         ) : (
           <>
             <PlanLabel label={label} viewer={viewer} />
@@ -191,6 +189,7 @@ export default function PlanEditor() {
           </>
         )
       }
+      renderFooter={(plan) => <EditorFooter planId={id} savedAt={savedAt} plan={plan} />}
     />
   );
 }

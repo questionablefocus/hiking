@@ -20,12 +20,10 @@ async function saveAPlan(page: Page): Promise<string> {
 test("a plan saved while signed in is found in My plans, and its owner can delete it", async ({ page }) => {
   await page.goto(PLANNER);
   await expect(accountMenu(page)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Save and share" })).toContainText(
-    "It's kept in My plans, and you can keep changing it at the same link.",
-  );
 
   const planPath = await saveAPlan(page);
   await expect(page.getByText("In My plans")).toBeVisible();
+  await expect(page.getByText("Anyone with the link can see this plan.")).toBeVisible();
 
   await accountMenu(page).click();
   await page.getByRole("banner").getByRole("link", { name: "My plans" }).click();

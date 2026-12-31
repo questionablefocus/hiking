@@ -42,20 +42,6 @@ function loadTurnstile(): Promise<TurnstileApi> {
   return turnstileScript;
 }
 
-/**
- * What happens to a saved plan: anyone with the link can see it. Signed in, it's kept in My plans, and its owner can
- * keep changing it at the same link; signed out (only where signing in is off), it can't be changed.
- */
-function AboutSavedPlans({ signedIn }: { signedIn: boolean }) {
-  return (
-    <p className="text-xs text-stone-600">
-      {signedIn
-        ? "Anyone with the link can see the plan. It's kept in My plans, and you can keep changing it at the same link."
-        : "Anyone with the link can see the plan. A saved plan can't be changed: editing it saves a new copy."}
-    </p>
-  );
-}
-
 /** Signing in again, to come back to the planner, which starts from the trip kept as a draft. */
 function SignInAgain() {
   const { pathname, search } = useLocation();
@@ -110,7 +96,8 @@ function TurnstileCheck({
 
 /**
  * Saves the plan (its days and the places starred, as snapshots) behind an unguessable link, then opens the saved
- * plan's summary page. Someone signed in saves straight away; someone signed out (only where signing in is off) first
+ * plan's summary page, which says who can see it. Kept in view at the panel's foot, so its messages come first and the
+ * button stays at the bottom. Someone signed in saves straight away; someone signed out (only where signing in is off) first
  * passes a Cloudflare Turnstile check that they aren't a robot.
  */
 export function SavePlan({
@@ -152,7 +139,20 @@ export function SavePlan({
   }
 
   return (
-    <section aria-label="Save and share" className="space-y-2 print:hidden">
+    <section aria-label="Save and share">
+      <output aria-live="polite" className="block text-sm text-stone-700 empty:hidden">
+        {state.step === "checking" && "Checking you're not a robot…"}
+        {state.step === "saving" && "Saving…"}
+        {(state.step === "failed" || state.step === "signed-out") && state.message}
+      </output>
+      {state.step === "signed-out" && <SignInAgain />}
+      {state.step === "checking" && (
+        <TurnstileCheck
+          siteKey={turnstileSiteKey}
+          onToken={save}
+          onError={() => setState({ step: "failed", message: "The robot check didn't work. Please try again." })}
+        />
+      )}
       {state.step === "idle" || state.step === "failed" || state.step === "signed-out" ? (
         <button
           type="button"
@@ -162,20 +162,6 @@ export function SavePlan({
           Save and share this plan
         </button>
       ) : null}
-      {state.step === "checking" && (
-        <TurnstileCheck
-          siteKey={turnstileSiteKey}
-          onToken={save}
-          onError={() => setState({ step: "failed", message: "The robot check didn't work. Please try again." })}
-        />
-      )}
-      <output aria-live="polite" className="block text-sm text-stone-700">
-        {state.step === "checking" && "Checking you're not a robot…"}
-        {state.step === "saving" && "Saving…"}
-        {(state.step === "failed" || state.step === "signed-out") && state.message}
-      </output>
-      {state.step === "signed-out" && <SignInAgain />}
-      <AboutSavedPlans signedIn={signedIn} />
     </section>
   );
 }

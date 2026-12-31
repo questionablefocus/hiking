@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { signInAsNewAccount } from "./support/accounts.ts";
+import { openFold } from "./support/planner.ts";
 
 test.beforeEach(async ({ page }) => {
   await signInAsNewAccount(page);
@@ -54,6 +55,7 @@ test("on a long trip, places are looked up a screenful of nights at a time", asy
   });
   await planWholeTrail(page);
 
+  await openFold(page, "Places near each night");
   await page.getByRole("region", { name: "Trip settings" }).getByRole("button", { name: "Campsites" }).click();
   await day(page, 1).scrollIntoViewIfNeeded();
   await expect.poll(() => placesRequests.length).toBeGreaterThan(0);

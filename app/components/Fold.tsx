@@ -29,18 +29,20 @@ function useOpenForPrinting() {
 }
 
 /**
- * A part of the route page folded away behind its title, so the page stays short: closed until someone opens it,
- * and open on paper. `count` says how many things are inside without opening it.
+ * Something folded away behind its title, so the page stays short: closed until someone opens it, and open on paper.
+ * `count` says how many things are inside, and `detail` what's chosen there, without opening it.
  */
-export function FoldedRouteSection({
+export function Fold({
   title,
   count,
+  detail,
   section,
   children,
 }: {
   title: string;
   count?: number;
-  /** Which section it is, for someone who hides it in settings; always shown if not given. */
+  detail?: string;
+  /** Which route page section it is, for someone who hides it in settings; always shown if not given. */
   section?: RouteSection;
   children: ReactNode;
 }) {
@@ -51,14 +53,16 @@ export function FoldedRouteSection({
       {...(section && routeSectionAttribute(section))}
       className="group -mx-4 border-t border-stone-200 px-4"
     >
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 focus-visible:outline-2 focus-visible:outline-accent-600 [&::-webkit-details-marker]:hidden">
+      {/* A grid rather than a wrapper, as a summary holds only text and headings. */}
+      <summary className="grid min-h-12 cursor-pointer list-none grid-cols-[1fr_auto] content-center items-center gap-x-3 py-1 focus-visible:outline-2 focus-visible:outline-accent-600 [&::-webkit-details-marker]:hidden">
         <h3 className="font-semibold text-stone-900">{title}</h3>
-        <span className="flex items-center gap-2 text-sm text-stone-600">
+        <span className="row-span-2 flex items-center gap-2 text-sm text-stone-600">
           {count}
           <span aria-hidden="true" className="transition-transform group-open:rotate-90 print:hidden">
             ›
           </span>
         </span>
+        {detail && <span className="text-sm text-stone-600">{detail}</span>}
       </summary>
       <div className="pb-4">{children}</div>
     </details>

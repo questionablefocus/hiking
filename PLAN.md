@@ -515,12 +515,18 @@ Plans become something you make signed in, keep editing at one link, and can wor
 - [ ] **A11c Follow-ups and a calmer planner** *(the user's brief, 2026-12-31)*: the planner (`/routes/:slug/plan` and the plan editor) gets the route page's declutter: one clear next step at a time, less scrolling on phones.
   - [x] Picking a stretch plans it at your usual distance a day (or in the route's recommended days for that stretch), instead of keeping the day count. Walking it the other way still keeps the days. *(PR #199)*
   - [x] The planner's save and editor buttons use the shared button styles (`app/components/button-styles.ts`), as do the plan pages, the route page and the home list: filled for the next step, outlined for others, red for what can't be undone, and links for small actions, all 44 px tall with a keyboard focus ring. *(PR #201)*
-  - [ ] A planner audit (long and short routes, a saved plan; mobile and desktop), agreed before building.
-  - [ ] The agreed declutter.
+  - [x] Planner audit agreed (2026-12-31; screenshots on the `a11c-screenshots` branch, `audit/`). On a phone the planner was 4,187 px long for the South Downs Way and 81,586 px for the Pacific Crest Trail, with "Save and share" last. Agreed: set the pace (days and km a day first, with stretch and direction and the places near each night folded behind what's chosen), review the days (each a short row that opens), and save or share from a bar kept at the panel's foot.
+  - [ ] The agreed declutter, in small PRs:
+    - [ ] The next step kept in view: "Save and share this plan" (planner) or the save status and "Done" (editor) in a bar at the panel's foot, part of the panel's layout so it stays put when a phone's keyboard opens. Days and km a day come first; "Stretch and direction" and "Places near each night" fold away, each saying what's chosen; the profile follows them; downloads and printing fold into "Download GPX or print". Who can see a saved plan is said on its page. *(PR #202)*
+    - [ ] The days as short rows ("Day 1 · 23.4 km", climb, time, starred places) that open to the day's profile, moving its end, the night's places and a rest day. Places are looked up only for opened days, so the lookups get no dearer.
+    - [ ] The saved plan page: "Copy link" and "Edit plan" first, with "Invite people to edit", downloads and deleting folded away.
+    - [ ] The profile's day numbers only where they fit, on long trips.
+    - [ ] Trips over 14 days grouped into closed blocks of ten days ("Days 11 to 20 · 231 km · 3 starred"), which open to their rows.
   - [ ] Delete the `a11-screenshots` branch once its PR images aren't needed.
 
 ### Later
 - **Places filtering:** richer filters (price, facilities, opening times).
+- **A start date for a plan**, so its days read as dates (A11c audit: not asked for yet).
 - **Wild-camping guidance** per area.
 - **Map performance:** a route overlay as PMTiles once GeoJSON gets too heavy. Hillshade and terrain.
 - **Precompute and cache** places-near-route and other slow queries, once the UX settles.
@@ -644,4 +650,5 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | **The map's credits stay on its face on phones** (PLAN 1.12: visible without interaction), as one or two short lines with every licence credit, not MapLibre's compact button, which hides them after the first drag. | 2026-12-31 |
 | — | **The place types shown are a setting** (A11), replacing A9c's remembered types: chosen on `/settings` for every route, signed in or not. The planner starts from them; switching kinds in the planner is for that plan alone. | 2026-12-31 |
 | — | **Planner defaults are their own settings**: the days a new plan starts with (each route's recommended days, or a usual distance a day, 5 to 60 km) and the places near each night, apart from the places along routes (none until chosen). They use the places' distance. A saved plan keeps its own. | 2026-12-31 |
+| — | **The planner's layout** (A11c audit): one next step at a time. The pace (days and km a day) first, with the stretch and direction and the places near each night folded behind what's chosen; then the days as short rows that open; and saving, or the editor's status and "Done", in a bar kept at the panel's foot. The places distance stays in the places fold, per plan. Places are looked up only for opened days. No start date. | 2026-12-31 |
 | — | **No units switch in the planner**: units live in settings. Leaving the planner unsaved loses the plan today (as "Route books" did); A10 keeps an unsaved draft per route. | 2026-12-31 |
