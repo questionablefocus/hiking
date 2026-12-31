@@ -223,6 +223,12 @@ test("a stretch is planned in the route's recommended days for that stretch, whe
   await expect(days).toHaveValue("7");
 });
 
+test("the profile numbers every night of a short trip", async ({ page }) => {
+  await openPlanner(page);
+
+  await expect(page.getByTestId("elevation-profile-days").locator("text")).toHaveText(["1", "2", "3", "4", "5", "6"]);
+});
+
 test("the map shows each day's stretch and the nights between them", async ({ page }) => {
   await openPlanner(page);
 
