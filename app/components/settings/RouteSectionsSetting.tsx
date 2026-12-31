@@ -25,9 +25,10 @@ export function RouteSectionsSetting() {
               {ROUTE_SECTION_LABELS[section]}
               <input
                 type="checkbox"
+                // A native checkbox carries its checked state; aria-checked would only repeat it.
+                // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props
                 role="switch"
                 checked={!hiddenRouteSections.includes(section)}
-                aria-checked={!hiddenRouteSections.includes(section)}
                 onChange={(event) => setShown(section, event.target.checked)}
                 className="peer sr-only"
               />

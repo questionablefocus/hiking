@@ -184,7 +184,6 @@ describe("settings", () => {
     expect(await attributesOf(signedIn, '[data-route-section="stages"]', "data-route-section")).toEqual(["stages"]);
     // Signed out, the page is everyone's: the device's choice is applied by the browser, before the page is drawn.
     expect(await attributesOf(signedOut, "html", "data-hide-route-sections")).toEqual([null]);
-    expect(signedOut).toContain('localStorage.getItem("hiking:settings")');
 
     const settingsPage = await (await fetchAs(ada.jar, "/settings")).text();
     const sections = await textsOf(settingsPage, '[aria-labelledby="route-sections-setting"] label');

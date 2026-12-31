@@ -13,6 +13,7 @@ import {
   RESUPPLY_RADIUS_M,
 } from "~/lib/place-data";
 import type { PlacesStretch } from "~/lib/places-stretches";
+import { routeSectionAttribute } from "~/lib/route-sections";
 import type { PlacesAlongRoute as PlacesState } from "~/lib/use-places-along-route";
 import { useKnowsChosenSettings } from "~/lib/use-settings";
 import { isWebLink } from "~/lib/web-links";
@@ -266,7 +267,7 @@ export function PlacesAlongRouteSection({
   const [units] = useDistanceUnits();
 
   return (
-    <section aria-label="Places along the route" data-route-section="places" className="space-y-3">
+    <section aria-label="Places along the route" {...routeSectionAttribute("places")} className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-semibold text-stone-900">Places along the route</h3>
         {state.chosenCategories.length > 0 && (

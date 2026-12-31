@@ -233,3 +233,36 @@ test("sections hidden on this device are hidden before the page is drawn, not af
   await expect(page.locator("summary").filter({ hasText: /^Stages/ })).toBeHidden();
   await expect(page.locator("summary").filter({ hasText: /^More about the route/ })).toBeVisible();
 });
+
+test("switching off a route page's places means none: not listed, not looked up and not on the map", async ({
+  page,
+}) => {
+  const placesRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/places?")) placesRequests.push(request.url());
+  });
+  await haveChosenSettings(page, { placeCategories: ["campsite"], hiddenRouteSections: ["places"] });
+
+  await page.goto("/routes/south-downs-way");
+
+  await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "1", { timeout: 20_000 });
+  await expect(page.getByRole("region", { name: "Places along the route" })).toBeHidden();
+  await expect(page.getByTestId("map")).toHaveAttribute("data-places", "0");
+  expect(placesRequests).toEqual([]);
+});
+
+test("a signed-in person's account wins over what this device hid", async ({ page }) => {
+  // This device keeps the stages hidden on every load, as another device of theirs might.
+  await haveChosenSettings(page, { hiddenRouteSections: ["stages"] });
+  const keptWithAccount = page.waitForResponse("**/api/preferences/settings");
+  await signInAsNewAccount(page);
+  await page.goto("/settings");
+  await keptWithAccount;
+
+  const savedShown = page.waitForResponse("**/api/preferences/settings");
+  await page.getByRole("region", { name: "Route pages show" }).getByText("Stages").click();
+  await savedShown;
+  await page.goto("/routes/west-highland-way");
+
+  await expect(page.locator("summary").filter({ hasText: /^Stages/ })).toBeVisible();
+});

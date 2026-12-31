@@ -22,6 +22,7 @@ import { difficultyLabel, surfaceLabel } from "~/lib/osm-tag-labels";
 import { placesStretchesOf } from "~/lib/places-stretches";
 import type { ParentLink, RouteDetail } from "~/lib/route-data";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
+import { routeSectionAttribute } from "~/lib/route-sections";
 import { findRouteBySlug } from "~/lib/routes.server";
 import { usePlacesAlongRoute } from "~/lib/use-places-along-route";
 import { useRouteLines } from "~/lib/use-route-lines";
@@ -139,7 +140,7 @@ function ElevationProfileSection({
   onHighlight: (distanceM: number | null) => void;
 }) {
   return (
-    <section aria-label="Elevation profile" data-route-section="elevationProfile" className="space-y-2">
+    <section aria-label="Elevation profile" {...routeSectionAttribute("elevationProfile")} className="space-y-2">
       <h3 className="font-semibold text-stone-900">Elevation profile</h3>
       {routeProfile ? (
         <ElevationProfileChart

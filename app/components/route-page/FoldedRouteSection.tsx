@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 
-import type { RouteSection } from "~/lib/route-sections";
+import { type RouteSection, routeSectionAttribute } from "~/lib/route-sections";
 
 /**
  * Opens a fold for printing, so the paper has what's inside it, and closes it again afterwards if it was closed.
@@ -46,7 +46,11 @@ export function FoldedRouteSection({
 }) {
   const foldRef = useOpenForPrinting();
   return (
-    <details ref={foldRef} data-route-section={section} className="group -mx-4 border-t border-stone-200 px-4">
+    <details
+      ref={foldRef}
+      {...(section && routeSectionAttribute(section))}
+      className="group -mx-4 border-t border-stone-200 px-4"
+    >
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 focus-visible:outline-2 focus-visible:outline-accent-600 [&::-webkit-details-marker]:hidden">
         <h3 className="font-semibold text-stone-900">{title}</h3>
         <span className="flex items-center gap-2 text-sm text-stone-600">

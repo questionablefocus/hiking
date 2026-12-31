@@ -47,14 +47,3 @@ body {
     left: 0;
   }
 }
-
-/* Route page sections someone has hidden in settings (app/lib/route-sections.ts), set on <html> before the page is
-   drawn. */
-[data-hide-route-sections~="elevationProfile"] [data-route-section="elevationProfile"],
-[data-hide-route-sections~="terrain"] [data-route-section="terrain"],
-[data-hide-route-sections~="stages"] [data-route-section="stages"],
-[data-hide-route-sections~="alternatives"] [data-route-section="alternatives"],
-[data-hide-route-sections~="places"] [data-route-section="places"],
-[data-hide-route-sections~="linksAndData"] [data-route-section="linksAndData"] {
-  display: none;
-}
