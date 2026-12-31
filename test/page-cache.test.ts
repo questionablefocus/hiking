@@ -6,7 +6,7 @@ import { forgetCached } from "~/lib/edge-cache.server";
 
 import { CookieJar, fetchAs, signIn } from "./support/accounts";
 import { submitAdminForm } from "./support/admin";
-import { textOf } from "./support/html";
+import { attributesOf, textOf } from "./support/html";
 import { insertBook } from "./support/route-books";
 
 beforeAll(() => {
@@ -110,6 +110,17 @@ describe("pages served from the edge cache", () => {
 
     expect(books.cache).toBe("miss");
     expect(books.body).toContain("Just published");
+  });
+
+  it("never sends a visitor's sign-in back to the address of whoever filled the cache", async () => {
+    const firstVisit = await fetchPage("/routes/pennine-way?utm_source=someone-else");
+    const nextVisit = await fetchPage("/routes/pennine-way");
+
+    expect(firstVisit.cache).toBe("miss");
+    expect(nextVisit.cache).toBe("hit");
+    expect(await attributesOf(nextVisit.body, "header a[href^='/auth/sign-in']", "href")).toEqual([
+      "/auth/sign-in?return_to=%2Froutes%2Fpennine-way",
+    ]);
   });
 
   it("never caches the API (regardless of case), or a page that isn't found", async () => {
