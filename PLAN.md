@@ -484,7 +484,7 @@ The user decides; the app shows the options.
 - [x] CI: changes to `config/` run the app and routes checks. *(PR #170)*
 
 **A9. Accounts** *(the shared Questionable Focus sign-in at `auth.questionablefocus.com`)*
-Signing in is optional: everything works anonymously, as before.
+Signing in is optional for browsing. From A10, making and editing plans needs an account.
 - [x] **A9a Sign-in:** the client, `/auth/sign-in`, `/auth/callback` and `/auth/sign-out`, the header's "Sign in" and account menu ("Sign out", "Sign out of all apps"), and the page cache skipped for signed-in requests. Off in production until go-live, and on PR previews.
 - [x] **A9b "My plans":** a plan saved while signed in belongs to the account (`session.accountId`), and "My plans" lists them. Share links keep working for anyone. Anonymous plans can't be claimed; a signed-in person opening someone else's plan can "Save a copy to My plans". The owner can delete a plan, after a confirmation tick.
 - [x] **A9c Remembered place types** (A3.1): the place types a signed-in person switches on are remembered per account, on any device.
@@ -493,6 +493,17 @@ Signing in is optional: everything works anonymously, as before.
   2. In a hiking PR: set production's `AUTH_ISSUER` in `wrangler.jsonc` to `https://auth.questionablefocus.com` (previews stay empty) and add `HIKING_CLIENT_SECRET` to `secrets.required`. Then remove `HIKING_CLIENT_SECRET` from `app/env.d.ts` (`wrangler types` declares it), and `LOCAL_HIKING_CLIENT_SECRET` can go: `.dev.vars` sets `HIKING_CLIENT_SECRET` itself, as a declared secret. Update the deployed-config test in `test/sign-in.test.ts`.
   3. Merge only after step 1: a required secret that isn't set fails the deploy. The deploy is a new version, so the page cache starts afresh and every signed-out page gets its "Sign in".
   4. Check on production: sign in from a route page, come back to it, sign out, and "Sign out of all apps".
+
+**A10. Plans with accounts** *(the user's brief, 2026-12-31)*
+Plans become something you make signed in, keep editing at one link, and can work on with others. The sign-in rules switch on with A9's go-live; until then production keeps today's anonymous saving.
+- [ ] **A10a Sign in to plan:** "Plan a trip" asks signed-out people to sign in before the planner opens, and brings them back to it. A shared plan's link still opens read-only for anyone; "Save a copy" asks them to sign in. Existing anonymous plans stay readable and can be copied, never claimed.
+- [ ] **A10b Edit in place:** the owner opens their plan at `/plans/:id` and edits and saves it there. The link never changes, so it can be shared once. Anyone else sees it read-only, with "Save a copy to My plans", which opens their own copy for editing. Shared links show the latest save (no stale page cache).
+- [ ] **A10c Collaborators:** the owner copies an "invite to edit" link and sends it however they like; whoever opens it signs in and joins. The owner can turn the link off or make a new one, and remove people; collaborators can leave. "My plans" lists "Shared with me" separately. Every plan page says plainly which it is: "Your plan", "Shared with you by <name>: everyone on it sees your changes", or "Your copy of <name>'s plan". Names come from the sign-in, never emails.
+- [ ] **A10d Live co-editing:** collaborators see each other's changes as they're made, and who else is there. A Durable Object per open plan, with WebSocket hibernation, keeps it on the free plan; D1 stays the plan's record. A spike checks the free-plan limits first.
+
+**A11. Settings and a calmer route page** *(the user's brief, 2026-12-31)*
+- [ ] **A11a Settings page** (`/settings`): km or miles (moved out of the header), the place types shown along routes (A9c's remembered types; the chips leave the route page), planner defaults (distance a day, places near each night) and which route page sections show. Stored on the account when signed in, otherwise on the device, without breaking the page cache.
+- [ ] **A11b Calmer route page, mobile first:** one clear next step ("Plan a trip"), less scrolling and fewer elements, with details folded away or moved to settings. A mobile audit with before and after screenshots, agreed before building.
 
 ### Later
 - **Places filtering:** richer filters (price, facilities, opening times).
@@ -604,3 +615,8 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | **No planner day limit** (replaces the 40 walking days from planner v2): a whole PCT, AT or CDT plan must work. | 2026-12-30 |
 | — | **Very long routes are looked up a stretch at a time**: no whole-route places lookups on routes over ~1,000 km (CPU limit). | 2026-12-30 |
 | — | **Resupply is shown up to 20 km** from the trail, the corridor it's loaded for; other place kinds stay at 5 km. | 2026-12-30 |
+| — | **Plans need an account** (once sign-in is live): signed-out people sign in before the planner opens. Shared plan links stay readable by anyone. | 2026-12-31 |
+| — | **Plans are edited in place at one permanent link**; others "Save a copy" to make their own. | 2026-12-31 |
+| — | **Collaborators join by an invite link** the owner shares, not by email (no email service needed). | 2026-12-31 |
+| — | **Live co-editing** for collaborators, with Durable Objects, rather than save-and-warn. | 2026-12-31 |
+| — | **A settings page** holds km or miles, the place types shown, planner defaults and which route page sections show. | 2026-12-31 |
