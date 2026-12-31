@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { signInAs, signInAsNewAccount } from "./support/accounts.ts";
-import { openFold } from "./support/planner.ts";
+import { openDays, openFold } from "./support/planner.ts";
 import {
   chooseDistanceUnits,
   chooseDistanceUnitsHere,
@@ -145,7 +145,7 @@ test("the planner starts with the places chosen for nights that its route can ha
     "false",
   );
   await expect(tripSettings.getByRole("radio", { name: "5 km" })).toBeChecked();
-  await page.getByRole("region", { name: "Itinerary" }).getByText("Night 1", { exact: true }).scrollIntoViewIfNeeded();
+  await openDays(page, 1);
   await expect.poll(() => placesRequests.length, { timeout: 20_000 }).toBeGreaterThan(0);
   expect(new Set(placesRequests)).toEqual(new Set(["campsite"]));
 });

@@ -6,7 +6,7 @@ import { type RouteSection, routeSectionAttribute } from "~/lib/route-sections";
  * Opens a fold for printing, so the paper has what's inside it, and closes it again afterwards if it was closed.
  * Browsers print a closed `<details>` closed.
  */
-function useOpenForPrinting() {
+export function useOpenForPrinting() {
   const foldRef = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     let wasClosed = false;
