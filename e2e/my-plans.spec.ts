@@ -1,6 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import { signInNextAs } from "./support/accounts.ts";
+import { openPlanner, saveCurrentPlan } from "./support/planner.ts";
+import { expect, newTestContext, type Page, test } from "./support/test.ts";
 
 const PLANNER = "/routes/south-downs-way/plan";
 
@@ -10,11 +10,8 @@ function accountMenu(page: Page, name = "Test Person") {
 
 /** Opens the planner, which signs in the fake sign-in's Test Person on the way, and saves the trip it suggests. */
 async function saveAPlan(page: Page): Promise<string> {
-  await page.goto(PLANNER);
-  await expect(page.getByRole("region", { name: "Itinerary" })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "Save and share this plan" }).click();
-  await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });
-  return new URL(page.url()).pathname;
+  await openPlanner(page);
+  return saveCurrentPlan(page);
 }
 
 test("a plan saved while signed in is found in My plans, and its owner can delete it", async ({ page }) => {
@@ -46,7 +43,8 @@ test("a plan saved while signed in is found in My plans, and its owner can delet
 
 test("someone signed out can read a shared plan, and signs in to save a copy of it", async ({ page, browser }) => {
   const planPath = await saveAPlan(page);
-  const visitor = await (await browser.newContext()).newPage();
+  const visitorContext = await newTestContext(browser);
+  const visitor = await visitorContext.newPage();
 
   await visitor.goto(planPath);
   await expect(visitor.getByRole("heading", { level: 2, name: "7-day trip on the South Downs Way" })).toBeVisible();
@@ -60,4 +58,5 @@ test("someone signed out can read a shared plan, and signs in to save a copy of 
   // The copy, at a link of its own, opens for editing.
   await expect(visitor).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}\/edit$/);
   expect(new URL(visitor.url()).pathname).not.toBe(`${planPath}/edit`);
+  await visitorContext.close();
 });

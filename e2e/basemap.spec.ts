@@ -1,8 +1,18 @@
-import { expect, type Page, test } from "@playwright/test";
+import { mapCredits, OPENFREEMAP_STYLE_URL, waitForMapToLoad } from "./support/map.ts";
+import { expect, test } from "./support/test.ts";
 
-function mapCredits(page: Page) {
-  return page.locator(".maplibregl-ctrl-attrib");
-}
+test.describe("the default OpenFreeMap basemap", () => {
+  test("requests OpenFreeMap's Liberty style and credits OpenFreeMap and OpenStreetMap", async ({ page }) => {
+    const styleRequest = page.waitForRequest(OPENFREEMAP_STYLE_URL);
+    await page.goto("/");
+
+    await styleRequest;
+    await waitForMapToLoad(page);
+    await expect(mapCredits(page).getByRole("link", { name: "OpenFreeMap" })).toBeVisible();
+    await expect(mapCredits(page).getByRole("link", { name: "© OpenStreetMap" })).toBeVisible();
+    await expect(mapCredits(page).getByRole("link", { name: "Protomaps" })).toHaveCount(0);
+  });
+});
 
 test.describe("the Protomaps basemap, chosen with ?basemap=protomaps", () => {
   test("is drawn from our own tiles and credits Protomaps and OpenStreetMap", async ({ page }) => {

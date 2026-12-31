@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test.ts";
 
 // Locally the admin is signed in by ADMIN_DEV_EMAIL from .dev.vars (copied from .dev.vars.example), not Cloudflare
 // Access. The Worker tests cover Access's tokens (test/admin-access.test.ts).

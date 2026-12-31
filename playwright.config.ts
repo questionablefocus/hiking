@@ -33,9 +33,10 @@ export default defineConfig({
   ],
   webServer: [
     {
-      // .dev.vars supplies Cloudflare's always-pass Turnstile test keys and the fake sign-in (see .dev.vars.example)
-      // unless one exists already.
-      command: `(test -f .dev.vars || cp .dev.vars.example .dev.vars) && pnpm db:migrate:local && pnpm db:seed:local && pnpm preview --port ${PORT} --strictPort`,
+      // Stage .dev.vars.example directly into build/server/.dev.vars so E2E always gets Cloudflare's test Turnstile
+      // keys, ADMIN_DEV_EMAIL=admin@localhost and the fake sign-in without touching or depending on a developer's
+      // personal root .dev.vars.
+      command: `pnpm db:migrate:local && pnpm db:seed:local && pnpm build && cp .dev.vars.example build/server/.dev.vars && pnpm exec vite preview --port ${PORT} --strictPort`,
       url: `http://localhost:${PORT}/api/health`,
       reuseExistingServer: !isCI,
       timeout: 120_000,

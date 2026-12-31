@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { signInAs, signInAsNewAccount } from "./support/accounts.ts";
+import { map, mapScale } from "./support/map.ts";
 import { openDays, openFold } from "./support/planner.ts";
 import {
   chooseDistanceUnits,
@@ -9,6 +8,7 @@ import {
   placesSettings,
   plannerSettings,
 } from "./support/settings.ts";
+import { expect, test } from "./support/test.ts";
 
 test("settings open from the header, and miles chosen there are used everywhere and remembered", async ({ page }) => {
   await page.goto("/routes/south-downs-way");
@@ -29,7 +29,7 @@ test("settings open from the header, and miles chosen there are used everywhere 
   await expect(stats).toContainText("12,890 ft");
   await page.goto("/?q=south+downs");
   await expect(page.getByRole("list", { name: "Routes" })).toContainText("101.6 mi · 12,890 ft ascent");
-  await expect(page.locator(".maplibregl-ctrl-scale")).toHaveText(/mi|ft/, { timeout: 20_000 });
+  await expect(mapScale(page)).toHaveText(/mi|ft/, { timeout: 20_000 });
 });
 
 test("the settings controls can be used with the keyboard", async ({ page }) => {
@@ -248,9 +248,9 @@ test("switching off a route page's places means none: not listed, not looked up 
 
   await page.goto("/routes/south-downs-way");
 
-  await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "1", { timeout: 20_000 });
+  await expect(map(page)).toHaveAttribute("data-route-lines", "1", { timeout: 20_000 });
   await expect(page.getByRole("region", { name: "Places along the route" })).toBeHidden();
-  await expect(page.getByTestId("map")).toHaveAttribute("data-places", "0");
+  await expect(map(page)).toHaveAttribute("data-places", "0");
   expect(placesRequests).toEqual([]);
 });
 

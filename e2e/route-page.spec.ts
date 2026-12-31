@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 
-import { expect, type Page, test } from "@playwright/test";
-
+import { map } from "./support/map.ts";
 import { openFold } from "./support/route-page.ts";
 import { chooseDistanceUnits } from "./support/settings.ts";
+import { expect, type Page, test } from "./support/test.ts";
 
 function routeStats(page: Page) {
   return page.getByRole("region", { name: "Route stats" });
@@ -21,14 +21,14 @@ test("searching for a route and opening it shows its stats and its line on the m
   await expect(page.getByRole("heading", { level: 2, name: "Hadrian's Wall Path" })).toBeVisible();
   await expect(routeStats(page)).toContainText("138.1 km");
   await expect(routeStats(page)).toContainText("2,009 m");
-  await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "1", { timeout: 20_000 });
+  await expect(map(page)).toHaveAttribute("data-route-lines", "1", { timeout: 20_000 });
 });
 
-test("a multi-day route is recommended as a number of days, with the distance a day in the chosen units", async ({
+test("a multi-day route shows its recommended days, and distances and heights follow the chosen units", async ({
   page,
 }) => {
   await page.goto("/routes/south-downs-way");
-  await expect(routeStats(page)).toContainText("Days7");
+  await expect(routeStats(page)).toContainText(/Days\s*7/);
   const moreStats = page.getByLabel("More route stats");
   await expect(moreStats).toBeHidden();
   await openFold(page, "More about the route");
@@ -37,18 +37,11 @@ test("a multi-day route is recommended as a number of days, with the distance a 
 
   await chooseDistanceUnits(page, "Miles");
   await page.goto("/routes/south-downs-way");
-  await openFold(page, "More about the route");
-
-  await expect(moreStats).toContainText("about 14.5 mi a day");
-});
-
-test("in miles, distances and heights are in miles and feet", async ({ page }) => {
-  await chooseDistanceUnits(page, "Miles");
-
-  await page.goto("/routes/south-downs-way");
 
   await expect(routeStats(page)).toContainText("101.6 mi");
   await expect(routeStats(page)).toContainText("12,890 ft");
+  await openFold(page, "More about the route");
+  await expect(moreStats).toContainText("about 14.5 mi a day");
 });
 
 test("downloads the route as GPX, with the licence notices", async ({ page }) => {
@@ -87,13 +80,13 @@ test("the surface is broken down by share of the route's length, and unrecorded 
 
   const surface = page.getByRole("region", { name: "Surface" });
   await expect(surface.getByRole("listitem")).toHaveText([
-    "Asphalt28%",
-    "Grass27%",
-    "Not recorded26%",
-    "Dirt8%",
-    "Paving stones3%",
-    "Ground3%",
-    "Other5%",
+    /Asphalt\s*28%/,
+    /Grass\s*27%/,
+    /Not recorded\s*26%/,
+    /Dirt\s*8%/,
+    /Paving stones\s*3%/,
+    /Ground\s*3%/,
+    /Other\s*5%/,
   ]);
   await expect(page.getByRole("region", { name: "Difficulty" })).toHaveCount(0);
 });

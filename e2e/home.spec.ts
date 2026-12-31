@@ -1,24 +1,18 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-
-async function boundingBoxOf(locator: Locator) {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error(`${locator} is not on screen`);
-  return box;
-}
-
-async function waitForMapToLoad(page: Page) {
-  await expect(page.getByTestId("map")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
-}
-
-type BoundingBox = Awaited<ReturnType<typeof boundingBoxOf>>;
-
-function overlaps(a: BoundingBox, b: BoundingBox) {
-  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-}
+import {
+  boundingBoxOf,
+  expectSheetState,
+  map,
+  mapCredits,
+  overlaps,
+  routePanel,
+  sheetHandle,
+  waitForMapToLoad,
+} from "./support/map.ts";
+import { expect, type Locator, type Page, test } from "./support/test.ts";
 
 /** The map's data credits are on screen, readable without interaction, and not hidden behind the route panel. */
 async function expectMapCreditsVisibleBeside(page: Page, panel: Locator) {
-  const attribution = page.locator(".maplibregl-ctrl-attrib");
+  const attribution = mapCredits(page);
   await expect(attribution.getByRole("link", { name: "© OpenStreetMap" })).toBeVisible();
   await expect(attribution.getByRole("link", { name: "OpenFreeMap" })).toBeVisible();
   expect(
@@ -29,22 +23,29 @@ async function expectMapCreditsVisibleBeside(page: Page, panel: Locator) {
 }
 
 async function expectMapCreditsVisibleInEveryBottomSheetPosition(page: Page) {
-  const panel = page.getByRole("region", { name: "Route panel" });
-  const handle = panel.getByRole("button", { name: /^(Expand|Collapse) panel$/ });
+  const panel = routePanel(page);
+  const handle = sheetHandle(page);
   await waitForMapToLoad(page);
 
+  let collapsedHeight = 0;
+  let halfHeight = 0;
+
   await test.step("collapsed", async () => {
-    await expect(panel).toHaveAttribute("data-sheet-position", "peek");
+    await expectSheetState(page, "collapsed");
+    collapsedHeight = (await boundingBoxOf(panel)).height;
     await expectMapCreditsVisibleBeside(page, panel);
   });
   await test.step("half open", async () => {
     await handle.press("Enter");
-    await expect(panel).toHaveAttribute("data-sheet-position", "half");
+    await expectSheetState(page, "half");
+    await expect.poll(async () => (await boundingBoxOf(panel)).height).toBeGreaterThan(collapsedHeight);
+    halfHeight = (await boundingBoxOf(panel)).height;
     await expectMapCreditsVisibleBeside(page, panel);
   });
   await test.step("fully open", async () => {
     await handle.press("Enter");
-    await expect(panel).toHaveAttribute("data-sheet-position", "full");
+    await expectSheetState(page, "full");
+    await expect.poll(async () => (await boundingBoxOf(panel)).height).toBeGreaterThan(halfHeight);
     await expectMapCreditsVisibleBeside(page, panel);
   });
 }
@@ -59,17 +60,17 @@ test("shows the app name", async ({ page }) => {
 
 test("renders the basemap across the page, with OpenStreetMap attribution", async ({ page }) => {
   await waitForMapToLoad(page);
-  const map = page.getByTestId("map");
-  await expect(map.getByRole("region", { name: "Map" })).toBeVisible();
-  await expect(map.getByRole("link", { name: "© OpenStreetMap" })).toBeVisible();
-  expect((await boundingBoxOf(map)).height).toBeGreaterThan((page.viewportSize()?.height ?? 0) * 0.8);
+  const mapElement = map(page);
+  await expect(mapElement.getByRole("region", { name: "Map" })).toBeVisible();
+  await expect(mapCredits(page).getByRole("link", { name: "© OpenStreetMap" })).toBeVisible();
+  expect((await boundingBoxOf(mapElement)).height).toBeGreaterThan((page.viewportSize()?.height ?? 0) * 0.8);
 });
 
 test.describe("on mobile", () => {
   test.skip(({ isMobile }) => !isMobile, "mobile layout only");
 
   test("the route panel is a bottom sheet over the map", async ({ page }) => {
-    const panel = page.getByRole("region", { name: "Route panel" });
+    const panel = routePanel(page);
     await expect(panel.getByRole("searchbox", { name: "Search routes by name" })).toBeVisible();
     const panelBox = await boundingBoxOf(panel);
     expect(panelBox.width).toBe(page.viewportSize()?.width);
@@ -84,13 +85,11 @@ test.describe("on mobile", () => {
     await waitForMapToLoad(page);
     const zoomIn = page.getByRole("button", { name: "Zoom in" });
     await expect(zoomIn).toBeInViewport({ ratio: 1 });
-    expect(overlaps(await boundingBoxOf(zoomIn), await boundingBoxOf(page.locator(".maplibregl-ctrl-attrib")))).toBe(
-      false,
-    );
+    expect(overlaps(await boundingBoxOf(zoomIn), await boundingBoxOf(mapCredits(page)))).toBe(false);
   });
 
   test("dragging the bottom sheet's handle up expands it", async ({ page }) => {
-    const panel = page.getByRole("region", { name: "Route panel" });
+    const panel = routePanel(page);
     const collapsedHeight = (await boundingBoxOf(panel)).height;
     const handleBox = await boundingBoxOf(panel.getByRole("button", { name: "Expand panel" }));
     const handleCentre = { x: handleBox.x + handleBox.width / 2, y: handleBox.y + handleBox.height / 2 };
@@ -117,17 +116,17 @@ test.describe("on desktop", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout only");
 
   test("the route panel is a side panel next to the map", async ({ page }) => {
-    const panel = page.getByRole("region", { name: "Route panel" });
+    const panel = routePanel(page);
     await expect(panel.getByRole("searchbox", { name: "Search routes by name" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Expand panel" })).toBeHidden();
     const panelBox = await boundingBoxOf(panel);
-    const mapBox = await boundingBoxOf(page.getByTestId("map"));
+    const mapBox = await boundingBoxOf(map(page));
     expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(mapBox.x);
     expect(panelBox.height).toBeCloseTo(mapBox.height, 0);
   });
 
   test("the map's data credits are visible next to the side panel", async ({ page }) => {
     await waitForMapToLoad(page);
-    await expectMapCreditsVisibleBeside(page, page.getByRole("region", { name: "Route panel" }));
+    await expectMapCreditsVisibleBeside(page, routePanel(page));
   });
 });

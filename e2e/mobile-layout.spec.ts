@@ -1,37 +1,18 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-
 import { openPlannerSignedIn } from "./support/accounts.ts";
+import { TEST_BOOK_PATH } from "./support/books.ts";
+import {
+  boundingBoxOf,
+  expectSheetState,
+  map,
+  mapCredits,
+  routePanel,
+  sheetHandle,
+  type SheetState,
+  waitForMapToLoad,
+} from "./support/map.ts";
 import { haveChosenPlaces } from "./support/places.ts";
-import { openDays, openFold } from "./support/planner.ts";
-
-/** A published book of three seed routes, loaded locally by `pnpm db:seed:local`. */
-const TEST_BOOK_PATH = "/books/test-three-national-trails";
-
-async function boundingBoxOf(locator: Locator) {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error(`${locator} is not on screen`);
-  return box;
-}
-
-function routePanel(page: Page) {
-  return page.getByRole("region", { name: "Route panel" });
-}
-
-function sheetHandle(page: Page) {
-  return routePanel(page).getByRole("button", { name: /^(Expand|Collapse) panel$/ });
-}
-
-function settings(page: Page) {
-  return page.getByRole("region", { name: "Trip settings" });
-}
-
-function itinerary(page: Page) {
-  return page.getByRole("region", { name: "Itinerary" });
-}
-
-function day(page: Page, dayNumber: number) {
-  return itinerary(page).getByRole("listitem", { name: `Day ${dayNumber}`, exact: true, includeHidden: true });
-}
+import { day, itinerary, openDays, openFold, settings } from "./support/planner.ts";
+import { expect, type Locator, type Page, test } from "./support/test.ts";
 
 async function pageMeasurements(page: Page) {
   return page.evaluate(() => ({
@@ -74,35 +55,49 @@ async function typeIntoField(field: Locator, value: string) {
 }
 
 /** The map's OpenStreetMap credit is fully on screen, above the sheet wherever the sheet is. */
-async function expectMapCreditsAboveSheet(page: Page) {
-  const credits = page.locator(".maplibregl-ctrl-attrib").getByRole("link", { name: "© OpenStreetMap" });
+async function expectMapCreditsAboveSheet(page: Page, positionLabel: string) {
+  const credits = mapCredits(page).getByRole("link", { name: "© OpenStreetMap" });
   await expect(credits).toBeInViewport({ ratio: 1 });
   const creditsBox = await boundingBoxOf(credits);
-  const sheetPosition = await routePanel(page).getAttribute("data-sheet-position");
-  expect(creditsBox.y + creditsBox.height, `credits covered with the sheet ${sheetPosition}`).toBeLessThanOrEqual(
+  expect(creditsBox.y + creditsBox.height, `credits covered with the sheet ${positionLabel}`).toBeLessThanOrEqual(
     (await boundingBoxOf(routePanel(page))).y,
   );
 }
 
-/** Moves the sheet on to its next position with its handle, as a keyboard would, and checks it got there. */
-async function moveSheetTo(page: Page, position: "peek" | "half" | "full") {
-  await sheetHandle(page).press("Enter");
-  await expect(routePanel(page)).toHaveAttribute("data-sheet-position", position);
-}
+/** Moves the sheet from half open through full and collapsed and back, checking the page and height progression at each step. */
+async function moveSheetThroughEveryPosition(page: Page, checkPage: (state: SheetState) => Promise<void>) {
+  const panel = routePanel(page);
+  const handle = sheetHandle(page);
+  const initialHalfHeight = (await boundingBoxOf(panel)).height;
 
-/** Moves the sheet from half open through full and collapsed and back, checking the page at each position. */
-async function moveSheetThroughEveryPosition(page: Page, checkPage: () => Promise<void>) {
-  for (const position of ["full", "peek", "half"] as const) {
-    // oxlint-disable-next-line no-await-in-loop -- the sheet moves one position at a time, in order
-    await moveSheetTo(page, position).then(checkPage);
-  }
+  await handle.press("Enter");
+  await expectSheetState(page, "full");
+  await expect.poll(async () => (await boundingBoxOf(panel)).height).toBeGreaterThan(initialHalfHeight);
+  const fullHeight = (await boundingBoxOf(panel)).height;
+  await checkPage("full");
+
+  await handle.press("Enter");
+  await expectSheetState(page, "collapsed");
+  await expect.poll(async () => (await boundingBoxOf(panel)).height).toBeLessThan(initialHalfHeight);
+  const collapsedHeight = (await boundingBoxOf(panel)).height;
+  await checkPage("collapsed");
+
+  await handle.press("Enter");
+  await expectSheetState(page, "half");
+  await expect
+    .poll(async () => {
+      const height = (await boundingBoxOf(panel)).height;
+      return height > collapsedHeight && height < fullHeight;
+    })
+    .toBe(true);
+  await checkPage("half");
 }
 
 /** The page hasn't scrolled, and the sheet is on screen with its handle, below the map's credits. */
-async function expectSheetOnScreenBelowMapCredits(page: Page) {
+async function expectSheetOnScreenBelowMapCredits(page: Page, state: SheetState) {
   await expect.poll(async () => (await pageMeasurements(page)).scrollY, { message: "the page scrolled" }).toBe(0);
   await expectSheetHandleOnScreen(page);
-  await expectMapCreditsAboveSheet(page);
+  await expectMapCreditsAboveSheet(page, state);
   const panelBox = await boundingBoxOf(routePanel(page));
   expect(panelBox.y + panelBox.height, "the sheet runs off the bottom of the screen").toBeLessThanOrEqual(
     (await pageMeasurements(page)).viewportHeight + 1,
@@ -223,22 +218,22 @@ test.describe("on a phone", () => {
 
   test("the map's data credits stay visible in every sheet position on the planner", async ({ page }) => {
     await openPlannerSignedIn(page);
-    await expect(page.getByTestId("map")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+    await waitForMapToLoad(page);
 
-    await moveSheetThroughEveryPosition(page, () => expectMapCreditsAboveSheet(page));
+    await moveSheetThroughEveryPosition(page, (state) => expectMapCreditsAboveSheet(page, state));
   });
 
   test("reading a route book scrolls only the sheet, with the map's credits always visible", async ({ page }) => {
     await page.goto(TEST_BOOK_PATH);
-    await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "3", { timeout: 20_000 });
-    await expect(routePanel(page)).toHaveAttribute("data-sheet-position", "half");
-    await expectMapCreditsAboveSheet(page);
+    await expect(map(page)).toHaveAttribute("data-route-lines", "3", { timeout: 20_000 });
+    await expectSheetState(page, "half");
+    await expectMapCreditsAboveSheet(page, "half");
 
     const lastRoute = page.getByRole("list", { name: "Routes in this book" }).getByRole("link").last();
     await lastRoute.scrollIntoViewIfNeeded();
     await expectPageToStayPut(page, lastRoute);
 
-    await moveSheetThroughEveryPosition(page, () => expectSheetOnScreenBelowMapCredits(page));
+    await moveSheetThroughEveryPosition(page, (state) => expectSheetOnScreenBelowMapCredits(page, state));
   });
 });
 
@@ -263,7 +258,7 @@ test.describe("on desktop", () => {
     await expectPageToStayPut(page, save);
 
     const panelBox = await boundingBoxOf(routePanel(page));
-    const mapBox = await boundingBoxOf(page.getByTestId("map"));
+    const mapBox = await boundingBoxOf(map(page));
     expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(mapBox.x);
     expect(panelBox.height).toBeCloseTo(mapBox.height, 0);
   });

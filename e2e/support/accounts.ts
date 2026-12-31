@@ -1,6 +1,8 @@
 import { type APIResponse, type Cookie, expect, type Page, request } from "@playwright/test";
 
 import { E2E_PORT } from "./fake-issuer-settings.ts";
+import { openPlanner } from "./planner.ts";
+import { testIpFor } from "./test.ts";
 
 /**
  * Makes the page's next sign-in, however it starts, sign in as `email`, by adding the fake sign-in's `login_hint` to
@@ -35,8 +37,13 @@ async function giveTheBrowserTheSession(page: Page, cookies: Cookie[]) {
     return;
   }
   const cookieHeader = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
+  const testIp = testIpFor(context);
   await context.route(`http://localhost:${E2E_PORT}/**`, async (route) => {
-    const headers = { ...route.request().headers(), cookie: cookieHeader };
+    const headers = {
+      ...route.request().headers(),
+      cookie: cookieHeader,
+      ...(testIp ? { "cf-connecting-ip": testIp } : {}),
+    };
     try {
       await route.fulfill({ response: await route.fetch({ headers, maxRedirects: 0 }) });
     } catch {
@@ -65,7 +72,11 @@ function redirectOf(response: APIResponse): URL {
  */
 export async function signInAsNewAccount(page: Page): Promise<string> {
   const email = `e2e-${crypto.randomUUID()}@example.com`;
-  const api = await request.newContext({ baseURL: `http://localhost:${E2E_PORT}` });
+  const testIp = testIpFor(page.context());
+  const api = await request.newContext({
+    baseURL: `http://localhost:${E2E_PORT}`,
+    extraHTTPHeaders: testIp ? { "cf-connecting-ip": testIp } : undefined,
+  });
   const authorizeUrl = redirectOf(await api.get("/auth/sign-in", { maxRedirects: 0 }));
   authorizeUrl.searchParams.set("login_hint", email);
   const backToHiking = redirectOf(await api.get(authorizeUrl.href, { maxRedirects: 0 }));
@@ -78,6 +89,5 @@ export async function signInAsNewAccount(page: Page): Promise<string> {
 /** Opens the South Downs Way's planner, signed in as an account of its own, as planning needs. */
 export async function openPlannerSignedIn(page: Page) {
   await signInAsNewAccount(page);
-  await page.goto("/routes/south-downs-way/plan");
-  await expect(page.getByRole("region", { name: "Itinerary" })).toBeVisible({ timeout: 20_000 });
+  await openPlanner(page);
 }

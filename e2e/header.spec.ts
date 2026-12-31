@@ -1,15 +1,10 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-
-async function boxOf(locator: Locator) {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error("The control isn't shown");
-  return box;
-}
+import { boundingBoxOf } from "./support/map.ts";
+import { expect, type Locator, type Page, test } from "./support/test.ts";
 
 /** The header's controls, as one row of touch targets, each fully on screen. */
 async function expectOneRowOfTouchTargets(page: Page, controls: Locator[]) {
   const viewportWidth = page.viewportSize()?.width ?? 0;
-  const boxes = await Promise.all(controls.map(boxOf));
+  const boxes = await Promise.all(controls.map(boundingBoxOf));
   for (const box of boxes) {
     expect(box.height).toBeGreaterThanOrEqual(44);
     expect(box.width).toBeGreaterThanOrEqual(44);
@@ -28,6 +23,8 @@ test("the header's controls are one row of touch targets, signed out and signed 
   await expectOneRowOfTouchTargets(page, [routeBooks, settings, signIn]);
 
   await signIn.click();
+  await expect(page).toHaveURL(/\/books$/);
+  await page.waitForLoadState("load");
   const accountMenu = header.getByLabel("Account: Test Person");
   await expect(accountMenu).toBeVisible();
 

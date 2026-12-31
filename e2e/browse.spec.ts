@@ -1,10 +1,10 @@
-import { expect, type Page, test } from "@playwright/test";
-
+import { map, routePanel, waitForMapToLoad, zoomInMap } from "./support/map.ts";
 import { chooseDistanceUnits } from "./support/settings.ts";
+import { expect, type Page, test } from "./support/test.ts";
 
 async function waitForRouteLinesOnMap(page: Page) {
-  await expect(page.getByTestId("map")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
-  await expect(page.getByTestId("map")).not.toHaveAttribute("data-route-lines", "0", { timeout: 20_000 });
+  await waitForMapToLoad(page);
+  await expect(map(page)).not.toHaveAttribute("data-route-lines", "0", { timeout: 20_000 });
 }
 
 function routeList(page: Page) {
@@ -12,7 +12,7 @@ function routeList(page: Page) {
 }
 
 async function openFilters(page: Page) {
-  const panel = page.getByRole("region", { name: "Route panel" });
+  const panel = routePanel(page);
   const expand = panel.getByRole("button", { name: "Expand panel" });
   if (await expand.isVisible()) await expand.press("Enter");
   await panel.getByText("Filters").click();
@@ -29,19 +29,27 @@ test("searching by name lists the route with its distance, ascent and recommende
   await expect(routeList(page)).toContainText("163.6 km · 3,929 m ascent · 7 days");
 });
 
+test("opening a shared ?q= search link keeps the query and filtered routes after hydration", async ({ page }) => {
+  await page.goto("/?q=pennine");
+  await waitForRouteLinesOnMap(page);
+
+  await expect(page).toHaveURL(/\/\?q=pennine$/);
+  await expect(page.getByRole("searchbox", { name: "Search routes by name" })).toHaveValue("pennine");
+  await expect(routeList(page).getByRole("link")).toHaveCount(1);
+  await expect(routeList(page)).toContainText("Pennine Way");
+  await expect(map(page)).toHaveAttribute("data-route-lines", "1");
+});
+
 test("the map shows every route as a line, and the list follows the map", async ({ page }) => {
   await page.goto("/");
   await waitForRouteLinesOnMap(page);
   await expect(page.getByText("9 routes in this area")).toBeVisible();
-  await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "9");
+  await expect(map(page)).toHaveAttribute("data-route-lines", "9");
 
-  const zoomIn = page.getByRole("button", { name: "Zoom in" });
-  await zoomIn.click();
-  await zoomIn.click();
-  await zoomIn.click();
+  await zoomInMap(page, 3);
 
   await expect(page.getByText(/^[1-8] routes? in this area$/)).toBeVisible();
-  await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "9");
+  await expect(map(page)).toHaveAttribute("data-route-lines", "9");
 });
 
 test("moving the map or changing a filter asks the server for nothing: every route and its line arrive once", async ({
@@ -56,9 +64,7 @@ test("moving the map or changing a filter asks the server for nothing: every rou
   await waitForRouteLinesOnMap(page);
   await expect(page.getByText("9 routes in this area")).toBeVisible();
 
-  const zoomIn = page.getByRole("button", { name: "Zoom in" });
-  await zoomIn.click();
-  await zoomIn.click();
+  await zoomInMap(page, 2);
   await expect(page.getByText(/^[1-8] routes? in this area$/)).toBeVisible();
   await openFilters(page);
   await page.getByRole("group", { name: "Route type" }).getByText("Linear", { exact: true }).click();
@@ -73,11 +79,11 @@ test("moving the map or changing a filter asks the server for nothing: every rou
 test("a name search narrows the map to the routes it finds", async ({ page }) => {
   await page.goto("/");
   await waitForRouteLinesOnMap(page);
-  await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "9");
+  await expect(map(page)).toHaveAttribute("data-route-lines", "9");
 
   await page.getByRole("searchbox", { name: "Search routes by name" }).fill("south downs");
 
-  await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "1");
+  await expect(map(page)).toHaveAttribute("data-route-lines", "1");
 });
 
 test("a search can find a route by one of its stages, and says which", async ({ page }) => {
