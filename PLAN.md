@@ -493,6 +493,7 @@ Signing in is optional for browsing. From A10, making and editing plans needs an
   2. In a hiking PR: set production's `AUTH_ISSUER` in `wrangler.jsonc` to `https://auth.questionablefocus.com` (previews stay empty) and add `HIKING_CLIENT_SECRET` to `secrets.required`. Then remove `HIKING_CLIENT_SECRET` from `app/env.d.ts` (`wrangler types` declares it), and `LOCAL_HIKING_CLIENT_SECRET` can go: `.dev.vars` sets `HIKING_CLIENT_SECRET` itself, as a declared secret. Update the deployed-config test in `test/sign-in.test.ts`.
   3. Merge only after step 1: a required secret that isn't set fails the deploy. The deploy is a new version, so the page cache starts afresh and every signed-out page gets its "Sign in".
   4. Check on production: sign in from a route page, come back to it, sign out, and "Sign out of all apps".
+  5. From go-live, planning needs an account (A10a). A browser may show a planner it kept from before go-live once more (route pages are kept for up to 5 minutes, then revalidated), and saving from it asks to sign in.
 
 **A10. Plans with accounts** *(the user's brief, 2026-12-31)*
 Plans become something you make signed in, keep editing at one link, and can work on with others. The sign-in rules switch on with A9's go-live; until then production keeps today's anonymous saving.

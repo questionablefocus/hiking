@@ -11,7 +11,12 @@ import { SITE, settingsForEveryTest } from "./support/site";
 const PLANNER = "/routes/south-downs-way/plan";
 const southDownsWay = seedRoutes.find((route) => route.slug === "south-downs-way")!;
 const stretch = { direction: "forward" as const, fromKm: 0, toKm: southDownsWay.distance_m / 1000 };
-const PLAN_TO_SAVE = { routeId: southDownsWay.id, inputs: { ...stretch, days: evenDays(stretch, 5) }, starred: [] };
+const PLAN_TO_SAVE = {
+  turnstileToken: null,
+  routeId: southDownsWay.id,
+  inputs: { ...stretch, days: evenDays(stretch, 5) },
+  starred: [],
+};
 
 /** A different made-up address per save, so the rate limit on saving never bites. */
 let addressCount = 0;

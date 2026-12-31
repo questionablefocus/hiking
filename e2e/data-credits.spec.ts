@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { signInAsNewAccount } from "./support/accounts.ts";
+import { openPlannerSignedIn } from "./support/accounts.ts";
 
 /** A published book of three seed routes, loaded locally by `pnpm db:seed:local`. */
 const TEST_BOOK_PATH = "/books/test-three-national-trails";
@@ -28,16 +28,10 @@ async function expectNoCreditsBesideTheMap(page: Page) {
   await expect(creditsLine(page)).toBeHidden();
 }
 
-/** Opens the planner, signed in, as planning needs. */
-async function openPlanner(page: Page) {
-  await signInAsNewAccount(page);
-  await page.goto("/routes/south-downs-way/plan");
-}
-
 for (const [pageName, open] of [
   ["home page", (page: Page) => page.goto("/")],
   ["route page", (page: Page) => page.goto("/routes/south-downs-way")],
-  ["planner", openPlanner],
+  ["planner", openPlannerSignedIn],
   ["route book", (page: Page) => page.goto(TEST_BOOK_PATH)],
 ] as const) {
   test(`the ${pageName} credits its data in the map's attribution, with a link to the sources`, async ({ page }) => {
@@ -51,7 +45,7 @@ for (const [pageName, open] of [
 test("a saved plan credits its data in the map's attribution, and in the credits line when printed", async ({
   page,
 }) => {
-  await openPlanner(page);
+  await openPlannerSignedIn(page);
   await page.getByRole("button", { name: "Save and share this plan" }).click();
   await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });
 

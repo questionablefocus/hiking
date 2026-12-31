@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-import { signInAsNewAccount } from "./support/accounts.ts";
+import { openPlannerSignedIn } from "./support/accounts.ts";
 
 /** A published book of three seed routes, loaded locally by `pnpm db:seed:local`. */
 const TEST_BOOK_PATH = "/books/test-three-national-trails";
@@ -107,18 +107,11 @@ async function expectSheetOnScreenBelowMapCredits(page: Page) {
   );
 }
 
-/** Opens the planner, signed in, as planning needs. */
-async function openPlanner(page: Page) {
-  await signInAsNewAccount(page);
-  await page.goto("/routes/south-downs-way/plan");
-  await expect(itinerary(page)).toBeVisible({ timeout: 20_000 });
-}
-
 test.describe("on a phone", () => {
   test.skip(({ isMobile }) => !isMobile, "mobile layout only");
 
   test("planning a trip keeps the map and bottom sheet in place, scrolling only the sheet", async ({ page }) => {
-    await openPlanner(page);
+    await openPlannerSignedIn(page);
     await expectPageToStayPut(page, page.getByRole("heading", { name: "Plan a trip" }));
     await expectSheetHandleOnScreen(page);
 
@@ -219,7 +212,7 @@ test.describe("on a phone", () => {
   });
 
   test("the map's data credits stay visible in every sheet position on the planner", async ({ page }) => {
-    await openPlanner(page);
+    await openPlannerSignedIn(page);
     await expect(page.getByTestId("map")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
 
     await moveSheetThroughEveryPosition(page, () => expectMapCreditsAboveSheet(page));
@@ -243,7 +236,7 @@ test.describe("on desktop", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout only");
 
   test("planning a trip scrolls only the side panel, never the page", async ({ page }) => {
-    await openPlanner(page);
+    await openPlannerSignedIn(page);
 
     const daysField = settings(page).getByRole("spinbutton", { name: "Days" });
     await daysField.fill("9");
@@ -268,7 +261,7 @@ test.describe("on desktop", () => {
 for (const [pageName, open] of [
   ["home page", (page: Page) => page.goto("/")],
   ["route page", (page: Page) => page.goto("/routes/south-downs-way")],
-  ["planner", openPlanner],
+  ["planner", openPlannerSignedIn],
   ["route book", (page: Page) => page.goto(TEST_BOOK_PATH)],
 ] as const) {
   test(`nothing inside the ${pageName} can make the page itself scroll`, async ({ page }) => {

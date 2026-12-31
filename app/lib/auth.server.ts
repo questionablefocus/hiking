@@ -1,4 +1,4 @@
-import type { AuthClient } from "@questionablefocus/auth-client";
+import type { AuthClient, Session } from "@questionablefocus/auth-client";
 import { env } from "cloudflare:workers";
 
 import { HIKING_CLIENT_ID } from "./hiking-client-id";
@@ -67,4 +67,12 @@ export async function requireAuthClient(): Promise<AuthClient> {
 /** Whether signing in is on here: set up, and set up rightly. Where it's off, no page needs an account. */
 export async function isSignInOn(): Promise<boolean> {
   return (await authClient()) !== null;
+}
+
+/**
+ * Whether someone must sign in before making or changing a plan (PLAN A10): they're signed out, and signing in is on.
+ * Where it's off (production until go-live), anyone can, as before accounts.
+ */
+export async function mustSignInToPlan(session: Session | null): Promise<boolean> {
+  return session === null && (await isSignInOn());
 }

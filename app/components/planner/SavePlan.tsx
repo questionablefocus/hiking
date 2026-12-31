@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
-import { useAccount } from "~/lib/account";
+import { isSignedIn, useAccount } from "~/lib/account";
 import type { SavePlanRequest } from "~/lib/saved-plan";
 import type { StarredPlace, TripInputs } from "~/lib/trip-plan";
 
@@ -42,10 +42,10 @@ function loadTurnstile(): Promise<TurnstileApi> {
 }
 
 /** What happens to a saved plan: anyone with the link can see it, it can't be changed, and signed in, it's kept in My plans. */
-function AboutSavedPlans({ isSignedIn }: { isSignedIn: boolean }) {
+function AboutSavedPlans({ signedIn }: { signedIn: boolean }) {
   return (
     <p className="text-xs text-stone-600">
-      Anyone with the link can see the plan. {isSignedIn && "It's kept in My plans. "}A saved plan can't be changed:
+      Anyone with the link can see the plan. {signedIn && "It's kept in My plans. "}A saved plan can't be changed:
       editing it saves a new copy.
     </p>
   );
@@ -106,8 +106,7 @@ export function SavePlan({
 }) {
   const navigate = useNavigate();
   const [state, setState] = useState<SaveState>({ step: "idle" });
-  const account = useAccount();
-  const isSignedIn = account.canSignIn && account.signedIn !== null;
+  const signedIn = isSignedIn(useAccount());
 
   async function save(turnstileToken: string | null) {
     setState({ step: "saving" });
@@ -131,7 +130,7 @@ export function SavePlan({
       {state.step === "idle" || state.step === "failed" ? (
         <button
           type="button"
-          onClick={() => (isSignedIn ? save(null) : setState({ step: "checking" }))}
+          onClick={() => (signedIn ? save(null) : setState({ step: "checking" }))}
           className="flex min-h-11 w-full items-center justify-center rounded-lg bg-accent-700 px-4 font-semibold text-white hover:bg-accent-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600"
         >
           Save and share this plan
@@ -149,7 +148,7 @@ export function SavePlan({
         {state.step === "saving" && "Saving…"}
         {state.step === "failed" && state.message}
       </output>
-      <AboutSavedPlans isSignedIn={isSignedIn} />
+      <AboutSavedPlans signedIn={signedIn} />
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { expect, type Page, request } from "@playwright/test";
+import { type APIResponse, type Cookie, expect, type Page, request } from "@playwright/test";
 
 import { E2E_PORT } from "./fake-issuer-settings.ts";
 
@@ -24,24 +24,55 @@ export async function signInAs(page: Page, email: string) {
 }
 
 /**
+ * Gives the page's browser a signed-in session's cookies. Chromium keeps them for http://localhost, the tests' server.
+ * WebKit keeps no `Secure` cookie there, and drops a `Cookie` header set on a request it sends, so its requests to
+ * hiking are sent by Playwright instead, carrying the session's cookies.
+ */
+async function giveTheBrowserTheSession(page: Page, cookies: Cookie[]) {
+  const context = page.context();
+  if (context.browser()?.browserType().name() !== "webkit") {
+    await context.addCookies(cookies);
+    return;
+  }
+  const cookieHeader = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
+  await context.route(`http://localhost:${E2E_PORT}/**`, async (route) => {
+    const headers = { ...route.request().headers(), cookie: cookieHeader };
+    await route.fulfill({ response: await route.fetch({ headers, maxRedirects: 0 }) });
+  });
+}
+
+/** Where a response redirects to, or a clear failure if it doesn't (sign-in is off, or the fake sign-in isn't up). */
+function redirectOf(response: APIResponse): URL {
+  const location = response.headers()["location"];
+  if (!location) {
+    throw new Error(
+      `Signing in failed (${response.status()} from ${response.url()}): copy AUTH_ISSUER and LOCAL_HIKING_CLIENT_SECRET ` +
+        "from .dev.vars.example into .dev.vars, and run `node e2e/fake-issuer.ts` (Playwright starts it)",
+    );
+  }
+  return new URL(location, response.url());
+}
+
+/**
  * Signs the page's browser in as an account of its own, made up for the test, so nothing one test's account keeps
  * (its remembered place types, its plans) reaches another test. Planning needs an account wherever signing in is on,
- * as it is in these tests. The sign-in runs outside the browser, as the Worker tests' does, and the browser is given
- * its cookies (WebKit as plain cookies: it keeps no `Secure` cookie for http://localhost, the tests' server).
+ * as it is in these tests. The sign-in runs outside the browser, as the Worker tests' does.
  */
 export async function signInAsNewAccount(page: Page): Promise<string> {
   const email = `e2e-${crypto.randomUUID()}@example.com`;
   const api = await request.newContext({ baseURL: `http://localhost:${E2E_PORT}` });
-  const toSignIn = await api.get("/auth/sign-in", { maxRedirects: 0 });
-  const authorizeUrl = new URL(toSignIn.headers()["location"] ?? "");
+  const authorizeUrl = redirectOf(await api.get("/auth/sign-in", { maxRedirects: 0 }));
   authorizeUrl.searchParams.set("login_hint", email);
-  const backToHiking = new URL((await api.get(authorizeUrl.href, { maxRedirects: 0 })).headers()["location"] ?? "");
-  await api.get(`${backToHiking.pathname}${backToHiking.search}`, { maxRedirects: 0 });
-  const { cookies } = await api.storageState();
-  if (page.context().browser()?.browserType().name() === "webkit") {
-    for (const cookie of cookies) cookie.secure = false;
-  }
-  await page.context().addCookies(cookies);
+  const backToHiking = redirectOf(await api.get(authorizeUrl.href, { maxRedirects: 0 }));
+  redirectOf(await api.get(`${backToHiking.pathname}${backToHiking.search}`, { maxRedirects: 0 }));
+  await giveTheBrowserTheSession(page, (await api.storageState()).cookies);
   await api.dispose();
   return email;
+}
+
+/** Opens the South Downs Way's planner, signed in as an account of its own, as planning needs. */
+export async function openPlannerSignedIn(page: Page) {
+  await signInAsNewAccount(page);
+  await page.goto("/routes/south-downs-way/plan");
+  await expect(page.getByRole("region", { name: "Itinerary" })).toBeVisible({ timeout: 20_000 });
 }

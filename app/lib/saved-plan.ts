@@ -165,7 +165,7 @@ export function parseSavePlanRequest(value: unknown): SavePlanRequest {
   );
   if (new Set(starred.map((place) => place.id)).size !== starred.length) fail("A place is starred twice");
   return {
-    turnstileToken: textOrNull(request.turnstileToken ?? null, "turnstileToken", 4096),
+    turnstileToken: textOrNull(request.turnstileToken, "turnstileToken", 4096),
     routeId: text(request.routeId, "routeId", 100),
     inputs: parseTripInputs(request.inputs),
     starred,
