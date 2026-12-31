@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { openPlannerSignedIn } from "./support/accounts.ts";
 import { haveChosenPlaces } from "./support/places.ts";
-import { openFold } from "./support/planner.ts";
+import { openDays, openFold } from "./support/planner.ts";
 
 /** A published book of three seed routes, loaded locally by `pnpm db:seed:local`. */
 const TEST_BOOK_PATH = "/books/test-three-national-trails";
@@ -150,7 +150,7 @@ test.describe("on a phone", () => {
     });
 
     await test.step("star a place", async () => {
-      await itinerary(page).getByText("Night 1", { exact: true }).scrollIntoViewIfNeeded();
+      await openDays(page, 1);
       const firstStar = itinerary(page)
         .getByRole("button", { name: /^Star / })
         .first();
@@ -163,6 +163,7 @@ test.describe("on a phone", () => {
     });
 
     await test.step("add a rest day", async () => {
+      await openDays(page, 2);
       const restDay = day(page, 2).getByLabel("Rest day after this night");
       // The night's places come in above the checkbox as it comes into view: wait for them, as a reader would.
       await restDay.scrollIntoViewIfNeeded();
@@ -174,6 +175,7 @@ test.describe("on a phone", () => {
     });
 
     await test.step("type a day's distance", async () => {
+      await openDays(page, 4);
       const distanceToday = day(page, 4).getByRole("spinbutton", { name: "km today" });
       await typeIntoField(distanceToday, "15");
       await expect(distanceToday).toHaveValue("15");
@@ -187,6 +189,7 @@ test.describe("on a phone", () => {
     });
 
     await test.step("drag a day's end", async () => {
+      await openDays(page, 6);
       const dayEnd = day(page, 6).getByRole("slider", { name: /^Move this day's end/ });
       await dayEnd.scrollIntoViewIfNeeded();
       const box = await boundingBoxOf(dayEnd);

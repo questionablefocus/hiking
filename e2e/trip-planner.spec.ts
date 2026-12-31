@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 
 import { signInAsNewAccount } from "./support/accounts.ts";
-import { openFold } from "./support/planner.ts";
+import { openDays, openFold } from "./support/planner.ts";
 import { chooseDistanceUnits, haveChosenSettings } from "./support/settings.ts";
 
 test.beforeEach(async ({ page }) => {
@@ -29,13 +29,11 @@ function day(page: Page, dayNumber: number) {
   return itinerary(page).getByRole("listitem", { name: `Day ${dayNumber}`, exact: true });
 }
 
-/** Scrolls the itinerary to each night's stop in turn, as someone reading it would: places are looked up as they come into view. */
-async function readEveryNight(page: Page) {
-  const nights = itinerary(page).getByText(/^Night \d+$/);
-  for (const night of await nights.all()) {
-    // oxlint-disable-next-line no-await-in-loop -- one night after another, as a reader scrolls
-    await night.scrollIntoViewIfNeeded();
-  }
+/** Opens every day of the itinerary in turn, as someone reading it would: each night's places are looked up as it opens. */
+async function openEveryDay(page: Page) {
+  const closedDay = itinerary(page).locator("li > details:not([open]) > summary").first();
+  // oxlint-disable-next-line no-await-in-loop -- one day after another, as a reader opens them
+  while (await closedDay.isVisible()) await closedDay.click();
 }
 
 async function openPlanner(page: Page) {
@@ -52,7 +50,7 @@ test("planning a trip from a route page splits the South Downs Way into 7 days, 
   await expect(page).toHaveURL(/\/routes\/south-downs-way\/plan$/);
   await expect(itinerary(page)).toContainText("7 days · 163.6 km", { timeout: 20_000 });
   await expect(itinerary(page).getByText(/^Night \d$/)).toHaveText([1, 2, 3, 4, 5, 6].map((night) => `Night ${night}`));
-  await expect(day(page, 7)).toContainText("You've arrived.");
+  await expect(day(page, 7)).toContainText("You've arrived");
 });
 
 test("a different number of days re-splits the trip, and so does a distance a day", async ({ page }) => {
@@ -80,6 +78,7 @@ test("walking in reverse starts at the far end", async ({ page }) => {
 test("a rest day adds a day without adding distance, and stays when the trip is re-split", async ({ page }) => {
   await openPlanner(page);
 
+  await openDays(page, 3);
   await day(page, 3).getByLabel("Rest day after this night").check();
 
   await expect(itinerary(page)).toContainText("8 days · including 1 rest day · 163.6 km");
@@ -94,7 +93,7 @@ test("a rest day adds a day without adding distance, and stays when the trip is 
   await expect(day(page, 4)).toContainText("Day 4: rest day");
 });
 
-test("places near each night are looked up only once a kind is switched on, and only for the nights in view", async ({
+test("places near each night are looked up only once a kind is switched on, and only for the days opened", async ({
   page,
 }) => {
   const placesRequests: string[] = [];
@@ -104,17 +103,19 @@ test("places near each night are looked up only once a kind is switched on, and 
   await openPlanner(page);
   await setDays(page, "20");
   await expect(itinerary(page).getByText("Switch on kinds of place to see what's near this stop.")).toHaveCount(19);
+  await expect(day(page, 1), "places found, before any kind is switched on").not.toContainText("places");
   expect(placesRequests).toEqual([]);
 
   await openFold(page, "Places near each night");
   await settings(page).getByRole("button", { name: "Campsites" }).click();
-  await itinerary(page).getByText("Night 1", { exact: true }).scrollIntoViewIfNeeded();
+  await openDays(page, 1);
   await expect.poll(() => placesRequests.length).toBeGreaterThan(0);
   const nearMarks = () => new Set(placesRequests.map((url) => new URL(url).searchParams.get("near")));
-  expect(nearMarks().size, "every night looked up before the later ones came into view").toBeLessThan(19);
+  await expect(day(page, 1)).toContainText(/Night 1 · (no places|\d+ places?)/);
+  expect(nearMarks().size, "nights looked up before their days were opened").toBe(1);
   await expect(day(page, 19), "a night not looked up yet").toContainText("Looking for places…");
 
-  await readEveryNight(page);
+  await openEveryDay(page);
 
   await expect.poll(() => nearMarks().size).toBe(19);
   expect(placesRequests).toHaveLength(19);
@@ -133,7 +134,7 @@ test("unnamed places are told apart by where they are, near each night, when sta
   await openPlanner(page);
   await openFold(page, "Places near each night");
   await settings(page).getByRole("button", { name: "Water" }).click();
-  await readEveryNight(page);
+  await openEveryDay(page);
   const unnamedStars = itinerary(page).getByRole("button", { name: /^Star Water point at mile \d+\.\d$/ });
   await expect(unnamedStars.first()).toBeVisible({ timeout: 20_000 });
   const label = (await unnamedStars.first().getAttribute("aria-label"))!.replace(/^Star /, "");
@@ -150,7 +151,7 @@ test("a starred place stays with the plan when the days change, under other star
   await openPlanner(page);
   await openFold(page, "Places near each night");
   await settings(page).getByRole("button", { name: "Campsites" }).click();
-  await readEveryNight(page);
+  await openEveryDay(page);
   const starButtons = itinerary(page).getByRole("button", { name: /^Star / });
   await expect(starButtons.first()).toBeVisible({ timeout: 20_000 });
   const starName = (await starButtons.first().getAttribute("aria-label"))!;
@@ -232,6 +233,7 @@ test("the map shows each day's stretch and the nights between them", async ({ pa
 
 test("dragging a day's end along its profile ends the day sooner and re-plans the next", async ({ page }) => {
   await openPlanner(page);
+  await openDays(page, 1);
   const firstDay = day(page, 1);
   const slider = firstDay.getByRole("slider", { name: /^Move this day's end/ });
   const before = await slider.inputValue();
@@ -252,12 +254,13 @@ test("typing a day's distance ends the day there, in the units chosen, and re-sp
 }) => {
   await chooseDistanceUnits(page, "Miles");
   await openPlanner(page);
+  await openDays(page, 1, 2, 3);
   const distanceToday = day(page, 1).getByRole("spinbutton", { name: "mi today" });
 
   await distanceToday.fill("10");
   await distanceToday.press("Enter");
 
-  await expect(day(page, 1)).toContainText("10.0 mi ·");
+  await expect(day(page, 1)).toContainText("Day 1 · 10.0 mi");
   await expect(day(page, 2)).toContainText("10.0 mi to");
   const laterDayLength = (dayNumber: number) =>
     day(page, dayNumber).getByRole("spinbutton", { name: "mi today" }).inputValue();
@@ -268,13 +271,14 @@ test("typing a day's distance ends the day there, in the units chosen, and re-sp
 
 test("a typed day can reach past the next day's end, snapped to the same 100 m steps as dragging", async ({ page }) => {
   await openPlanner(page);
+  await openDays(page, 1);
   const distanceToday = day(page, 1).getByRole("spinbutton", { name: "km today" });
 
   await distanceToday.fill("60.04");
   await distanceToday.press("Enter");
 
   await expect(distanceToday).toHaveValue("60");
-  await expect(day(page, 1)).toContainText("60.0 km ·");
+  await expect(day(page, 1)).toContainText("Day 1 · 60.0 km");
   await expect(day(page, 2)).toContainText("60.0 km to");
   await expect(itinerary(page)).toContainText("7 days · 163.6 km");
 });
@@ -283,6 +287,7 @@ test("a day's distance that leaves no room for the days after it isn't used, and
   page,
 }) => {
   await openPlanner(page);
+  await openDays(page, 1);
   const distanceToday = day(page, 1).getByRole("spinbutton", { name: "km today" });
   const before = await distanceToday.inputValue();
 
@@ -351,15 +356,18 @@ test("a saved plan lists every day's stretch and distance even if the route's pr
 test("saving a plan shares a summary of each night's starred options, and its owner can go on editing it", async ({
   page,
 }) => {
+  // Opening every day, in the planner and again in the editor, as someone checking the plan would.
+  test.setTimeout(60_000);
   await openPlanner(page);
+  await openDays(page, 2, 3);
   await day(page, 3).getByLabel("Rest day after this night").check();
   const secondDayDistance = day(page, 2).getByRole("spinbutton", { name: "km today" });
   await secondDayDistance.fill("18.3");
   await secondDayDistance.press("Enter");
-  await expect(day(page, 2)).toContainText("18.3 km ·");
+  await expect(day(page, 2)).toContainText("Day 2 · 18.3 km");
   await openFold(page, "Places near each night");
   await settings(page).getByRole("button", { name: "Campsites" }).click();
-  await readEveryNight(page);
+  await openEveryDay(page);
   const starButtons = itinerary(page).getByRole("button", { name: /^Star / });
   await expect(starButtons.first()).toBeVisible({ timeout: 20_000 });
   const starLabel = (await starButtons.first().getAttribute("aria-label"))!;
@@ -380,6 +388,7 @@ test("saving a plan shares a summary of each night's starred options, and its ow
 
   await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}\/edit$/);
   await expect(itinerary(page)).toContainText("8 days · including 1 rest day", { timeout: 20_000 });
+  await openEveryDay(page);
   await expect(day(page, 2).getByRole("spinbutton", { name: "km today" })).toHaveValue("18.3");
   await expect(itinerary(page).getByRole("button", { name: starLabel, exact: true })).toHaveAttribute(
     "aria-pressed",

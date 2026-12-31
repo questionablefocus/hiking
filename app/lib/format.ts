@@ -89,3 +89,8 @@ export function formatRoundDistance(metres: number, units: DistanceUnits): strin
   const distance = Math.round(distanceInUnits(metres, units) * 10) / 10;
   return `${UP_TO_THREE_DECIMAL_PLACES.format(distance)} ${DISTANCE_UNITS[units].abbreviation}`;
 }
+
+/** "1 place", "4 places": a count and its noun, made plural with an s. */
+export function countOf(count: number, noun: string): string {
+  return `${count} ${count === 1 ? noun : `${noun}s`}`;
+}

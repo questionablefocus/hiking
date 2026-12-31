@@ -1,7 +1,7 @@
 import { useRef } from "react";
 
 import { DISTANCE_UNITS, type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
-import { formatDistance } from "~/lib/format";
+import { countOf, formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
 import { placeName } from "~/lib/place-data";
 import {
   longestDayKm,
@@ -16,9 +16,10 @@ import type { TripPlanState } from "~/lib/use-trip-plan";
 import type { ElevationProfile } from "~/lib/walking-time";
 
 import { LINK_BUTTON_CLASS_NAME } from "../button-styles";
+import { FoldSummary, useOpenForPrinting } from "../Fold";
 import { DistanceField } from "../NumberField";
 import { PlaceLink, PlaceSummary } from "../PlaceDetails";
-import { DayEndSlider, DayHeading, MiniProfile, RestDayHeading, SHORTEST_DAY_M } from "./DayProfile";
+import { DayEndSlider, MiniProfile, RestDayHeading, SHORTEST_DAY_M } from "./DayProfile";
 
 /** Starring places, shared by every place row. */
 interface Stars {
@@ -159,6 +160,27 @@ function DayEndControls({
   );
 }
 
+/** What a closed day says: its climb and time, and where its night is, with the places starred and found for it. */
+function dayRowFacts(day: WalkingDayStats, plan: TripPlanState, units: DistanceUnits): string {
+  const facts = [`↑ ${formatHeight(day.ascentM, units)}`, `about ${formatWalkingTime(day.walkingSeconds)}`];
+  if (day.isLastDay) return [...facts, "You've arrived"].join(" · ");
+  const night = day.walkingDayNumber;
+  const starredCount = plan.starredGroups.byNight.get(night)?.length ?? 0;
+  // Places found, once its night has been looked up for every kind switched on (with none on, there's nothing to say).
+  const found = plan.shownCategories.size > 0 ? plan.placesNearNight.get(night) : undefined;
+  return [
+    ...facts,
+    `Night ${night}`,
+    ...(starredCount > 0 ? [`★ ${starredCount} starred`] : []),
+    ...(found ? [found.length === 0 ? "no places" : countOf(found.length, "place")] : []),
+  ].join(" · ");
+}
+
+/**
+ * A walking day as a short row ("Day 1 · 23.4 km", its climb and time, its night) that opens to the day's profile,
+ * moving its end, the night's places and a rest day. Its night's places are looked up only once it's open, since a
+ * closed day's night is never in view. Open on paper.
+ */
 function WalkingDayCard({
   day,
   nextDay,
@@ -175,23 +197,34 @@ function WalkingDayCard({
   plan: TripPlanState;
   units: DistanceUnits;
 }) {
+  const foldRef = useOpenForPrinting();
   return (
-    <li className="break-inside-avoid space-y-2 border-t border-stone-200 py-3" aria-label={`Day ${day.dayNumber}`}>
-      <DayHeading day={day} units={units} />
-      <MiniProfile profile={profile} day={day} />
-      {nextDay && (
-        <DayEndControls
-          day={day}
-          longestDragM={day.distanceM + nextDay.distanceM - SHORTEST_DAY_M}
-          plan={plan}
-          units={units}
+    <li className="break-inside-avoid border-t border-stone-200" aria-label={`Day ${day.dayNumber}`}>
+      <details ref={foldRef} className="group">
+        <FoldSummary
+          title={
+            <h4 className="font-bold text-stone-900">{`Day ${day.dayNumber} · ${formatDistance(day.distanceM, units)}`}</h4>
+          }
+          detail={dayRowFacts(day, plan, units)}
         />
-      )}
-      {day.isLastDay ? (
-        <p className="text-sm font-semibold text-stone-900">You've arrived.</p>
-      ) : (
-        <NightStop key={day.walkingDayNumber} day={day} plan={plan} hasRestAfter={hasRestAfter} units={units} />
-      )}
+        <div className="space-y-2 pb-3">
+          <p className="text-sm text-stone-700">
+            {`${formatDistance(day.fromKm * 1000, units)} to ${formatDistance(day.toKm * 1000, units)} along the route · ↓ ${formatHeight(day.descentM, units)}`}
+          </p>
+          <MiniProfile profile={profile} day={day} />
+          {nextDay && (
+            <DayEndControls
+              day={day}
+              longestDragM={day.distanceM + nextDay.distanceM - SHORTEST_DAY_M}
+              plan={plan}
+              units={units}
+            />
+          )}
+          {!day.isLastDay && (
+            <NightStop key={day.walkingDayNumber} day={day} plan={plan} hasRestAfter={hasRestAfter} units={units} />
+          )}
+        </div>
+      </details>
     </li>
   );
 }
@@ -238,7 +271,8 @@ export function PlannedDays({ plan, profile }: { plan: TripPlanState; profile: E
         {days.map((day) =>
           day.kind === "walk" ? (
             <WalkingDayCard
-              key={day.dayNumber}
+              // Keyed by walking day, so a day stays open when a rest day is added or taken away before it.
+              key={`walk ${day.walkingDayNumber}`}
               day={day}
               nextDay={walkingDays[day.walkingDayNumber]}
               hasRestAfter={restNights.has(day.walkingDayNumber)}
@@ -247,7 +281,11 @@ export function PlannedDays({ plan, profile }: { plan: TripPlanState; profile: E
               units={units}
             />
           ) : (
-            <RestDayCard key={day.dayNumber} day={day} onRemove={() => plan.toggleRestAfterNight(day.afterNight)} />
+            <RestDayCard
+              key={`rest ${day.afterNight}`}
+              day={day}
+              onRemove={() => plan.toggleRestAfterNight(day.afterNight)}
+            />
           ),
         )}
       </ol>

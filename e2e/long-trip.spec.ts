@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { signInAsNewAccount } from "./support/accounts.ts";
-import { openFold } from "./support/planner.ts";
+import { openDays, openFold } from "./support/planner.ts";
 
 test.beforeEach(async ({ page }) => {
   await signInAsNewAccount(page);
@@ -39,16 +39,17 @@ test("a whole long-distance trail can be planned in 150 days, and every day reac
   const lastNight = day(page, WALKING_DAYS - 1);
   await lastNight.scrollIntoViewIfNeeded();
   await expect(lastNight).toBeInViewport();
+  await openDays(page, WALKING_DAYS - 1);
   const distanceToday = lastNight.getByRole("spinbutton", { name: "km today" });
   await distanceToday.fill("20");
   await distanceToday.press("Enter");
 
-  await expect(lastNight).toContainText("20.0 km ·");
-  await expect(day(page, WALKING_DAYS)).toContainText("You've arrived.");
+  await expect(lastNight).toContainText(`Day ${WALKING_DAYS - 1} · 20.0 km`);
+  await expect(day(page, WALKING_DAYS)).toContainText("You've arrived");
   expect(await pageScroll(page), "the page scrolled: only the panel should").toBe(0);
 });
 
-test("on a long trip, places are looked up a screenful of nights at a time", async ({ page }) => {
+test("on a long trip, places are looked up only for the days opened", async ({ page }) => {
   const placesRequests: string[] = [];
   page.on("request", (request) => {
     if (request.url().includes("/places?")) placesRequests.push(request.url());
@@ -57,15 +58,18 @@ test("on a long trip, places are looked up a screenful of nights at a time", asy
 
   await openFold(page, "Places near each night");
   await page.getByRole("region", { name: "Trip settings" }).getByRole("button", { name: "Campsites" }).click();
-  await day(page, 1).scrollIntoViewIfNeeded();
+  await openDays(page, 1);
   await expect.poll(() => placesRequests.length).toBeGreaterThan(0);
-  const nearOpening = placesRequests.length;
+  const afterDayOne = placesRequests.length;
   await day(page, 100).scrollIntoViewIfNeeded();
-  await expect.poll(() => placesRequests.length).toBeGreaterThan(nearOpening);
+  await expect(day(page, 100)).toBeInViewport();
+  expect(placesRequests.length, "nights looked up before their days were opened").toBe(afterDayOne);
+  await openDays(page, 100);
+  await expect.poll(() => placesRequests.length).toBeGreaterThan(afterDayOne);
 
-  console.log(`places requests: ${nearOpening} near the start, ${placesRequests.length} after jumping to day 100`);
-  expect(nearOpening, "every night was looked up at once").toBeLessThan(20);
-  expect(placesRequests.length).toBeLessThan(40);
+  console.log(`places requests: ${afterDayOne} for day 1, ${placesRequests.length} after opening day 100`);
+  expect(afterDayOne, "more than day 1's night was looked up").toBe(1);
+  expect(placesRequests.length).toBe(2);
   expect(await pageScroll(page)).toBe(0);
 });
 
