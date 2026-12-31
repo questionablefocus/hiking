@@ -1,7 +1,4 @@
-import { InvalidPlan, MOST_PLAN_REQUEST_BYTES } from "./saved-plan";
-
-/** The route's length and its profile's can differ a little. */
-export const ROUTE_LENGTH_SLACK_KM = 1;
+import { InvalidPlan, MOST_PLAN_REQUEST_BYTES, ROUTE_LENGTH_SLACK_KM } from "./saved-plan";
 
 /** An API answer saying what went wrong, for the planner and the editor to show. */
 export function planError(status: number, message: string): Response {

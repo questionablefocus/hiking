@@ -158,8 +158,11 @@ export function parseStarredPlace(value: unknown, name: string): StarredPlace {
   };
 }
 
-/** Checks a plan's days and starred places from an untrusted request, keeping only those fields. */
-function parsePlanContent(value: unknown): PlanContent {
+/** The route's length and its profile's can differ a little: a plan may reach this far past the route's end. */
+export const ROUTE_LENGTH_SLACK_KM = 1;
+
+/** Checks a plan's days and starred places from an untrusted source, keeping only those fields. Throws InvalidPlan. */
+export function parsePlanContent(value: unknown): PlanContent {
   const request = record(value, "request");
   const starred = list(request.starred, "starred", MOST_STARRED).map((place, index) =>
     parseStarredPlace(place, `starred place ${index + 1}`),

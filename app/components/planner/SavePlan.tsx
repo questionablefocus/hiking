@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import { isSignedIn, signInPath, useAccount } from "~/lib/account";
-import { forgetPlannerDraft } from "~/lib/planner-draft";
 import type { SavePlanRequest } from "~/lib/saved-plan";
 import type { StarredPlace, TripInputs } from "~/lib/trip-plan";
 
@@ -122,14 +121,14 @@ export function SavePlan({
   inputs,
   starred,
   turnstileSiteKey,
-  draftKey,
+  onSaved,
 }: {
   routeId: string;
   inputs: TripInputs;
   starred: StarredPlace[];
   turnstileSiteKey: string;
-  /** Where the unsaved trip is kept, forgotten once it's saved: its link is its record from then on. */
-  draftKey: string;
+  /** Once it's saved to a link of its own, which is its record from then on (the planner forgets its draft). */
+  onSaved: () => void;
 }) {
   const navigate = useNavigate();
   const [state, setState] = useState<SaveState>({ step: "idle" });
@@ -151,7 +150,7 @@ export function SavePlan({
       return;
     }
     const { id } = (await response.json()) as { id: string };
-    forgetPlannerDraft(draftKey);
+    onSaved();
     navigate(`/plans/${id}`);
   }
 

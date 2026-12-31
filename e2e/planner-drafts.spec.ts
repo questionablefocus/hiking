@@ -39,6 +39,9 @@ test("an unsaved trip is kept when leaving the planner, and comes back with it, 
 test("a trip saved to a link of its own isn't kept as a draft any more", async ({ page }) => {
   await openPlannerSignedIn(page);
   await setDays(page, "8");
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Unsaved trip" })).toBeVisible({ timeout: 20_000 });
+  await expect(itinerary(page)).toContainText("8 days");
 
   await page.getByRole("button", { name: "Save and share this plan" }).click();
   await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });

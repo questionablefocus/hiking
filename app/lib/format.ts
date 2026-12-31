@@ -40,6 +40,11 @@ export function formatWalkingTime(seconds: number): string {
 }
 
 /** "28 December 2026", from an ISO 8601 time, in UTC so the server and browser agree. */
+/** A date in the browser's own time zone, such as when it kept something: "31 December 2026". */
+export function formatLocalDate(isoTime: string): string {
+  return new Date(isoTime).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+}
+
 export function formatDate(isoTime: string): string {
   return new Date(isoTime).toLocaleDateString("en-GB", {
     day: "numeric",
