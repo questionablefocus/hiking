@@ -1,4 +1,5 @@
 import { isWithinPlanEditLimit } from "~/lib/plan-edit-limit.server";
+import { planPersonOf } from "~/lib/plan-people";
 import { planError as error, readPlanRequest } from "~/lib/plan-request.server";
 import { parsePlanChanges } from "~/lib/saved-plan";
 import { updatePlan } from "~/lib/saved-plans.server";
@@ -10,17 +11,17 @@ import type { Route } from "./+types/api.plan";
 /** Why a plan's changes weren't saved, as an answer for its editor. */
 const REFUSALS = {
   gone: [404, "This plan was deleted, or doesn't exist"],
-  "not-editor": [403, "Only the plan's owner can change it"],
+  "not-editor": [403, "Only the plan's owner, and the people they've invited, can change it"],
   "changed-elsewhere": [
     409,
-    "This plan was changed somewhere else. Reload to see the latest; your last changes here aren't saved.",
+    "Someone changed this plan meanwhile (or you did, in another tab). Reload to see the latest; your last changes here aren't saved.",
   ],
   "beyond-route": [400, "That plan goes beyond the end of the route"],
 } as const;
 
 /**
  * Saves changes to a plan at its own link (PLAN A10b): its days and starred places, replaced as a whole, if they were
- * made to its latest save. Only its owner, signed in, from hiking's own pages, up to 60 saves a minute (the editor saves
+ * made to its latest save. Only its owner and the people they've invited (PLAN A10c), signed in, from hiking's own pages, up to 60 saves a minute (the editor saves
  * a couple of seconds after each change). One row written, and no other read, per save. Answers with the plan's new
  * `updatedAt`, for the editor's next save.
  */
@@ -35,7 +36,7 @@ export async function action({ params, request, context }: Route.ActionArgs) {
   const changes = await readPlanRequest(request, parsePlanChanges);
   if (changes instanceof Response) return changes;
 
-  const outcome = await updatePlan(params.id, session.accountId, changes);
+  const outcome = await updatePlan(params.id, planPersonOf(session), changes);
   if ("refused" in outcome) {
     const [status, message] = REFUSALS[outcome.refused];
     return error(status, message);

@@ -1,0 +1,7 @@
+/** Button looks shared by plan pages: the main thing to do, other things, and things that can't be undone. */
+export const PRIMARY_BUTTON_CLASS_NAME =
+  "flex min-h-11 flex-1 items-center justify-center rounded-lg bg-accent-700 px-3 font-semibold text-white hover:bg-accent-800";
+export const SECONDARY_BUTTON_CLASS_NAME =
+  "flex min-h-11 flex-1 items-center justify-center rounded-lg border border-stone-300 px-3 font-semibold text-stone-800 hover:bg-stone-100";
+export const DANGER_BUTTON_CLASS_NAME =
+  "flex min-h-11 items-center justify-center rounded-lg border border-red-700 px-3 font-semibold text-red-700 hover:bg-red-50";

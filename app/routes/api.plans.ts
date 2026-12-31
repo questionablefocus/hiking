@@ -1,5 +1,6 @@
 import { mustSignInToPlan } from "~/lib/auth.server";
 import { isWithinPlanCreationLimit, type PlanCreator } from "~/lib/plan-creation-limit.server";
+import { type PlanPerson, planPersonOf } from "~/lib/plan-people";
 import { goesBeyondRoute, planError as error, readPlanRequest } from "~/lib/plan-request.server";
 import { findRouteById } from "~/lib/routes.server";
 import { parseSavePlanRequest, type SavePlanRequest } from "~/lib/saved-plan";
@@ -14,11 +15,14 @@ import type { Route } from "./+types/api.plans";
  * Who's saving, or why they can't: a signed-in person, from hiking's own pages; or, only where signing in is off
  * (production until go-live), someone signed out, who must pass a Turnstile check.
  */
-async function creatorOf(request: Request, context: Route.ActionArgs["context"]): Promise<PlanCreator | Response> {
+async function creatorOf(
+  request: Request,
+  context: Route.ActionArgs["context"],
+): Promise<(PlanCreator & PlanPerson) | { ip: string | null } | Response> {
   const session = context.get(sessionContext);
   if (await mustSignInToPlan(session)) return error(401, "Sign in to save a plan");
   if (!session) return { ip: request.headers.get("CF-Connecting-IP") };
-  return isFromThisSite(request) ? { accountId: session.accountId } : error(403, "Save plans from hiking's own pages");
+  return isFromThisSite(request) ? planPersonOf(session) : error(403, "Save plans from hiking's own pages");
 }
 
 /** Whether the saver needn't prove they're human: an account never does (its rate limit stands in), anyone else by Turnstile. */
@@ -50,6 +54,6 @@ export async function action({ request, context }: Route.ActionArgs) {
     return error(400, "That plan goes beyond the end of the route");
   }
 
-  const id = await savePlan(savePlanRequest, route, "accountId" in creator ? creator.accountId : null);
+  const id = await savePlan(savePlanRequest, route, "accountId" in creator ? creator : null);
   return Response.json({ id, url: new URL(`/plans/${id}`, request.url).href }, { status: 201 });
 }
