@@ -37,7 +37,12 @@ async function giveTheBrowserTheSession(page: Page, cookies: Cookie[]) {
   const cookieHeader = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
   await context.route(`http://localhost:${E2E_PORT}/**`, async (route) => {
     const headers = { ...route.request().headers(), cookie: cookieHeader };
-    await route.fulfill({ response: await route.fetch({ headers, maxRedirects: 0 }) });
+    try {
+      await route.fulfill({ response: await route.fetch({ headers, maxRedirects: 0 }) });
+    } catch {
+      // The page closed (the test ended) while its request was on the way: there's no one left to answer.
+      await route.abort().catch(() => {});
+    }
   });
 }
 
