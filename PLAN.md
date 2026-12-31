@@ -521,7 +521,7 @@ Plans become something you make signed in, keep editing at one link, and can wor
     - [x] The days as short rows ("Day 1 · 23.4 km", climb, time, starred places) that open to the day's profile, moving its end, the night's places and a rest day. Places are looked up only for opened days, so the lookups get no dearer. *(PR #204)*
     - [x] The saved plan page: "Copy link" and "Edit plan" first, with who can see it and where it's kept in one line, and "Invite people to edit" (saying who's on it), downloads and deleting or leaving folded away. *(PR #205)*
     - [x] The profile's night numbers only where they fit, on long trips: every 2nd, 5th, 10th… night, at least 24 px apart, with the bands shading that many days at a time. *(PR #206)*
-    - [ ] Trips over 14 days grouped into closed blocks of ten days ("Days 11 to 20 · 231 km · 3 starred"), which open to their rows.
+    - [x] Trips over 14 days grouped into closed blocks of ten days ("Days 11 to 20 · 284.3 km · ★ 3 starred"), which open to their rows. *(PR #207)*
   - [ ] Delete the `a11-screenshots` branch once its PR images aren't needed.
 
 ### Later

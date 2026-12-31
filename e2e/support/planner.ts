@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /** A fold of a plan's pages, by its title. */
 export type PlanFold =
@@ -20,16 +20,29 @@ export async function openFold(page: Page, title: PlanFold) {
 export function plannedDay(page: Page, dayNumber: number) {
   return page
     .getByRole("region", { name: "Itinerary" })
-    .getByRole("listitem", { name: `Day ${dayNumber}`, exact: true });
+    .getByRole("listitem", { name: `Day ${dayNumber}`, exact: true, includeHidden: true });
 }
 
-/** Opens days of the planner's itinerary, as someone would by tapping each one; days already open stay open. */
+/** Opens a fold (a day, or a block of days) if it's closed, as someone would by tapping its title. */
+async function openIfClosed(fold: Locator) {
+  const details = fold.locator(":scope > details");
+  if (await details.evaluate((element: HTMLDetailsElement) => element.open)) return;
+  await details.locator(":scope > summary").click();
+}
+
+/**
+ * Opens days of the planner's itinerary, as someone would by tapping each one (and, on a long trip, the block of ten
+ * days it's in first); days already open stay open.
+ */
 export async function openDays(page: Page, ...dayNumbers: number[]) {
+  const itinerary = page.getByRole("region", { name: "Itinerary" });
   for (const dayNumber of dayNumbers) {
     const day = plannedDay(page, dayNumber);
+    const dayInBlock = page.getByRole("listitem", { name: `Day ${dayNumber}`, exact: true, includeHidden: true });
+    const block = itinerary.locator('li[aria-label^="Days "]', { has: dayInBlock });
     // oxlint-disable-next-line no-await-in-loop -- one day after another, as someone taps them
-    if (await day.locator("details").evaluate((details: HTMLDetailsElement) => details.open)) continue;
+    if ((await block.count()) > 0) await openIfClosed(block);
     // oxlint-disable-next-line no-await-in-loop -- one day after another, as someone taps them
-    await day.locator("summary").click();
+    await openIfClosed(day);
   }
 }

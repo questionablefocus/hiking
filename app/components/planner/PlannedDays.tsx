@@ -1,10 +1,11 @@
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 
 import { DISTANCE_UNITS, type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
 import { countOf, formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
 import { placeName } from "~/lib/place-data";
 import {
   longestDayKm,
+  type DayStats,
   type RestDayStats,
   restNightsOf,
   type StarredPlace,
@@ -19,7 +20,7 @@ import { LINK_BUTTON_CLASS_NAME } from "../button-styles";
 import { FoldSummary, useOpenForPrinting } from "../Fold";
 import { DistanceField } from "../NumberField";
 import { PlaceLink, PlaceSummary } from "../PlaceDetails";
-import { DayEndSlider, MiniProfile, RestDayHeading, SHORTEST_DAY_M } from "./DayProfile";
+import { DayEndSlider, type DayHeadingLevel, MiniProfile, RestDayHeading, SHORTEST_DAY_M } from "./DayProfile";
 
 /** Starring places, shared by every place row. */
 interface Stars {
@@ -188,7 +189,9 @@ function WalkingDayCard({
   profile,
   plan,
   units,
+  headingLevel: Heading,
 }: {
+  headingLevel: DayHeadingLevel;
   day: WalkingDayStats;
   /** The walking day after this one, if there is one: this day's end can move as far as its end. */
   nextDay: WalkingDayStats | undefined;
@@ -200,10 +203,10 @@ function WalkingDayCard({
   const foldRef = useOpenForPrinting();
   return (
     <li className="break-inside-avoid border-t border-stone-200" aria-label={`Day ${day.dayNumber}`}>
-      <details ref={foldRef} className="group">
+      <details ref={foldRef}>
         <FoldSummary
           title={
-            <h4 className="font-bold text-stone-900">{`Day ${day.dayNumber} · ${formatDistance(day.distanceM, units)}`}</h4>
+            <Heading className="font-bold text-stone-900">{`Day ${day.dayNumber} · ${formatDistance(day.distanceM, units)}`}</Heading>
           }
           detail={dayRowFacts(day, plan, units)}
         />
@@ -229,10 +232,18 @@ function WalkingDayCard({
   );
 }
 
-function RestDayCard({ day, onRemove }: { day: RestDayStats; onRemove: () => void }) {
+function RestDayCard({
+  day,
+  onRemove,
+  headingLevel,
+}: {
+  day: RestDayStats;
+  onRemove: () => void;
+  headingLevel: DayHeadingLevel;
+}) {
   return (
     <li className="space-y-1 border-t border-stone-200 py-3" aria-label={`Day ${day.dayNumber}`}>
-      <RestDayHeading dayNumber={day.dayNumber} afterNight={day.afterNight} />
+      <RestDayHeading dayNumber={day.dayNumber} afterNight={day.afterNight} headingLevel={headingLevel} />
       <button type="button" onClick={onRemove} className={`${LINK_BUTTON_CLASS_NAME} print:hidden`}>
         Remove this rest day
       </button>
@@ -256,38 +267,91 @@ function OtherStarredPlaces({ places, stars, units }: { places: StarredPlace[]; 
   );
 }
 
+/** Trips longer than this are listed in blocks of DAYS_PER_BLOCK days, so a long trail isn't thousands of pixels long. */
+const MOST_DAYS_UNBLOCKED = 14;
+const DAYS_PER_BLOCK = 10;
+
+/** The days in blocks of ten by day number (rest days count): days 1 to 10, 11 to 20 and so on. */
+function blocksOf(days: DayStats[]): DayStats[][] {
+  return Array.from({ length: Math.ceil(days.length / DAYS_PER_BLOCK) }, (_, index) =>
+    days.slice(index * DAYS_PER_BLOCK, (index + 1) * DAYS_PER_BLOCK),
+  );
+}
+
+/** What a closed block says: how far its days go, and how many places are starred for its nights. */
+function blockFacts(days: DayStats[], plan: TripPlanState, units: DistanceUnits): string {
+  const walkingDays = days.filter((day): day is WalkingDayStats => day.kind === "walk");
+  const distanceM = walkingDays.reduce((total, day) => total + day.distanceM, 0);
+  const starredCount = walkingDays.reduce(
+    (total, day) => total + (plan.starredGroups.byNight.get(day.walkingDayNumber)?.length ?? 0),
+    0,
+  );
+  return [formatDistance(distanceM, units), ...(starredCount > 0 ? [`★ ${starredCount} starred`] : [])].join(" · ");
+}
+
+/**
+ * Ten days folded away behind how far they go ("Days 11 to 20 · 231 km · ★ 3 starred"), opening to their rows. Their
+ * nights' places are looked up only once a day inside is opened. Open on paper.
+ */
+function DayBlock({ days, plan, children }: { days: DayStats[]; plan: TripPlanState; children: ReactNode }) {
+  const [units] = useDistanceUnits();
+  const foldRef = useOpenForPrinting();
+  const title = `Days ${days[0].dayNumber} to ${days.at(-1)!.dayNumber}`;
+  return (
+    <li className="border-t border-stone-200" aria-label={title}>
+      <details ref={foldRef}>
+        <FoldSummary
+          title={<h4 className="font-bold text-stone-900">{title}</h4>}
+          detail={blockFacts(days, plan, units)}
+        />
+        <ol className="mb-2 border-l-2 border-stone-200 pl-3">{children}</ol>
+      </details>
+    </li>
+  );
+}
+
 /** The trip day by day: where each day goes and how hard it is, and the places near each night's stop. */
 export function PlannedDays({ plan, profile }: { plan: TripPlanState; profile: ElevationProfile }) {
   const [units] = useDistanceUnits();
   const { days } = plan;
   const walkingDays = days.filter((day): day is WalkingDayStats => day.kind === "walk");
   const restNights = new Set(restNightsOf(plan.inputs.days));
+  const isInBlocks = days.length > MOST_DAYS_UNBLOCKED;
+  const dayCard = (day: DayStats) =>
+    day.kind === "walk" ? (
+      <WalkingDayCard
+        // Keyed by walking day, so a day stays open when a rest day is added or taken away before it.
+        key={`walk ${day.walkingDayNumber}`}
+        day={day}
+        nextDay={walkingDays[day.walkingDayNumber]}
+        hasRestAfter={restNights.has(day.walkingDayNumber)}
+        profile={profile}
+        plan={plan}
+        units={units}
+        headingLevel={isInBlocks ? "h5" : "h4"}
+      />
+    ) : (
+      <RestDayCard
+        key={`rest ${day.afterNight}`}
+        day={day}
+        onRemove={() => plan.toggleRestAfterNight(day.afterNight)}
+        headingLevel={isInBlocks ? "h5" : "h4"}
+      />
+    );
 
   return (
     <section aria-label="Itinerary" className="space-y-2">
       <h3 className="font-semibold text-stone-900">Itinerary</h3>
       <p className="text-sm text-stone-700">{formatTripSummary(days, units)}</p>
       <ol>
-        {days.map((day) =>
-          day.kind === "walk" ? (
-            <WalkingDayCard
-              // Keyed by walking day, so a day stays open when a rest day is added or taken away before it.
-              key={`walk ${day.walkingDayNumber}`}
-              day={day}
-              nextDay={walkingDays[day.walkingDayNumber]}
-              hasRestAfter={restNights.has(day.walkingDayNumber)}
-              profile={profile}
-              plan={plan}
-              units={units}
-            />
-          ) : (
-            <RestDayCard
-              key={`rest ${day.afterNight}`}
-              day={day}
-              onRemove={() => plan.toggleRestAfterNight(day.afterNight)}
-            />
-          ),
-        )}
+        {isInBlocks
+          ? blocksOf(days).map((block) => (
+              // Blocks start at days 1, 11, 21…, so an open block stays open as the days change.
+              <DayBlock key={block[0].dayNumber} days={block} plan={plan}>
+                {block.map(dayCard)}
+              </DayBlock>
+            ))
+          : days.map(dayCard)}
       </ol>
       <OtherStarredPlaces places={plan.starredGroups.other} stars={plan} units={units} />
     </section>
