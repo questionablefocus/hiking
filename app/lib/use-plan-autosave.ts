@@ -82,7 +82,7 @@ class PlanSaver {
   /** Saves any changes now, after a save already under way. */
   saveNow(): Promise<void> {
     clearTimeout(this.timer);
-    this.saving = this.saving.then(() => this.sendUnsaved());
+    this.saving = this.saving.then(() => this.sendUnsaved()).catch(() => {});
     return this.saving;
   }
 

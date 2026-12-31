@@ -111,19 +111,25 @@ export interface CollaboratorRef {
 
 /**
  * Takes someone off the owner's plan. If the invite link is on, it's replaced too, or they could join again with it.
- * True if they were on it. Two rows written (and the removed row's index entry).
+ * Gives the account taken off (to disconnect them from the plan's room), or null if they weren't on it. Two rows
+ * written (and the removed row's index entry).
  */
-export async function removeCollaborator(id: string, ownerAccountId: string, { handle, joinedAt }: CollaboratorRef) {
-  const [removal] = await env.CORE_DB.batch([
+export async function removeCollaborator(
+  id: string,
+  ownerAccountId: string,
+  { handle, joinedAt }: CollaboratorRef,
+): Promise<string | null> {
+  const [removal] = await env.CORE_DB.batch<{ account_id: string }>([
     env.CORE_DB.prepare(
       `DELETE FROM plan_collaborators WHERE plan_id = ? AND rowid = ? AND joined_at = ?
-         AND EXISTS (SELECT 1 FROM plans WHERE id = ? AND owner_account_id = ?)`,
+         AND EXISTS (SELECT 1 FROM plans WHERE id = ? AND owner_account_id = ?)
+       RETURNING account_id`,
     ).bind(id, handle, joinedAt, id, ownerAccountId),
     env.CORE_DB.prepare(
       "UPDATE plans SET invite_token = ? WHERE id = ? AND owner_account_id = ? AND invite_token IS NOT NULL",
     ).bind(newPlanId(), id, ownerAccountId),
   ]);
-  return removal.meta.changes === 1;
+  return removal.results[0]?.account_id ?? null;
 }
 
 /** Leaves a plan someone collaborates on. True if they were on it. */

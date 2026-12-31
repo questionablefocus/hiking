@@ -20,6 +20,7 @@ import { isWithinPlanCreationLimit } from "~/lib/plan-creation-limit.server";
 import { isWithinPlanEditLimit } from "~/lib/plan-edit-limit.server";
 import { planExists, showsPlan } from "~/lib/plan-pages.server";
 import { type PlanSharing, planPersonOf } from "~/lib/plan-people";
+import { closePlanRoom, disconnectFromPlanRoom } from "~/lib/plan-rooms.server";
 import { collaboratorsOn, leavePlan, removeCollaborator, setInviteLink } from "~/lib/plan-sharing.server";
 import { planLabel, viewerOf } from "~/lib/plan-viewer";
 import { copyPlanTo, deleteOwnedPlan, findStoredPlan, renderSavedPlan } from "~/lib/saved-plans.server";
@@ -86,7 +87,10 @@ async function requireWithinEditLimit(accountId: string): Promise<void> {
 /** "Delete plan": the owner's own plan, once confirmed, so its link stops working for everyone. */
 async function deletePlan(planId: string, accountId: string, form: FormData): Promise<Response> {
   requireConfirmed(form, "delete the plan");
-  if (await deleteOwnedPlan(planId, accountId)) return redirect("/my-plans");
+  if (await deleteOwnedPlan(planId, accountId)) {
+    await closePlanRoom(planId);
+    return redirect("/my-plans");
+  }
   if (await planExists(planId)) throw data("Only the plan's owner can delete it.", { status: 403 });
   throw data(null, { status: 404 });
 }
@@ -118,7 +122,11 @@ async function removePerson(planId: string, accountId: string, form: FormData): 
     throw data("That isn't someone on this plan.", { status: 400 });
   }
   await requireWithinEditLimit(accountId);
-  if (await removeCollaborator(planId, accountId, { handle, joinedAt })) return redirect(`/plans/${planId}`);
+  const removedAccountId = await removeCollaborator(planId, accountId, { handle, joinedAt });
+  if (removedAccountId) {
+    await disconnectFromPlanRoom(planId, removedAccountId);
+    return redirect(`/plans/${planId}`);
+  }
   if (
     viewerOf((await findStoredPlan(planId)) ?? { ownerAccountId: null, isCollaborator: false }, accountId) !== "owner"
   ) {
@@ -133,6 +141,7 @@ async function leave(planId: string, accountId: string, form: FormData): Promise
   requireConfirmed(form, "leave the plan");
   await requireWithinEditLimit(accountId);
   if (!(await leavePlan(planId, accountId))) throw data("You aren't on this plan.", { status: 400 });
+  await disconnectFromPlanRoom(planId, accountId);
   return redirect("/my-plans");
 }
 

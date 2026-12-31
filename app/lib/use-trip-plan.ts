@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 
+import { type PlanEdit, withEdit } from "./live-plan";
 import { NEAR_POINT_WINDOW_M, placeCategoriesAlong, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 import type { RouteDetail } from "./route-data";
 import type { PlanContent } from "./saved-plan";
@@ -59,6 +60,10 @@ export interface TripPlanState {
   starredGroups: StarredByNight;
   isStarred: (placeId: string) => boolean;
   toggleStar: (place: StarredPlace) => void;
+  /** Takes in someone else's change to the plan (live co-editing): theirs replaces the trip, or stars a place, or not. */
+  applyEdit: (edit: PlanEdit) => void;
+  /** Takes in the plan as everyone else has it (live co-editing, on joining). */
+  replaceContent: (content: PlanContent) => void;
 }
 
 function wholeRouteOf(route: RouteDetail, routeProfile: RouteProfile): TripStretch {
@@ -237,5 +242,13 @@ export function useTripPlan(
           ? current.filter((starredPlace) => starredPlace.id !== place.id)
           : [...current, place],
       ),
+    applyEdit: (edit) => {
+      if (edit.type === "inputs") setChangedInputs(edit.inputs);
+      else setStarred((current) => withEdit({ inputs, starred: current }, edit).starred);
+    },
+    replaceContent: (content) => {
+      setChangedInputs(content.inputs);
+      setStarred(content.starred);
+    },
   };
 }

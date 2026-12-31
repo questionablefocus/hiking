@@ -74,6 +74,8 @@ export interface StoredPlan {
   isCollaborator: boolean;
   /** The invite link's secret, null while it's off: only ever shown to the owner. */
   inviteToken: string | null;
+  /** How many people the owner invited are on it: once there's anyone, it's edited live (PLAN A10d). */
+  collaboratorCount: number;
   /** When it was last saved (`plans.updated_at`), which names the save a page shows. */
   updatedAt: string;
 }
@@ -86,6 +88,7 @@ interface StoredPlanRow {
   copied_from_name: string | null;
   is_collaborator: number;
   invite_token: string | null;
+  collaborator_count: number;
   updated_at: string;
 }
 
@@ -98,7 +101,8 @@ export async function findStoredPlan(id: string, accountId: string | null = null
   if (!PLAN_ID.test(id)) return null;
   const row = await env.CORE_DB.prepare(
     `SELECT plan, owner_account_id, owner_name, copied_from_plan_id, copied_from_name, updated_at, invite_token,
-       EXISTS (SELECT 1 FROM plan_collaborators WHERE plan_id = plans.id AND account_id = ?) AS is_collaborator
+       EXISTS (SELECT 1 FROM plan_collaborators WHERE plan_id = plans.id AND account_id = ?) AS is_collaborator,
+       (SELECT COUNT(*) FROM plan_collaborators WHERE plan_id = plans.id) AS collaborator_count
      FROM plans WHERE id = ? AND version = ?`,
   )
     .bind(accountId ?? "", id, PLAN_VERSION)
@@ -111,6 +115,7 @@ export async function findStoredPlan(id: string, accountId: string | null = null
     copiedFrom: row.copied_from_plan_id === null ? null : { name: row.copied_from_name },
     isCollaborator: row.is_collaborator === 1,
     inviteToken: row.invite_token,
+    collaboratorCount: row.collaborator_count,
     updatedAt: row.updated_at,
   };
 }
@@ -121,6 +126,17 @@ export async function findStoredPlan(id: string, accountId: string | null = null
  */
 const EDITABLE_BY_ACCOUNT = `(plans.owner_account_id = ? OR EXISTS (
   SELECT 1 FROM plan_collaborators WHERE plan_collaborators.plan_id = plans.id AND plan_collaborators.account_id = ?))`;
+
+/** Whether this account may edit the plan: its owner, or someone they invited. One read. */
+export async function canEditPlan(id: string, accountId: string): Promise<boolean> {
+  if (!PLAN_ID.test(id)) return false;
+  const row = await env.CORE_DB.prepare(
+    `SELECT 1 AS found FROM plans WHERE id = ? AND version = ? AND ${EDITABLE_BY_ACCOUNT}`,
+  )
+    .bind(id, PLAN_VERSION, accountId, accountId)
+    .first();
+  return row !== null;
+}
 
 /** Why changes to a plan weren't saved (`api.plan.ts` says which to the editor). */
 export type PlanUpdateRefusal = "gone" | "not-editor" | "changed-elsewhere" | "beyond-route";

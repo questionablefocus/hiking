@@ -28,7 +28,7 @@ export interface SavePlanRequest extends PlanContent {
 export class InvalidPlan extends Error {}
 
 /** Five a night for a 200-night trip, such as a whole Pacific Crest Trail. */
-const MOST_STARRED = 1000;
+export const MOST_STARRED = 1000;
 /**
  * A save request with the most starred places (typically 300 to 500 bytes each) and a long trip's days (about 22 bytes
  * each: a 200-day plan's are under 5 KB), with room to spare. Stored as one row, far below D1's 2 MB.
