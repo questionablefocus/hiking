@@ -512,6 +512,7 @@ Plans become something you make signed in, keep editing at one link, and can wor
 - [x] **A11b Calmer route page, mobile first:** one clear next step ("Plan a trip"), less scrolling and fewer elements, with details folded away or moved to settings. A mobile audit with before and after screenshots, agreed before building.
   - [x] Mobile audit agreed (2026-12-31): three key facts, then "Plan a trip" with a small GPX button beside it, then the elevation profile; the other stats, difficulty and surface, stages, alternatives and links, and links and data fold into closed disclosures; the place chips move to settings; on mobile the map credits become the compact credits button. Desktop too.
   - [x] The calmer layout, with before and after screenshots on mobile and desktop: three facts, "Plan a trip" with a small GPX button (a day walk's "Download GPX" alone), the elevation profile (its hint only with a mouse), and the rest in closed folds; the map's credits in one or two short lines on a phone, every credit still on the map's face. *(PR #196)*
+- [ ] **A11c Follow-ups:** picking a stretch in the planner keeps the day count instead of using your usual distance a day; the planner's save and editor buttons still have their own styles; the planner itself could have the same declutter pass as the route page; delete the `a11-screenshots` branch once its PR images aren't needed.
 
 ### Later
 - **Places filtering:** richer filters (price, facilities, opening times).
