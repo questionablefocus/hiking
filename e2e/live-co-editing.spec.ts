@@ -1,7 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { openPlannerSignedIn, signInAsNewAccount } from "./support/accounts.ts";
-import { submitUntil } from "./support/forms.ts";
 
 function daysField(page: Page) {
   return page.getByRole("region", { name: "Trip settings" }).getByRole("spinbutton", { name: "Days" });
@@ -24,9 +23,8 @@ async function twoEditorsOnASharedPlan(owner: Page, friend: Page) {
   await signInAsNewAccount(friend);
   await friend.goto(inviteUrl);
   await expect(friend.getByRole("heading", { name: "Someone invited you to plan with them" })).toBeVisible();
-  await submitUntil(friend.getByRole("button", { name: "Join and edit" }), () =>
-    expect(friend).toHaveURL(new RegExp(`${planPath}/edit$`), { timeout: 2000 }),
-  );
+  await friend.getByRole("button", { name: "Join and edit" }).click();
+  await expect(friend).toHaveURL(new RegExp(`${planPath}/edit$`));
   await owner.goto(`${planPath}/edit`);
   return planPath;
 }

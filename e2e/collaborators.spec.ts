@@ -1,7 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { openPlannerSignedIn, signInAsNewAccount } from "./support/accounts.ts";
-import { submitUntil } from "./support/forms.ts";
 
 function setDaysIn(page: Page) {
   return page.getByRole("region", { name: "Trip settings" }).getByRole("spinbutton", { name: "Days" });
@@ -28,9 +27,8 @@ test("the owner invites a friend by link, they edit the plan together, and the o
   await signInAsNewAccount(friend);
   await friend.goto(inviteUrl);
   await expect(friend.getByRole("heading", { name: "Someone invited you to plan with them" })).toBeVisible();
-  await submitUntil(friend.getByRole("button", { name: "Join and edit" }), () =>
-    expect(friend).toHaveURL(new RegExp(`${planPath}/edit$`), { timeout: 2000 }),
-  );
+  await friend.getByRole("button", { name: "Join and edit" }).click();
+  await expect(friend).toHaveURL(new RegExp(`${planPath}/edit$`));
 
   await expect(friend.getByText("Shared with you by Someone: everyone on this plan sees your changes")).toBeVisible();
   // A plan with others on it is edited live: "Done" waits for its room to save it.
@@ -44,9 +42,8 @@ test("the owner invites a friend by link, they edit the plan together, and the o
   await expect(page.getByRole("heading", { level: 2, name: "9-day trip on the South Downs Way" })).toBeVisible();
   const people = page.getByRole("list", { name: "People on this plan" });
   await expect(people).toContainText("Someone");
-  await submitUntil(people.getByRole("button", { name: "Remove Someone" }), () =>
-    expect(people).toBeHidden({ timeout: 2000 }),
-  );
+  await people.getByRole("button", { name: "Remove Someone" }).click();
+  await expect(people).toBeHidden();
 
   await friend.goto("/my-plans");
   await expect(friend.getByText("No plans shared with you yet.")).toBeVisible();
