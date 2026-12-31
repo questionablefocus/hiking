@@ -1,16 +1,13 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
-import { DEFAULT_DISTANCE_UNITS, DISTANCE_UNITS, type DistanceUnits } from "./distance-unit-definitions";
+import { useAccountSettings } from "./account-settings";
+import { DEFAULT_DISTANCE_UNITS, type DistanceUnits, isDistanceUnits } from "./distance-unit-definitions";
 
 export { DEFAULT_DISTANCE_UNITS, DISTANCE_UNITS, type DistanceUnits } from "./distance-unit-definitions";
 
 const STORAGE_KEY = "hiking:distance-units";
 
 const subscribers = new Set<() => void>();
-
-function isDistanceUnits(value: unknown): value is DistanceUnits {
-  return typeof value === "string" && Object.hasOwn(DISTANCE_UNITS, value);
-}
 
 function readStoredDistanceUnits(): DistanceUnits {
   try {
@@ -40,10 +37,24 @@ function storeDistanceUnits(units: DistanceUnits) {
 }
 
 /**
- * The user's preferred distance units, remembered on this device.
- * The server always renders the default; the stored choice applies after hydration.
+ * The user's preferred distance units, chosen on /settings: the signed-in person's account's, else this device's.
+ * Signed in, the server renders their units; signed out, it renders the default (one page for everyone, so the page
+ * cache can keep it), and the device's choice applies after hydration.
  */
 export function useDistanceUnits(): [DistanceUnits, (units: DistanceUnits) => void] {
-  const units = useSyncExternalStore(subscribeToDistanceUnits, readStoredDistanceUnits, () => DEFAULT_DISTANCE_UNITS);
-  return [units, storeDistanceUnits];
+  const { settings: accountSettings, change: changeAccountSettings } = useAccountSettings();
+  const accountUnits = accountSettings?.distanceUnits;
+  const units = useSyncExternalStore(
+    subscribeToDistanceUnits,
+    () => accountUnits ?? readStoredDistanceUnits(),
+    () => accountUnits ?? DEFAULT_DISTANCE_UNITS,
+  );
+  const setUnits = useCallback(
+    (chosen: DistanceUnits) => {
+      storeDistanceUnits(chosen);
+      changeAccountSettings({ distanceUnits: chosen });
+    },
+    [changeAccountSettings],
+  );
+  return [units, setUnits];
 }

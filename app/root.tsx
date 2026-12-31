@@ -3,9 +3,10 @@ import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, 
 
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { accountOf } from "~/lib/account";
+import { preferencesFor } from "~/lib/account-preferences.server";
+import { AccountSettingsProvider } from "~/lib/account-settings";
 import { authClient } from "~/lib/auth.server";
 import { requestedBasemap } from "~/lib/basemap.server";
-import { placeCategoriesFor } from "~/lib/place-category-preferences.server";
 import { RememberedPlaceCategoriesProvider } from "~/lib/remembered-place-categories";
 import { sessionContext } from "~/lib/session-context";
 
@@ -38,14 +39,13 @@ export const middleware: Route.MiddlewareFunction[] = [
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const session = context.get(sessionContext);
-  const [client, rememberedPlaceCategories] = await Promise.all([
-    authClient(),
-    session ? placeCategoriesFor(session.accountId) : null,
-  ]);
+  // A signed-in person's place categories and settings: one row read. Signed-in pages skip the page cache, so the
+  // server can render them; signed out, nothing is read and every visitor gets the same page.
+  const [client, preferences] = await Promise.all([authClient(), session ? preferencesFor(session.accountId) : null]);
   return {
     basemap: requestedBasemap(request),
     account: accountOf(session, client !== null),
-    rememberedPlaceCategories,
+    preferences,
   };
 }
 
@@ -79,11 +79,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  const { rememberedPlaceCategories } = useLoaderData<typeof loader>();
+  const { preferences } = useLoaderData<typeof loader>();
   return (
-    <RememberedPlaceCategoriesProvider fromServer={rememberedPlaceCategories}>
-      <Outlet />
-    </RememberedPlaceCategoriesProvider>
+    <AccountSettingsProvider fromServer={preferences?.settings ?? null}>
+      <RememberedPlaceCategoriesProvider fromServer={preferences?.placeCategories ?? null}>
+        <Outlet />
+      </RememberedPlaceCategoriesProvider>
+    </AccountSettingsProvider>
   );
 }
 

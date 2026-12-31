@@ -65,19 +65,6 @@ test("renders the basemap across the page, with OpenStreetMap attribution", asyn
   expect((await boundingBoxOf(map)).height).toBeGreaterThan((page.viewportSize()?.height ?? 0) * 0.8);
 });
 
-test("remembers the chosen distance units after a reload", async ({ page }) => {
-  const units = page.getByRole("group", { name: "Distance units" });
-  await expect(units.getByRole("radio", { name: "Kilometres" })).toBeChecked();
-
-  await units.getByText("mi", { exact: true }).click();
-  await expect(page.getByRole("list", { name: "Routes" })).toContainText("101.6 mi");
-
-  await page.reload();
-  await expect(units.getByRole("radio", { name: "Miles" })).toBeChecked();
-  await waitForMapToLoad(page);
-  await expect(page.locator(".maplibregl-ctrl-scale")).toHaveText(/mi|ft/);
-});
-
 test.describe("on mobile", () => {
   test.skip(({ isMobile }) => !isMobile, "mobile layout only");
 

@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 
 import { expect, type Page, test } from "@playwright/test";
 
+import { chooseDistanceUnits } from "./support/settings.ts";
+
 function itinerary(page: Page) {
   return page.getByRole("region", { name: "Itinerary" });
 }
@@ -119,8 +121,8 @@ test("places near each night are looked up only once a kind is switched on, and 
 test("unnamed places are told apart by where they are, near each night, when starred and in the saved summary", async ({
   page,
 }) => {
+  await chooseDistanceUnits(page, "Miles");
   await openPlanner(page);
-  await page.getByRole("group", { name: "Distance units" }).getByText("mi", { exact: true }).click();
   await settings(page).getByRole("button", { name: "Water" }).click();
   await readEveryNight(page);
   const unnamedStars = itinerary(page).getByRole("button", { name: /^Star Water point at mile \d+\.\d$/ });
@@ -197,8 +199,8 @@ test("dragging a day's end along its profile ends the day sooner and re-plans th
 test("typing a day's distance ends the day there, in the units chosen, and re-splits the days after it", async ({
   page,
 }) => {
+  await chooseDistanceUnits(page, "Miles");
   await openPlanner(page);
-  await page.getByRole("group", { name: "Distance units" }).getByText("mi", { exact: true }).click();
   const distanceToday = day(page, 1).getByRole("spinbutton", { name: "mi today" });
 
   await distanceToday.fill("10");

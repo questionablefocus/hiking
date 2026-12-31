@@ -1,9 +1,7 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 
 import type { PlaceCategory } from "./place-data";
-
-/** Switching place categories on and off in quick succession is saved once, this long after the last. */
-const SAVE_DELAY_MS = 1000;
+import { postPreference, useSaveSoon } from "./use-save-soon";
 
 interface RememberedPlaceCategories {
   /** The kinds of place to start with: the ones a signed-in person last had on, or none. */
@@ -15,16 +13,8 @@ interface RememberedPlaceCategories {
 const NOTHING_REMEMBERED: RememberedPlaceCategories = { categories: [], remember: () => {} };
 const RememberedPlaceCategoriesContext = createContext<RememberedPlaceCategories>(NOTHING_REMEMBERED);
 
-function save(categories: readonly PlaceCategory[]) {
-  fetch("/api/preferences/place-categories", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ placeCategories: categories }),
-    // So a save sent as the page goes away still arrives.
-    keepalive: true,
-  }).catch(() => {
-    // Not saved this time: the next change tries again.
-  });
+function save(placeCategories: readonly PlaceCategory[]) {
+  postPreference("/api/preferences/place-categories", { placeCategories });
 }
 
 /**
@@ -40,30 +30,16 @@ export function RememberedPlaceCategoriesProvider({
   children: ReactNode;
 }) {
   const [categories, setCategories] = useState<readonly PlaceCategory[]>(fromServer ?? []);
-  const unsaved = useRef<readonly PlaceCategory[] | null>(null);
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const saveSoon = useSaveSoon(save);
   const isSignedIn = fromServer !== null;
-
-  const saveNow = useCallback(() => {
-    clearTimeout(saveTimer.current);
-    if (unsaved.current) save(unsaved.current);
-    unsaved.current = null;
-  }, []);
-
-  useEffect(() => {
-    window.addEventListener("pagehide", saveNow);
-    return () => window.removeEventListener("pagehide", saveNow);
-  }, [saveNow]);
 
   const remember = useCallback(
     (next: readonly PlaceCategory[]) => {
       if (!isSignedIn) return;
       setCategories(next);
-      unsaved.current = next;
-      clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(saveNow, SAVE_DELAY_MS);
+      saveSoon(next);
     },
-    [isSignedIn, saveNow],
+    [isSignedIn, saveSoon],
   );
 
   const value = useMemo(() => ({ categories, remember }), [categories, remember]);

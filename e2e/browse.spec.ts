@@ -1,5 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { chooseDistanceUnits } from "./support/settings.ts";
+
 async function waitForRouteLinesOnMap(page: Page) {
   await expect(page.getByTestId("map")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
   await expect(page.getByTestId("map")).not.toHaveAttribute("data-route-lines", "0", { timeout: 20_000 });
@@ -115,11 +117,10 @@ test("filters narrow the list by distance, ascent and route type", async ({ page
   await expect(page.getByText("No routes in this area.")).toBeVisible();
 });
 
-test("the units toggle changes distances and heights in the list and the filters", async ({ page }) => {
-  await page.goto("/?q=south+downs");
-  await expect(routeList(page)).toContainText("163.6 km · 3,929 m ascent");
+test("in miles, distances and heights in the list and the filters are in miles and feet", async ({ page }) => {
+  await chooseDistanceUnits(page, "Miles");
 
-  await page.getByRole("group", { name: "Distance units" }).getByText("mi", { exact: true }).click();
+  await page.goto("/?q=south+downs");
 
   await expect(routeList(page)).toContainText("101.6 mi · 12,890 ft ascent");
   await openFilters(page);
