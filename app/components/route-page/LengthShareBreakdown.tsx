@@ -32,6 +32,12 @@ function breakdownRows(shares: LengthShare): ShareRow[] {
  * How much of the route has each value of an OSM tag (difficulty or surface), as labelled bars.
  * Hidden when the tag is missing from more than half of the route.
  */
+/** Whether a breakdown has enough recorded to be worth showing (see LengthShareBreakdown). */
+export function isBreakdownWorthShowing(shares: LengthShare): boolean {
+  if ((shares[NOT_RECORDED] ?? 0) > MOST_NOT_RECORDED_PERCENT) return false;
+  return breakdownRows(shares).some(([, percent]) => percent >= 0.5);
+}
+
 export function LengthShareBreakdown({
   title,
   shares,
@@ -41,9 +47,8 @@ export function LengthShareBreakdown({
   shares: LengthShare;
   labelFor: (tagValue: string) => string;
 }) {
-  if ((shares[NOT_RECORDED] ?? 0) > MOST_NOT_RECORDED_PERCENT) return null;
+  if (!isBreakdownWorthShowing(shares)) return null;
   const rows = breakdownRows(shares).filter(([, percent]) => percent >= 0.5);
-  if (rows.length === 0) return null;
 
   return (
     <section aria-label={title} className="space-y-2">

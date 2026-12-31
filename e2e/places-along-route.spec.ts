@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { haveChosenPlaces, placesSection } from "./support/places.ts";
+import { openFold } from "./support/route-page.ts";
 import { placesSettings } from "./support/settings.ts";
 
 function placesList(page: Page) {
@@ -193,6 +194,7 @@ test("moving to a stage never shows the route's places while the stage's load", 
     await route.continue();
   });
 
+  await openFold(page, "Stages");
   await page
     .getByRole("list", { name: "Stages" })
     .getByRole("link", { name: /Milngavie to Drymen/ })

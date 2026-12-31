@@ -24,7 +24,8 @@ async function addWalkingTimes(entries: { id: string; walkingSeconds: number; th
 
 async function routeStatsText(slug: string): Promise<string> {
   const html = await (await exports.default.fetch(`https://hiking.test/routes/${slug}`)).text();
-  return textOf(html, '[aria-label="Route stats"] dl');
+  // The key facts, then the rest, folded under "More about the route".
+  return `${await textOf(html, '[aria-label="Route stats"] dl')} ${await textOf(html, '[aria-label="More route stats"]')}`;
 }
 
 beforeAll(async () => {

@@ -11,6 +11,8 @@ export const OSM_ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright
 
 /** Every map links to the data sources and licences page, where each source's full notice is. */
 export const SOURCES_AND_LICENCES_ATTRIBUTION = '<a href="/data">Sources and licences</a>';
+/** The same link, short enough for the credits to fit a phone's map on one line or two short ones. */
+export const SHORT_SOURCES_ATTRIBUTION = '<a href="/data" aria-label="Sources and licences">Sources</a>';
 
 /** Every overlay layer, bottom to top. Each layer is added when its data first arrives, in whatever order. */
 const OVERLAY_LAYERS_BOTTOM_TO_TOP = [

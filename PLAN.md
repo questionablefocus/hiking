@@ -511,7 +511,7 @@ Plans become something you make signed in, keep editing at one link, and can wor
   - [ ] Which route page sections show (show or hide switches).
 - [ ] **A11b Calmer route page, mobile first:** one clear next step ("Plan a trip"), less scrolling and fewer elements, with details folded away or moved to settings. A mobile audit with before and after screenshots, agreed before building.
   - [x] Mobile audit agreed (2026-12-31): three key facts, then "Plan a trip" with a small GPX button beside it, then the elevation profile; the other stats, difficulty and surface, stages, alternatives and links, and links and data fold into closed disclosures; the place chips move to settings; on mobile the map credits become the compact credits button. Desktop too.
-  - [ ] The calmer layout, with before and after screenshots on mobile and desktop.
+  - [x] The calmer layout, with before and after screenshots on mobile and desktop: three facts, "Plan a trip" with a small GPX button (a day walk's "Download GPX" alone), the elevation profile (its hint only with a mouse), and the rest in closed folds; the map's credits in one or two short lines on a phone, every credit still on the map's face. *(PR #PR4)*
 
 ### Later
 - **Places filtering:** richer filters (price, facilities, opening times).
@@ -635,6 +635,7 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | **The route page's layout** (A11b audit): three facts, "Plan a trip" as the one filled button with a small GPX button beside it, and everything else after the elevation profile folded into closed disclosures, on mobile and desktop. Difficulty and surface are folded, not hidden, by default. | 2026-12-31 |
 | — | **Places along a route list the first 10**, with "Show all (N)": the map already shows every place. | 2026-12-31 |
 | — | **Route page sections are shown or hidden** in settings (no "open by default" choice). | 2026-12-31 |
+| — | **The map's credits stay on its face on phones** (PLAN 1.12: visible without interaction), as one or two short lines with every licence credit, not MapLibre's compact button, which hides them after the first drag. | 2026-12-31 |
 | — | **The place types shown are a setting** (A11), replacing A9c's remembered types: chosen on `/settings` for every route, signed in or not. The planner starts from them; switching kinds in the planner is for that plan alone. | 2026-12-31 |
 | — | **Planner defaults are their own settings**: the days a new plan starts with (each route's recommended days, or a usual distance a day, 5 to 60 km) and the places near each night, apart from the places along routes (none until chosen). They use the places' distance. A saved plan keeps its own. | 2026-12-31 |
 | — | **No units switch in the planner**: units live in settings. Leaving the planner unsaved loses the plan today (as "Route books" did); A10 keeps an unsaved draft per route. | 2026-12-31 |

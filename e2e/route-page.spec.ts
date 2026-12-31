@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, type Page, test } from "@playwright/test";
 
+import { openFold } from "./support/route-page.ts";
 import { chooseDistanceUnits } from "./support/settings.ts";
 
 function routeStats(page: Page) {
@@ -27,14 +28,18 @@ test("a multi-day route is recommended as a number of days, with the distance a 
   page,
 }) => {
   await page.goto("/routes/south-downs-way");
-  await expect(routeStats(page)).toContainText("7 days");
-  await expect(routeStats(page)).toContainText("about 23.4 km a day");
-  await expect(routeStats(page)).toContainText("about 36 h walking");
+  await expect(routeStats(page)).toContainText("Days7");
+  const moreStats = page.getByLabel("More route stats");
+  await expect(moreStats).toBeHidden();
+  await openFold(page, "More about the route");
+  await expect(moreStats).toContainText("7 days, about 23.4 km a day");
+  await expect(moreStats).toContainText("about 36 h");
 
   await chooseDistanceUnits(page, "Miles");
   await page.goto("/routes/south-downs-way");
+  await openFold(page, "More about the route");
 
-  await expect(routeStats(page)).toContainText("about 14.5 mi a day");
+  await expect(moreStats).toContainText("about 14.5 mi a day");
 });
 
 test("in miles, distances and heights are in miles and feet", async ({ page }) => {
@@ -62,6 +67,7 @@ test("downloads the route as GPX, with the licence notices", async ({ page }) =>
 
 test("a route's page lists its stages, and a stage's page links back to the route", async ({ page }) => {
   await page.goto("/routes/west-highland-way");
+  await openFold(page, "Stages");
 
   const stages = page.getByRole("list", { name: "Stages" });
   await expect(stages.getByRole("link")).toHaveCount(8);
@@ -77,6 +83,7 @@ test("the surface is broken down by share of the route's length, and unrecorded 
   page,
 }) => {
   await page.goto("/routes/hadrians-wall-path");
+  await openFold(page, "Difficulty and surface");
 
   const surface = page.getByRole("region", { name: "Surface" });
   await expect(surface.getByRole("listitem")).toHaveText([
@@ -89,4 +96,31 @@ test("the surface is broken down by share of the route's length, and unrecorded 
     "Other5%",
   ]);
   await expect(page.getByRole("region", { name: "Difficulty" })).toHaveCount(0);
+});
+
+test("the folded sections open and close from the keyboard", async ({ page }) => {
+  await page.goto("/routes/west-highland-way");
+  const stages = page.getByRole("list", { name: "Stages" });
+  await expect(stages).toBeHidden();
+
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Stages/ })
+    .focus();
+  await page.keyboard.press("Enter");
+  await expect(stages).toBeVisible();
+  await page.keyboard.press("Enter");
+
+  await expect(stages).toBeHidden();
+});
+
+test("a day walk's one next step is its GPX download; a multi-day route's is planning a trip", async ({ page }) => {
+  await page.goto("/routes/west-highland-way-milngavie-to-drymen");
+  await expect(page.getByRole("link", { name: "Download GPX" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Plan a trip" })).toHaveCount(0);
+
+  await page.goto("/routes/south-downs-way");
+  await page.getByRole("link", { name: "Plan a trip" }).click();
+
+  await expect(page).toHaveURL(/\/routes\/south-downs-way\/plan$/);
 });

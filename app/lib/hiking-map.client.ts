@@ -10,7 +10,10 @@ import {
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
 import type { Basemap } from "./basemap";
-import { OSM_ATTRIBUTION, SOURCES_AND_LICENCES_ATTRIBUTION } from "./map-overlays.client";
+import { OSM_ATTRIBUTION, SHORT_SOURCES_ATTRIBUTION, SOURCES_AND_LICENCES_ATTRIBUTION } from "./map-overlays.client";
+
+/** The bottom-sheet layout of app.css, below Tailwind's `md`. */
+const PHONE_LAYOUT_QUERY = "(width < 48rem)";
 import type { BoundingBox } from "./route-data";
 
 // Browser-only (.client): React Router leaves this module, and MapLibre with it, out of the Worker bundle.
@@ -61,8 +64,12 @@ export async function createHikingMap(
     attributionControl: false,
   });
   const scaleControl = new ScaleControl();
+  // Every credit stays on the map's face, always (PLAN 1.12); a phone's map gets the short "Sources" link (app.css).
+  const sourcesLink = window.matchMedia(PHONE_LAYOUT_QUERY).matches
+    ? SHORT_SOURCES_ATTRIBUTION
+    : SOURCES_AND_LICENCES_ATTRIBUTION;
   map.addControl(
-    new AttributionControl({ compact: false, customAttribution: [OSM_ATTRIBUTION, SOURCES_AND_LICENCES_ATTRIBUTION] }),
+    new AttributionControl({ compact: false, customAttribution: [OSM_ATTRIBUTION, sourcesLink] }),
     "bottom-right",
   );
   map.addControl(new NavigationControl({ showCompass: false }), "top-right");

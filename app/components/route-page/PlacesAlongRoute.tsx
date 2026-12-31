@@ -294,9 +294,11 @@ export function PlacesAlongRouteSection({
           onSelectPlace={onSelectPlace}
         />
       )}
-      <p className="text-xs text-stone-600">
-        Places from OpenStreetMap. Only about a third have a website; the rest link to their OpenStreetMap entry.
-      </p>
+      {state.places && (
+        <p className="text-xs text-stone-600">
+          Places from OpenStreetMap. Only about a third have a website; the rest link to their OpenStreetMap entry.
+        </p>
+      )}
     </section>
   );
 }

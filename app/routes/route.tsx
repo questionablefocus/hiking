@@ -6,10 +6,12 @@ import { HikingMap } from "~/components/HikingMap";
 import { MAP_PAGE_BODY_CLASS_NAME, MAP_PAGE_CLASS_NAME, MAP_PANE_CLASS_NAME } from "~/components/map-page-layout";
 import { DataFreshness } from "~/components/route-page/DataFreshness";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
-import { LengthShareBreakdown } from "~/components/route-page/LengthShareBreakdown";
+import { isBreakdownWorthShowing, LengthShareBreakdown } from "~/components/route-page/LengthShareBreakdown";
 import { PlacesAlongRouteSection } from "~/components/route-page/PlacesAlongRoute";
+import { RouteActions } from "~/components/route-page/RouteActions";
 import { RouteLinks } from "~/components/route-page/RouteLinks";
-import { RouteStats } from "~/components/route-page/RouteStats";
+import { FoldedRouteSection } from "~/components/route-page/RouteSection";
+import { RouteKeyFacts, RouteMoreFacts } from "~/components/route-page/RouteStats";
 import { StageList } from "~/components/route-page/StageList";
 import { RouteList, type WalkingEstimate } from "~/components/RouteList";
 import { RoutePanel } from "~/components/RoutePanel";
@@ -140,7 +142,6 @@ function ChildRoutes({
   if (routes.length === 0) return null;
   return (
     <section className="-mx-4">
-      <h3 className="px-4 font-semibold text-stone-900">{title}</h3>
       <RouteList routes={routes} label={title} walkingEstimate={walkingEstimate} />
     </section>
   );
@@ -171,6 +172,11 @@ function ElevationProfileSection({
   );
 }
 
+/** Whether the route has a difficulty or surface breakdown worth showing. */
+function hasTerrainBreakdown(route: RouteDetail): boolean {
+  return isBreakdownWorthShowing(route.sacScaleShare) || isBreakdownWorthShowing(route.surfaceShare);
+}
+
 export default function RoutePage() {
   const { route, routesImport } = useLoaderData<typeof loader>();
   const routesOnMap = useMemo(() => [route], [route]);
@@ -189,6 +195,7 @@ export default function RoutePage() {
     placesStretches?.find((stretch) => stretch.key === placesStretchKey) ?? placesStretches?.[0] ?? null;
   const placesAlongRoute = usePlacesAlongRoute(route.slug, placesStretch, route.countries);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
+  const stagesTitle = route.kind === "stage" ? "Sections" : "Stages";
 
   return (
     <div className={MAP_PAGE_CLASS_NAME}>
@@ -197,24 +204,36 @@ export default function RoutePage() {
         <RoutePanel initialSheetPosition="half">
           <article className="space-y-5 p-4">
             <RouteHeading route={route} />
-            <RouteStats route={route} />
-            {route.walkingSeconds !== null && isMultiDay(route.walkingSeconds) && (
-              <Link
-                to={`/routes/${route.slug}/plan`}
-                className="flex min-h-11 items-center justify-center rounded-lg bg-accent-700 px-4 font-semibold text-white hover:bg-accent-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600"
-              >
-                Plan a trip
-              </Link>
-            )}
+            <RouteKeyFacts route={route} />
+            <RouteActions route={route} />
             <ElevationProfileSection
               routeProfile={routeProfile}
               highlightDistanceM={highlightDistanceM}
               onHighlight={highlightAt}
             />
-            <LengthShareBreakdown title="Difficulty" shares={route.sacScaleShare} labelFor={difficultyLabel} />
-            <LengthShareBreakdown title="Surface" shares={route.surfaceShare} labelFor={surfaceLabel} />
-            <StageList title={route.kind === "stage" ? "Sections" : "Stages"} stages={route.stages} />
-            <ChildRoutes title="Alternatives and links" routes={route.variants} walkingEstimate="days-or-hours" />
+            <div>
+              <FoldedRouteSection title="More about the route">
+                <RouteMoreFacts route={route} />
+              </FoldedRouteSection>
+              {hasTerrainBreakdown(route) && (
+                <FoldedRouteSection title="Difficulty and surface">
+                  <div className="space-y-4">
+                    <LengthShareBreakdown title="Difficulty" shares={route.sacScaleShare} labelFor={difficultyLabel} />
+                    <LengthShareBreakdown title="Surface" shares={route.surfaceShare} labelFor={surfaceLabel} />
+                  </div>
+                </FoldedRouteSection>
+              )}
+              {route.stages.length > 0 && (
+                <FoldedRouteSection title={stagesTitle} count={route.stages.length}>
+                  <StageList title={stagesTitle} stages={route.stages} />
+                </FoldedRouteSection>
+              )}
+              {route.variants.length > 0 && (
+                <FoldedRouteSection title="Alternatives and links" count={route.variants.length}>
+                  <ChildRoutes title="Alternatives and links" routes={route.variants} walkingEstimate="days-or-hours" />
+                </FoldedRouteSection>
+              )}
+            </div>
             <PlacesAlongRouteSection
               state={placesAlongRoute}
               stretches={placesStretches}
@@ -223,8 +242,10 @@ export default function RoutePage() {
               selectedPlaceId={selectedPlaceId}
               onSelectPlace={setSelectedPlaceId}
             />
-            <RouteLinks route={route} />
-            <DataFreshness route={route} routesImport={routesImport} />
+            <FoldedRouteSection title="Links and data">
+              <RouteLinks route={route} />
+              <DataFreshness route={route} routesImport={routesImport} />
+            </FoldedRouteSection>
           </article>
         </RoutePanel>
         <main className={MAP_PANE_CLASS_NAME}>
