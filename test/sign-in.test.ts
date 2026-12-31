@@ -116,12 +116,12 @@ describe("signing out", () => {
   });
 });
 
-describe("where sign-in isn't set up (PR previews)", () => {
-  it("is on in production, with the shared sign-in, and off on previews", () => {
+describe("as deployed", () => {
+  it("signs in with the shared sign-in in production, and never on previews", () => {
     expect(deployedSettings("AUTH_ISSUER")).toEqual(["https://auth.questionablefocus.com", ""]);
   });
 
-  it("stays off with the sign-in's origin but no client secret, as a preview without one would be", async () => {
+  it("offers no sign-in, rather than a broken one, if production's client secret were missing", async () => {
     const header = await withSettings(
       { AUTH_ISSUER: "https://auth.questionablefocus.com", HIKING_CLIENT_SECRET: "" },
       () => headerOf(new CookieJar()),
@@ -129,7 +129,9 @@ describe("where sign-in isn't set up (PR previews)", () => {
 
     expect(header).not.toContain("Sign in");
   });
+});
 
+describe("where sign-in isn't set up (PR previews)", () => {
   it("turns sign-in off, rather than breaking pages, when its settings are wrong", async () => {
     const page = await withSettings(
       { AUTH_ISSUER: "https://auth.example/not-an-origin", HIKING_CLIENT_SECRET: "short" },

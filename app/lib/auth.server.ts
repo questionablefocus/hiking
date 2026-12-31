@@ -16,6 +16,7 @@ interface SignInSettings {
 
 /** The auth service's origin and hiking's client secret there (a Worker secret; on local runs, from .dev.vars). */
 function signInSettings(): SignInSettings | null {
+  // The generated Env is production's. On previews (and in tests) either can be empty or missing, hence the wider types.
   const issuer: string = env.AUTH_ISSUER;
   const clientSecret: string | undefined = env.HIKING_CLIENT_SECRET;
   return issuer && clientSecret ? { issuer, clientSecret } : null;
