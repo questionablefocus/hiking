@@ -72,3 +72,19 @@ test("saving a copy of someone else's plan opens the copy for editing, leaving t
   await page.reload();
   await expect(page.getByRole("heading", { level: 2, name: "7-day trip on the South Downs Way" })).toBeVisible();
 });
+
+test("going back from the editor straight after a change waits for it to be saved, so the plan shows it", async ({
+  page,
+}) => {
+  const planPath = await saveAPlan(page);
+  await page.getByRole("link", { name: "Edit plan" }).click();
+  await expect(itinerary(page)).toBeVisible({ timeout: 20_000 });
+
+  const days = page.getByRole("region", { name: "Trip settings" }).getByRole("spinbutton", { name: "Days" });
+  await days.fill("11");
+  await days.press("Enter");
+  await page.goBack();
+
+  await expect(page).toHaveURL(new RegExp(`${planPath}$`));
+  await expect(page.getByRole("heading", { level: 2, name: "11-day trip on the South Downs Way" })).toBeVisible();
+});

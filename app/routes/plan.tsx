@@ -3,17 +3,17 @@ import { data, useLoaderData } from "react-router";
 import { SavePlan } from "~/components/planner/SavePlan";
 import { TripPlanner } from "~/components/planner/TripPlanner";
 import { ROUTE_DATA_CACHE_CONTROL, SAVED_PLAN_CACHE_CONTROL } from "~/lib/cache-control";
-import { showsPlan } from "~/lib/plan-existence.server";
+import { showsPlan } from "~/lib/plan-pages.server";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { findRouteBySlug } from "~/lib/routes.server";
+import type { PlanContent } from "~/lib/saved-plan";
 import { findStoredPlan } from "~/lib/saved-plans.server";
 import { requireSignInToPlan } from "~/lib/sign-in-to-plan.server";
 import { turnstileSiteKeyFor } from "~/lib/turnstile.server";
-import type { StartingPlan } from "~/lib/use-trip-plan";
 
 import type { Route } from "./+types/plan";
 
-interface PlanToStartFrom extends StartingPlan {
+interface PlanToStartFrom extends PlanContent {
   id: string;
   updatedAt: string;
 }

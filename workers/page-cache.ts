@@ -2,7 +2,7 @@ import { carriesSessionCookie } from "@questionablefocus/auth-client/cookies";
 
 import { currentDataVersion } from "../app/lib/data-version.server";
 import { SESSION_COOKIE } from "../app/lib/hiking-client-id";
-import { isLatestSave, SHOWS_PLAN_HEADER } from "../app/lib/plan-existence.server";
+import { isLatestSave, SHOWS_PLAN_HEADER } from "../app/lib/plan-pages.server";
 import { isAdminRequest } from "./admin-gate";
 
 /**

@@ -159,7 +159,8 @@ export function parseStarredPlace(value: unknown, name: string): StarredPlace {
 }
 
 /** Checks a plan's days and starred places from an untrusted request, keeping only those fields. */
-function parsePlanContentOf(request: Record<string, unknown>): PlanContent {
+function parsePlanContent(value: unknown): PlanContent {
+  const request = record(value, "request");
   const starred = list(request.starred, "starred", MOST_STARRED).map((place, index) =>
     parseStarredPlace(place, `starred place ${index + 1}`),
   );
@@ -167,9 +168,15 @@ function parsePlanContentOf(request: Record<string, unknown>): PlanContent {
   return { inputs: parseTripInputs(request.inputs), starred };
 }
 
-/** Checks a request to change a plan's days and starred places (its editor's). Throws InvalidPlan if it's wrong. */
-export function parsePlanContent(value: unknown): PlanContent {
-  return parsePlanContentOf(record(value, "request"));
+/** What a plan's editor sends to save its changes: the plan's days and stars, and the save they were made to. */
+export interface PlanChanges extends PlanContent {
+  /** The `updatedAt` of the save the editor last had: if the plan has been saved since, elsewhere, these are refused. */
+  basedOn: string;
+}
+
+/** Checks a request to save changes to a plan. Throws InvalidPlan if it's wrong. */
+export function parsePlanChanges(value: unknown): PlanChanges {
+  return { ...parsePlanContent(value), basedOn: text(record(value, "request").basedOn, "basedOn", 40) };
 }
 
 /** Checks a request to save a plan, keeping only the fields a saved plan has. Throws InvalidPlan if it's wrong. */
@@ -178,6 +185,6 @@ export function parseSavePlanRequest(value: unknown): SavePlanRequest {
   return {
     turnstileToken: textOrNull(request.turnstileToken, "turnstileToken", 4096),
     routeId: text(request.routeId, "routeId", 100),
-    ...parsePlanContentOf(request),
+    ...parsePlanContent(request),
   };
 }

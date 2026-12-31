@@ -14,7 +14,7 @@ import { useDistanceUnits } from "~/lib/distance-units";
 import { formatDate, formatDistance } from "~/lib/format";
 import { placeName } from "~/lib/place-data";
 import { isWithinPlanCreationLimit } from "~/lib/plan-creation-limit.server";
-import { planExists, showsPlan } from "~/lib/plan-existence.server";
+import { planExists, showsPlan } from "~/lib/plan-pages.server";
 import { copyPlanTo, deleteOwnedPlan, findStoredPlan, renderSavedPlan } from "~/lib/saved-plans.server";
 import { sessionContext } from "~/lib/session-context";
 import { requireSignedInPostFromThisSite } from "~/lib/signed-in-post.server";

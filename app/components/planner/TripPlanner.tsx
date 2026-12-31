@@ -7,16 +7,17 @@ import { TripExports } from "~/components/planner/TripExports";
 import { TripSettings } from "~/components/planner/TripSettings";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
 import type { RouteDetail } from "~/lib/route-data";
+import type { PlanContent } from "~/lib/saved-plan";
 import { plannedTripGpx } from "~/lib/trip-gpx";
 import { tripOverlayOfDays } from "~/lib/trip-overlay";
 import { profileBandsOf, tripTitle } from "~/lib/trip-summary";
 import { useRouteLines } from "~/lib/use-route-lines";
 import { type RouteProfile, useRouteProfile } from "~/lib/use-route-profile";
-import { type StartingPlan, type TripPlanState, useTripPlan } from "~/lib/use-trip-plan";
+import { type TripPlanState, useTripPlan } from "~/lib/use-trip-plan";
 
 interface TripPlannerProps {
   route: RouteDetail;
-  startingPlan: StartingPlan | null;
+  startingPlan: PlanContent | null;
   /** The page's own address, for the GPX file. */
   pageUrl: string;
   /** The panel's heading, given the trip once the route's profile has loaded (null until then). */

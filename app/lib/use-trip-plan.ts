@@ -27,9 +27,6 @@ import { usePlacesLookups } from "./use-places-lookups";
 import type { RouteProfile } from "./use-route-profile";
 import { estimateWalkingSeconds, recommendedDays } from "./walking-time";
 
-/** A plan to start from: a saved plan being edited, in place or as a copy. */
-export type StartingPlan = PlanContent;
-
 export interface TripPlanState {
   inputs: TripInputs;
   days: DayStats[];
@@ -151,7 +148,8 @@ function usePlacesNearNights(slug: string, inputs: TripInputs) {
 export function useTripPlan(
   route: RouteDetail,
   routeProfile: RouteProfile,
-  startingPlan: StartingPlan | null,
+  /** A plan to start from: a saved plan being edited, in place or as a copy, or a kept draft. */
+  startingPlan: PlanContent | null,
 ): TripPlanState {
   const [changedInputs, setChangedInputs] = useState<TripInputs | null>(startingPlan?.inputs ?? null);
   const [starred, setStarred] = useState<StarredPlace[]>(startingPlan?.starred ?? []);

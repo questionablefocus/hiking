@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { data, redirect, useLoaderData, useNavigate } from "react-router";
 
 import { TripPlanner } from "~/components/planner/TripPlanner";
+import { signInPath } from "~/lib/account";
 import { useDistanceUnits } from "~/lib/distance-units";
 import { findRouteById } from "~/lib/routes.server";
 import { findStoredPlan } from "~/lib/saved-plans.server";
@@ -28,6 +29,7 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
       id: params.id,
       route,
       startingPlan: { inputs: stored.plan.inputs, starred: stored.plan.starred },
+      savedAt: stored.updatedAt,
       pageUrl: new URL(`/plans/${params.id}`, request.url).href,
     },
     { headers: { "Cache-Control": "private, no-store" } },
@@ -52,17 +54,44 @@ const STATUS_TEXT: Record<Exclude<AutosaveStatus["state"], "failed">, string> = 
   saving: "Saving…",
 };
 
-function statusText(status: AutosaveStatus): string {
+/** Whether the plan's changes are saved, or why not, and what to do about it. */
+function SaveStatus({ status, planId }: { status: AutosaveStatus; planId: string }) {
   if (status.state !== "failed") return STATUS_TEXT[status.state];
-  return status.willRetry ? `${status.message} Trying again soon.` : status.message;
+  if (status.isSignedOut) {
+    return (
+      <>
+        {`${status.message} `}
+        <a
+          href={signInPath(`/plans/${planId}/edit`)}
+          target="_blank"
+          rel="noopener"
+          className="font-semibold underline"
+        >
+          Sign in again in a new tab
+        </a>
+        , and they&apos;ll be saved here.
+      </>
+    );
+  }
+  return status.isRetrying ? `${status.message} Trying again soon.` : status.message;
 }
 
 /** The plan's title and facts, whether its changes are saved, and the way back to its page once done. */
-function EditorHeading({ planId, routeName, plan }: { planId: string; routeName: string; plan: TripPlanState }) {
+function EditorHeading({
+  planId,
+  savedAt,
+  routeName,
+  plan,
+}: {
+  planId: string;
+  savedAt: string;
+  routeName: string;
+  plan: TripPlanState;
+}) {
   const [units] = useDistanceUnits();
   const navigate = useNavigate();
   const content = useMemo(() => ({ inputs: plan.inputs, starred: plan.starred }), [plan.inputs, plan.starred]);
-  const { status, saveNow } = usePlanAutosave(planId, content);
+  const { status, saveNow } = usePlanAutosave(planId, savedAt, content);
 
   return (
     <>
@@ -70,7 +99,7 @@ function EditorHeading({ planId, routeName, plan }: { planId: string; routeName:
       <p className="text-sm text-stone-700">{formatTripSummary(plan.days, units)}</p>
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <output aria-live="polite" className="text-sm text-stone-700">
-          {statusText(status)}
+          <SaveStatus status={status} planId={planId} />
         </output>
         <button
           type="button"
@@ -87,7 +116,7 @@ function EditorHeading({ planId, routeName, plan }: { planId: string; routeName:
 }
 
 export default function PlanEditor() {
-  const { id, route, startingPlan, pageUrl } = useLoaderData<typeof loader>();
+  const { id, route, startingPlan, savedAt, pageUrl } = useLoaderData<typeof loader>();
   return (
     <TripPlanner
       key={id}
@@ -96,7 +125,7 @@ export default function PlanEditor() {
       pageUrl={pageUrl}
       renderHeading={(plan) =>
         plan ? (
-          <EditorHeading planId={id} routeName={route.name} plan={plan} />
+          <EditorHeading planId={id} savedAt={savedAt} routeName={route.name} plan={plan} />
         ) : (
           <h2 className="text-2xl font-bold text-stone-900">Your plan</h2>
         )

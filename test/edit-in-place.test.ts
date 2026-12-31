@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { evenDays, type TripInputs } from "~/lib/trip-plan";
@@ -30,11 +31,28 @@ async function savePlanAs({ jar }: SignedIn): Promise<string> {
   return (await response.json<{ id: string }>()).id;
 }
 
-/** Saves changes to a plan as its editor does, from hiking's own page unless `origin` is empty. */
-function saveChanges(jar: CookieJar, id: string, content: unknown, origin = SITE): Promise<Response> {
+/** When the plan was last saved, as its editor knows it: what its next changes are based on. */
+async function latestSave(id: string): Promise<string> {
+  const row = await env.CORE_DB.prepare("SELECT updated_at FROM plans WHERE id = ?")
+    .bind(id)
+    .first<{ updated_at: string }>();
+  return row?.updated_at ?? "never";
+}
+
+/**
+ * Saves changes to a plan as its editor does, based on its latest save unless `basedOn` says otherwise, from hiking's
+ * own page unless `origin` is empty.
+ */
+async function saveChanges(
+  jar: CookieJar,
+  id: string,
+  content: object,
+  { origin = SITE, basedOn }: { origin?: string; basedOn?: string } = {},
+): Promise<Response> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (origin) headers.Origin = origin;
-  return fetchAs(jar, `/api/plans/${id}`, { method: "PUT", headers, body: JSON.stringify(content) });
+  const body = JSON.stringify({ basedOn: basedOn ?? (await latestSave(id)), ...content });
+  return fetchAs(jar, `/api/plans/${id}`, { method: "PUT", headers, body });
 }
 
 async function planHeading(jar: CookieJar, id: string): Promise<string> {
@@ -67,7 +85,7 @@ describe("editing a plan in place", () => {
 
     expect((await saveChanges(grace.jar, id, changes)).status).toBe(403);
     expect((await saveChanges(ANONYMOUS, id, changes)).status).toBe(401);
-    expect((await saveChanges(ada.jar, id, changes, "")).status).toBe(403);
+    expect((await saveChanges(ada.jar, id, changes, { origin: "" })).status).toBe(403);
     expect((await saveChanges(ada.jar, "AAAAAAAAAAAAAAAAAAAAAA", changes)).status).toBe(404);
     expect(await planHeading(ANONYMOUS, id)).toBe("5-day trip on the South Downs Way");
   });
@@ -84,6 +102,20 @@ describe("editing a plan in place", () => {
         .status,
     ).toBe(400);
     expect(await planHeading(ANONYMOUS, id)).toBe("5-day trip on the South Downs Way");
+  });
+
+  it("refuses changes made to an earlier save, so changes made elsewhere meanwhile aren't overwritten", async () => {
+    const ada = await signIn({ email: "ada.two.devices@example.com" });
+    const id = await savePlanAs(ada);
+    const openedAt = await latestSave(id);
+    expect((await saveChanges(ada.jar, id, { inputs: daysOf(6), starred: [] }, { basedOn: openedAt })).status).toBe(
+      200,
+    );
+
+    const fromAnOlderEditor = await saveChanges(ada.jar, id, { inputs: daysOf(9), starred: [] }, { basedOn: openedAt });
+
+    expect(fromAnOlderEditor.status).toBe(409);
+    expect(await planHeading(ANONYMOUS, id)).toBe("6-day trip on the South Downs Way");
   });
 
   it("shows everyone the latest save, even from the edge cache", async () => {
