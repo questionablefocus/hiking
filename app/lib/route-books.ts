@@ -1,6 +1,6 @@
 /** Route books as the pages use them. Safe to import in the browser. */
 
-import type { DistanceUnits } from "./distance-units";
+import type { DistanceUnits } from "./distance-unit-definitions";
 import { formatDistance } from "./format";
 import type { RouteSummary } from "./route-data";
 

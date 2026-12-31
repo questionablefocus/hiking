@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 
 import { expect, type Page, test } from "@playwright/test";
 
+import { chooseDistanceUnits } from "./support/settings.ts";
+
 function routeStats(page: Page) {
   return page.getByRole("region", { name: "Route stats" });
 }
@@ -29,16 +31,16 @@ test("a multi-day route is recommended as a number of days, with the distance a 
   await expect(routeStats(page)).toContainText("about 23.4 km a day");
   await expect(routeStats(page)).toContainText("about 36 h walking");
 
-  await page.getByRole("group", { name: "Distance units" }).getByText("mi", { exact: true }).click();
+  await chooseDistanceUnits(page, "Miles");
+  await page.goto("/routes/south-downs-way");
 
   await expect(routeStats(page)).toContainText("about 14.5 mi a day");
 });
 
-test("the units toggle changes distances and heights", async ({ page }) => {
-  await page.goto("/routes/south-downs-way");
-  await expect(routeStats(page)).toContainText("163.6 km");
+test("in miles, distances and heights are in miles and feet", async ({ page }) => {
+  await chooseDistanceUnits(page, "Miles");
 
-  await page.getByRole("group", { name: "Distance units" }).getByText("mi", { exact: true }).click();
+  await page.goto("/routes/south-downs-way");
 
   await expect(routeStats(page)).toContainText("101.6 mi");
   await expect(routeStats(page)).toContainText("12,890 ft");

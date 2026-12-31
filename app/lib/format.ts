@@ -1,4 +1,4 @@
-import { DISTANCE_UNITS, type DistanceUnits } from "./distance-units";
+import { DISTANCE_UNITS, type DistanceUnits } from "./distance-unit-definitions";
 import { isMultiDay, isThruHike, recommendedDays, thruHikeOf } from "./walking-time";
 
 const SECONDS_PER_MINUTE = 60;

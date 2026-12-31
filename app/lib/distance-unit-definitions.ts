@@ -28,3 +28,7 @@ export const DISTANCE_UNITS = {
 export type DistanceUnits = keyof typeof DISTANCE_UNITS;
 
 export const DEFAULT_DISTANCE_UNITS: DistanceUnits = "km";
+
+export function isDistanceUnits(value: unknown): value is DistanceUnits {
+  return typeof value === "string" && Object.hasOwn(DISTANCE_UNITS, value);
+}

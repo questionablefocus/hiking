@@ -19,19 +19,6 @@ async function listedRoutesIn(html: string): Promise<string[]> {
   return routes;
 }
 
-async function checkedDistanceUnitsIn(html: string): Promise<string[]> {
-  const checkedUnits: string[] = [];
-  await new HTMLRewriter()
-    .on('input[name="distance-units"][checked]', {
-      element(input) {
-        checkedUnits.push(input.getAttribute("value") ?? "");
-      },
-    })
-    .transform(new Response(html))
-    .text();
-  return checkedUnits;
-}
-
 describe("home page", () => {
   it("is server-rendered with the app name, the map and the route panel", async () => {
     const { response, html } = await fetchHomePage();
@@ -63,12 +50,6 @@ describe("home page", () => {
 
     expect(await listedRoutesIn(html)).toEqual(["/routes/great-glen-way", "/routes/hadrians-wall-path"]);
     expect(html).toContain("2 routes");
-  });
-
-  it("uses kilometres until the visitor chooses otherwise", async () => {
-    const { html } = await fetchHomePage();
-
-    expect(await checkedDistanceUnitsIn(html)).toEqual(["km"]);
   });
 });
 
