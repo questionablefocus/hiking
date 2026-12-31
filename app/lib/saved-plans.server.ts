@@ -1,10 +1,15 @@
 import { env } from "cloudflare:workers";
 
 import { PLAN_ID } from "./plan-pages.server";
-import { ROUTE_LENGTH_SLACK_KM } from "./plan-request.server";
 import type { RouteDetail } from "./route-data";
 import { findRouteById } from "./routes.server";
-import { type PlanChanges, PLAN_VERSION, type SavedPlan, type SavePlanRequest } from "./saved-plan";
+import {
+  type PlanChanges,
+  PLAN_VERSION,
+  ROUTE_LENGTH_SLACK_KM,
+  type SavedPlan,
+  type SavePlanRequest,
+} from "./saved-plan";
 import { type DayOutline, dayOutlinesOf } from "./trip-plan";
 
 const PLAN_ID_BYTES = 16;

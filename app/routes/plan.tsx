@@ -1,15 +1,27 @@
-import { data, useLoaderData } from "react-router";
+import { useMemo, useState } from "react";
+import { data, useLoaderData, useSearchParams } from "react-router";
 
 import { SavePlan } from "~/components/planner/SavePlan";
 import { TripPlanner } from "~/components/planner/TripPlanner";
+import { useAccount } from "~/lib/account";
 import { ROUTE_DATA_CACHE_CONTROL, SAVED_PLAN_CACHE_CONTROL } from "~/lib/cache-control";
+import { formatLocalDate } from "~/lib/format";
 import { showsPlan } from "~/lib/plan-pages.server";
+import {
+  forgetPlannerDraft,
+  type PlannerDraft,
+  plannerDraftKey,
+  readPlannerDraft,
+  useKeptAsDraft,
+} from "~/lib/planner-draft";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { findRouteBySlug } from "~/lib/routes.server";
 import type { PlanContent } from "~/lib/saved-plan";
 import { findStoredPlan } from "~/lib/saved-plans.server";
 import { requireSignInToPlan } from "~/lib/sign-in-to-plan.server";
 import { turnstileSiteKeyFor } from "~/lib/turnstile.server";
+import { useIsHydrated } from "~/lib/use-is-hydrated";
+import type { TripPlanState } from "~/lib/use-trip-plan";
 
 import type { Route } from "./+types/plan";
 
@@ -69,17 +81,84 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 
 const PLANNER_HEADING = <h2 className="text-2xl font-bold text-stone-900">Plan a trip</h2>;
 
-export default function PlanTrip() {
+/** Says the trip is the one left unsaved last time, with a way to start afresh. */
+function RestoredDraft({ draft, onStartAfresh }: { draft: PlannerDraft; onStartAfresh: () => void }) {
+  return (
+    <section
+      aria-label="Unsaved trip"
+      className="space-y-2 rounded-lg bg-stone-100 p-3 text-sm text-stone-800 print:hidden"
+    >
+      <p>{`This is the trip you were planning on ${formatLocalDate(draft.keptAt)}, as you left it. It isn't saved yet.`}</p>
+      <button type="button" onClick={onStartAfresh} className="font-semibold text-accent-700 underline">
+        Start afresh
+      </button>
+    </section>
+  );
+}
+
+/** Keeps the trip as a draft as it changes. */
+function KeptAsDraft({ draftKey, plan }: { draftKey: string; plan: TripPlanState }) {
+  const content = useMemo(() => ({ inputs: plan.inputs, starred: plan.starred }), [plan.inputs, plan.starred]);
+  useKeptAsDraft(draftKey, content);
+  return null;
+}
+
+/**
+ * The planner, in the browser, starting from the trip left unsaved last time if there is one (`planner-draft.ts`),
+ * read as it opens. "Start afresh" forgets it and opens the planner again, from the saved plan it was started from,
+ * or else the route's suggested days.
+ */
+function PlannerWithDraft({ draftKey, onStartAfresh }: { draftKey: string; onStartAfresh: () => void }) {
   const { route, startingPlan, turnstileSiteKey, pageUrl } = useLoaderData<typeof loader>();
+  const [restoredDraft] = useState(() => readPlannerDraft(draftKey, route.distanceM / 1000));
   return (
     <TripPlanner
       route={route}
-      startingPlan={startingPlan}
+      startingPlan={restoredDraft ?? startingPlan}
       pageUrl={pageUrl}
-      renderHeading={() => PLANNER_HEADING}
-      renderFooter={(plan) => (
-        <SavePlan routeId={route.id} inputs={plan.inputs} starred={plan.starred} turnstileSiteKey={turnstileSiteKey} />
+      renderHeading={() => (
+        <>
+          {PLANNER_HEADING}
+          {restoredDraft && <RestoredDraft draft={restoredDraft} onStartAfresh={onStartAfresh} />}
+        </>
       )}
+      renderFooter={(plan) => (
+        <>
+          <KeptAsDraft draftKey={draftKey} plan={plan} />
+          <SavePlan
+            routeId={route.id}
+            inputs={plan.inputs}
+            starred={plan.starred}
+            turnstileSiteKey={turnstileSiteKey}
+            onSaved={() => forgetPlannerDraft(draftKey)}
+          />
+        </>
+      )}
+    />
+  );
+}
+
+export default function PlanTrip() {
+  const { route, startingPlan, pageUrl } = useLoaderData<typeof loader>();
+  const [searchParams] = useSearchParams();
+  const account = useAccount();
+  const accountId = account.canSignIn ? (account.signedIn?.accountId ?? null) : null;
+  const draftKey = plannerDraftKey(accountId, route.id, startingPlan ? searchParams.get("from") : null);
+  const [fresh, setFresh] = useState(0);
+  // Drafts live in the browser, so the planner reads them once the page has hydrated. Until then it's loading anyway.
+  if (!useIsHydrated()) {
+    return (
+      <TripPlanner route={route} startingPlan={startingPlan} pageUrl={pageUrl} renderHeading={() => PLANNER_HEADING} />
+    );
+  }
+  return (
+    <PlannerWithDraft
+      key={`${draftKey} ${fresh}`}
+      draftKey={draftKey}
+      onStartAfresh={() => {
+        forgetPlannerDraft(draftKey);
+        setFresh((count) => count + 1);
+      }}
     />
   );
 }

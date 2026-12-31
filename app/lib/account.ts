@@ -5,6 +5,8 @@ import type { loader as rootLoader } from "../root";
 
 /** Who's signed in, as the header shows them. */
 export interface SignedInPerson {
+  /** Their account (the shared sign-in's `accountId`): theirs alone, shown to nobody, for keeping things per account. */
+  accountId: string;
   /** Their name, or their email address if the account has no name. */
   name: string;
   picture: string | null;
@@ -27,7 +29,8 @@ export function useAccount(): Account {
 export function accountOf(session: Session | null, canSignIn: boolean): Account {
   if (!canSignIn) return { canSignIn: false };
   if (!session) return { canSignIn: true, signedIn: null };
-  return { canSignIn: true, signedIn: { name: session.name ?? session.email, picture: session.picture } };
+  const { accountId, picture } = session;
+  return { canSignIn: true, signedIn: { accountId, name: session.name ?? session.email, picture } };
 }
 
 /** Where "Sign in" goes, to come back to `returnTo` (a path on hiking) once signed in. */
