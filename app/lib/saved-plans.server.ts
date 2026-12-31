@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { PLAN_ID } from "./plan-existence.server";
 import type { RouteDetail } from "./route-data";
 import { findRouteById } from "./routes.server";
-import { PLAN_VERSION, type SavedPlan, type SavePlanRequest } from "./saved-plan";
+import { type PlanContent, PLAN_VERSION, type SavedPlan, type SavePlanRequest } from "./saved-plan";
 import { type DayOutline, dayOutlinesOf } from "./trip-plan";
 
 const PLAN_ID_BYTES = 16;
@@ -18,8 +18,8 @@ function newPlanId(): string {
 }
 
 /**
- * Saves a new plan and returns its ID, belonging to the signed-in person's account if there is one. Plans are never
- * updated: an edit is saved as a new plan.
+ * Saves a new plan and returns its ID, belonging to the signed-in person's account if there is one. Its owner can then
+ * change it in place (`updatePlan`); a plan saved while signed out never changes.
  */
 export async function savePlan(
   request: SavePlanRequest,
@@ -49,6 +49,8 @@ export interface StoredPlan {
   plan: SavedPlan;
   /** The account it belongs to, or null for a plan saved by someone signed out. */
   ownerAccountId: string | null;
+  /** When it was last saved (`plans.updated_at`), which names the save a page shows. */
+  updatedAt: string;
 }
 
 /**
@@ -57,10 +59,59 @@ export interface StoredPlan {
  */
 export async function findStoredPlan(id: string): Promise<StoredPlan | null> {
   if (!PLAN_ID.test(id)) return null;
-  const row = await env.CORE_DB.prepare("SELECT plan, owner_account_id FROM plans WHERE id = ? AND version = ?")
+  const row = await env.CORE_DB.prepare(
+    "SELECT plan, owner_account_id, updated_at FROM plans WHERE id = ? AND version = ?",
+  )
     .bind(id, PLAN_VERSION)
-    .first<{ plan: string; owner_account_id: string | null }>();
-  return row ? { plan: JSON.parse(row.plan) as SavedPlan, ownerAccountId: row.owner_account_id } : null;
+    .first<{ plan: string; owner_account_id: string | null; updated_at: string }>();
+  if (!row) return null;
+  return { plan: JSON.parse(row.plan) as SavedPlan, ownerAccountId: row.owner_account_id, updatedAt: row.updated_at };
+}
+
+/** Who may change a plan: its owner. A plan saved while signed out has none, so nobody can. */
+const EDITABLE_BY_ACCOUNT = "plans.owner_account_id = ?";
+
+/** Whether an account may change a plan, and the length of the plan's route, to check changes against. */
+export interface PlanEditing {
+  canEdit: boolean;
+  routeLengthKm: number;
+}
+
+/**
+ * Whether this account may change the plan, without reading the plan itself: null if there's no such plan, or its
+ * route has gone. One row read, and one for the route.
+ */
+export async function planEditing(id: string, accountId: string): Promise<PlanEditing | null> {
+  if (!PLAN_ID.test(id)) return null;
+  const row = await env.CORE_DB.prepare(
+    `SELECT ${EDITABLE_BY_ACCOUNT} AS canEdit, routes.distance_m AS routeLengthM
+     FROM plans JOIN routes ON routes.id = plans.route_id
+     WHERE plans.id = ? AND plans.version = ?`,
+  )
+    .bind(accountId, id, PLAN_VERSION)
+    .first<{ canEdit: number; routeLengthM: number }>();
+  return row ? { canEdit: row.canEdit === 1, routeLengthKm: row.routeLengthM / 1000 } : null;
+}
+
+/**
+ * Replaces a plan's days and starred places, if this account may change it, keeping its ID (and so its link), route and
+ * creation date. Gives when it was saved, or null if there's no such plan the account may change. One row written: the
+ * plan is changed by D1, in its JSON, so the Worker never parses the plan saved before.
+ */
+export async function updatePlan(
+  id: string,
+  accountId: string,
+  { inputs, starred }: PlanContent,
+): Promise<string | null> {
+  const now = new Date().toISOString();
+  const { meta } = await env.CORE_DB.prepare(
+    `UPDATE plans
+     SET plan = json_set(plan, '$.inputs', json(?), '$.starred', json(?), '$.updatedAt', ?), updated_at = ?
+     WHERE id = ? AND version = ? AND ${EDITABLE_BY_ACCOUNT}`,
+  )
+    .bind(JSON.stringify(inputs), JSON.stringify(starred), now, now, id, PLAN_VERSION, accountId)
+    .run();
+  return meta.changes === 1 ? now : null;
 }
 
 /**

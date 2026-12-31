@@ -41,12 +41,16 @@ function loadTurnstile(): Promise<TurnstileApi> {
   return turnstileScript;
 }
 
-/** What happens to a saved plan: anyone with the link can see it, it can't be changed, and signed in, it's kept in My plans. */
+/**
+ * What happens to a saved plan: anyone with the link can see it. Signed in, it's kept in My plans, and its owner can
+ * keep changing it at the same link; signed out (only where signing in is off), it can't be changed.
+ */
 function AboutSavedPlans({ signedIn }: { signedIn: boolean }) {
   return (
     <p className="text-xs text-stone-600">
-      Anyone with the link can see the plan. {signedIn && "It's kept in My plans. "}A saved plan can't be changed:
-      editing it saves a new copy.
+      {signedIn
+        ? "Anyone with the link can see the plan. It's kept in My plans, and you can keep changing it at the same link."
+        : "Anyone with the link can see the plan. A saved plan can't be changed: editing it saves a new copy."}
     </p>
   );
 }

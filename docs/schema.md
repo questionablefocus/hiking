@@ -125,7 +125,7 @@ Index `import_runs_dataset_finished_at (dataset, finished_at)`. The latest compl
 
 ### `plans`
 
-Saved trip plans from the multi-day planner (`/routes/<slug>/plan`), shared by link at `/plans/<id>`. A plan saved while signed in belongs to that account ("My plans"); one saved while signed out belongs to nobody. Editing a shared plan saves a new one, so rows are never updated, but an owner can delete theirs. Written by `POST /api/plans`, which, where signing in is on, takes saves only from a signed-in person (10 a minute per account), and where it's off (production until go-live), from anyone with a Cloudflare Turnstile token (10 a minute from one IP address), and by "Save a copy to My plans" (`POST /plans/<id>`), which copies a row to the signed-in account (10 a minute per account). Migrations: [`0006_plans.sql`](../migrations/core/0006_plans.sql) and [`0009_plan_owners.sql`](../migrations/core/0009_plan_owners.sql).
+Saved trip plans from the multi-day planner (`/routes/<slug>/plan`), shared by link at `/plans/<id>`. A plan saved while signed in belongs to that account ("My plans"); one saved while signed out belongs to nobody. Its owner can change it in place (`PUT /api/plans/<id>`, from its editor at `/plans/<id>/edit`), keeping its ID and so its link: `plan`'s `inputs`, `starred` and `updatedAt`, and `updated_at`, are rewritten by D1 itself (`json_set`), one row written per save, and the editor saves a couple of seconds after the last change (at most 60 saves a minute per account). A plan saved while signed out has no owner, so it never changes. An owner can also delete theirs. (Migration 0006's comment that rows are never updated predates editing in place.) Written by `POST /api/plans`, which, where signing in is on, takes saves only from a signed-in person (10 a minute per account), and where it's off (production until go-live), from anyone with a Cloudflare Turnstile token (10 a minute from one IP address), and by "Save a copy to My plans" (`POST /plans/<id>`), which copies a row to the signed-in account (10 a minute per account). Migrations: [`0006_plans.sql`](../migrations/core/0006_plans.sql) and [`0009_plan_owners.sql`](../migrations/core/0009_plan_owners.sql).
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -134,7 +134,7 @@ Saved trip plans from the multi-day planner (`/routes/<slug>/plan`), shared by l
 | `route_slug` | TEXT | The route's slug when it was saved. The page looks the route up by `route_id` first, so later renames don't matter. |
 | `version` | INTEGER | The version of the `plan` JSON format. Currently `2`. Version 1 plans, from the first planner, aren't shown any more (the page answers 404 for them). |
 | `plan` | TEXT (JSON) | The plan, below. |
-| `created_at`, `updated_at` | TEXT | ISO 8601 UTC. The same for now, since plans aren't edited in place. |
+| `created_at`, `updated_at` | TEXT | ISO 8601 UTC. `updated_at` is the latest save, the same as `created_at` until the plan is first changed. The page cache serves a kept page of the plan only while it shows this save. |
 | `owner_account_id` | TEXT, nullable | The account the plan was saved under: the shared Questionable Focus sign-in's account ID (`session.accountId`), never an email. Null for plans saved while signed out, which can't be claimed. Indexed with `created_at` (where set) for "My plans". |
 
 `plan`, version 2:

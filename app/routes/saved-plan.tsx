@@ -14,7 +14,7 @@ import { useDistanceUnits } from "~/lib/distance-units";
 import { formatDate, formatDistance } from "~/lib/format";
 import { placeName } from "~/lib/place-data";
 import { isWithinPlanCreationLimit } from "~/lib/plan-creation-limit.server";
-import { planExists, SHOWS_PLAN_HEADER } from "~/lib/plan-existence.server";
+import { planExists, showsPlan } from "~/lib/plan-existence.server";
 import { copyPlanTo, deleteOwnedPlan, findStoredPlan, renderSavedPlan } from "~/lib/saved-plans.server";
 import { sessionContext } from "~/lib/session-context";
 import { requireSignedInPostFromThisSite } from "~/lib/signed-in-post.server";
@@ -38,8 +38,8 @@ import type { Route } from "./+types/saved-plan";
 const PLACES_NAMED_IN_DESCRIPTION = 4;
 
 /**
- * Who's looking at the plan: its `owner` (it's in their My plans, and theirs to delete), a signed-in `visitor` (who can
- * save a copy), or someone `signed-out`, whose page is the same as everyone's, so the page cache can keep it.
+ * Who's looking at the plan: its `owner` (it's in their My plans, and theirs to edit and delete), a signed-in `visitor`
+ * (who can save a copy), or someone `signed-out`, whose page is the same as everyone's, so the page cache can keep it.
  */
 type Viewer = "owner" | "visitor" | "signed-out";
 
@@ -61,7 +61,7 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
       days: rendered.days,
       pageUrl: new URL(`/plans/${params.id}`, request.url).href,
     },
-    { headers: { "Cache-Control": SAVED_PLAN_CACHE_CONTROL, [SHOWS_PLAN_HEADER]: params.id } },
+    { headers: { "Cache-Control": SAVED_PLAN_CACHE_CONTROL, ...showsPlan(params.id, stored.updatedAt) } },
   );
 }
 
@@ -78,14 +78,14 @@ async function deletePlan(planId: string, accountId: string, form: FormData): Pr
   throw data(null, { status: 404 });
 }
 
-/** "Save a copy to My plans": copies the plan, as it is, to the person's account and opens the copy. */
+/** "Save a copy to My plans": copies the plan, as it is, to the person's account and opens the copy for editing. */
 async function saveACopy(planId: string, accountId: string): Promise<Response> {
   if (!(await isWithinPlanCreationLimit({ accountId }))) {
     throw data("Too many plans saved just now. Try again in a minute.", { status: 429 });
   }
   const copyId = await copyPlanTo(planId, accountId);
   if (!copyId) throw data(null, { status: 404 });
-  return redirect(`/plans/${copyId}`);
+  return redirect(`/plans/${copyId}/edit`);
 }
 
 /** A signed-in person's changes to a plan, from its page: deleting their own, or saving a copy of anyone's. */
@@ -156,27 +156,28 @@ function DeletePlan() {
   );
 }
 
+const PRIMARY_BUTTON_CLASS_NAME =
+  "flex min-h-11 flex-1 items-center justify-center rounded-lg bg-accent-700 px-3 font-semibold text-white hover:bg-accent-800";
+
 /**
- * Where the plan stands for a signed-in person: in their My plans (and theirs to delete), or theirs to copy. Someone
- * signed out is asked to sign in to copy it, where signing in is on.
+ * What the person looking can do with the plan: its owner edits it at its own link; anyone else saves a copy of their
+ * own (signing in first, where signing in is on). Where signing in is off, nobody owns a plan, and "Edit a copy" opens
+ * the planner from it, as before accounts.
  */
-function MyPlansStatus({ viewer, planPath }: { viewer: Viewer; planPath: string }) {
+function PlanAction({ viewer, planId, routeSlug }: { viewer: Viewer; planId: string; routeSlug: string }) {
   const account = useAccount();
   if (viewer === "owner") {
     return (
-      <div className="space-y-2 print:hidden">
-        <p className="text-sm text-stone-700">
-          In <TextLink href="/my-plans">My plans</TextLink>
-        </p>
-        <DeletePlan />
-      </div>
+      <Link to={`/plans/${planId}/edit`} className={PRIMARY_BUTTON_CLASS_NAME}>
+        Edit plan
+      </Link>
     );
   }
   if (viewer === "visitor") {
     return (
-      <Form method="post" className="flex print:hidden">
+      <Form method="post" className="flex flex-1">
         <input type="hidden" name="intent" value="save-copy" />
-        <button type="submit" className={SECONDARY_BUTTON_CLASS_NAME}>
+        <button type="submit" className={PRIMARY_BUTTON_CLASS_NAME}>
           Save a copy to My plans
         </button>
       </Form>
@@ -184,14 +185,28 @@ function MyPlansStatus({ viewer, planPath }: { viewer: Viewer; planPath: string 
   }
   if (account.canSignIn) {
     return (
-      <div className="flex print:hidden">
-        <Link to={signInPath(planPath)} reloadDocument className={SECONDARY_BUTTON_CLASS_NAME}>
-          Sign in to save a copy
-        </Link>
-      </div>
+      <Link to={signInPath(`/plans/${planId}`)} reloadDocument className={PRIMARY_BUTTON_CLASS_NAME}>
+        Sign in to save a copy
+      </Link>
     );
   }
-  return null;
+  return (
+    <Link to={`/routes/${routeSlug}/plan?from=${planId}`} className={PRIMARY_BUTTON_CLASS_NAME}>
+      Edit a copy
+    </Link>
+  );
+}
+
+/** The owner's own plan: in their My plans, and theirs to delete. */
+function OwnPlan() {
+  return (
+    <div className="space-y-2 print:hidden">
+      <p className="text-sm text-stone-700">
+        In <TextLink href="/my-plans">My plans</TextLink>
+      </p>
+      <DeletePlan />
+    </div>
+  );
 }
 
 function CopyLinkButton({ url }: { url: string }) {
@@ -237,7 +252,7 @@ export default function SavedPlan() {
         <>
           <h2 className="text-2xl font-bold text-stone-900">{title}</h2>
           <p className="text-sm text-stone-700">{formatTripSummary(days, units)}</p>
-          <p className="text-sm text-stone-700">{`Saved ${formatDate(saved.createdAt)}`}</p>
+          <p className="text-sm text-stone-700">{`Saved ${formatDate(saved.updatedAt)}`}</p>
         </>
       }
       profileChart={
@@ -265,14 +280,9 @@ export default function SavedPlan() {
     >
       <div className="flex gap-2 print:hidden">
         <CopyLinkButton url={pageUrl} />
-        <Link
-          to={`/routes/${route.slug}/plan?from=${id}`}
-          className="flex min-h-11 flex-1 items-center justify-center rounded-lg bg-accent-700 px-3 font-semibold text-white hover:bg-accent-800"
-        >
-          Edit a copy
-        </Link>
+        <PlanAction viewer={viewer} planId={id} routeSlug={route.slug} />
       </div>
-      <MyPlansStatus viewer={viewer} planPath={`/plans/${id}`} />
+      {viewer === "owner" && <OwnPlan />}
       <PlanSummary days={days} starred={starred} />
       {routeProfile && locator && dayStats && (
         <TripExports

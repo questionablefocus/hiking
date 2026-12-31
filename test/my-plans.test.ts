@@ -103,13 +103,13 @@ describe("My plans", () => {
 });
 
 describe("saving a copy of someone else's plan", () => {
-  it("adds a copy to My plans and opens it, leaving the original with its owner", async () => {
+  it("adds a copy to My plans and opens it for editing, leaving the original with its owner", async () => {
     const ada = await signIn({ email: "ada.copied@example.com" });
     const grace = await signIn({ email: "grace.copying@example.com" });
     const adasPlan = await savePlanAs(ada.jar);
 
     const response = await saveACopy(grace.jar, adasPlan);
-    const copy = response.headers.get("Location")!.replace("/plans/", "");
+    const copy = response.headers.get("Location")!.match(/^\/plans\/([\w-]{22})\/edit$/)![1];
 
     expect(response.status).toBe(302);
     expect(copy).not.toBe(adasPlan);

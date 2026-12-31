@@ -15,13 +15,14 @@ export interface SavedPlan {
   updatedAt: string;
 }
 
+/** What a plan holds that its owner changes: its days and the places starred. */
+export type PlanContent = Pick<SavedPlan, "inputs" | "starred">;
+
 /** What the planner sends to save a plan. The server adds the route's details and the timestamps. */
-export interface SavePlanRequest {
+export interface SavePlanRequest extends PlanContent {
   /** A Cloudflare Turnstile token: needed from someone signed out (only where signing in is off), null when signed in. */
   turnstileToken: string | null;
   routeId: string;
-  inputs: TripInputs;
-  starred: StarredPlace[];
 }
 
 export class InvalidPlan extends Error {}
@@ -157,17 +158,26 @@ export function parseStarredPlace(value: unknown, name: string): StarredPlace {
   };
 }
 
-/** Checks a request to save a plan, keeping only the fields a saved plan has. Throws InvalidPlan if it's wrong. */
-export function parseSavePlanRequest(value: unknown): SavePlanRequest {
-  const request = record(value, "request");
+/** Checks a plan's days and starred places from an untrusted request, keeping only those fields. */
+function parsePlanContentOf(request: Record<string, unknown>): PlanContent {
   const starred = list(request.starred, "starred", MOST_STARRED).map((place, index) =>
     parseStarredPlace(place, `starred place ${index + 1}`),
   );
   if (new Set(starred.map((place) => place.id)).size !== starred.length) fail("A place is starred twice");
+  return { inputs: parseTripInputs(request.inputs), starred };
+}
+
+/** Checks a request to change a plan's days and starred places (its editor's). Throws InvalidPlan if it's wrong. */
+export function parsePlanContent(value: unknown): PlanContent {
+  return parsePlanContentOf(record(value, "request"));
+}
+
+/** Checks a request to save a plan, keeping only the fields a saved plan has. Throws InvalidPlan if it's wrong. */
+export function parseSavePlanRequest(value: unknown): SavePlanRequest {
+  const request = record(value, "request");
   return {
     turnstileToken: textOrNull(request.turnstileToken, "turnstileToken", 4096),
     routeId: text(request.routeId, "routeId", 100),
-    inputs: parseTripInputs(request.inputs),
-    starred,
+    ...parsePlanContentOf(request),
   };
 }

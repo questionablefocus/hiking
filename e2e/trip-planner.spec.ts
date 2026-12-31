@@ -301,7 +301,7 @@ test("a saved plan lists every day's stretch and distance even if the route's pr
   await expect(day(page, 1)).toContainText("23.4 km · ↑ … · ↓ … · about …");
 });
 
-test("saving a plan shares a summary of each night's starred options, and editing it starts a copy", async ({
+test("saving a plan shares a summary of each night's starred options, and its owner can go on editing it", async ({
   page,
 }) => {
   await openPlanner(page);
@@ -328,9 +328,9 @@ test("saving a plan shares a summary of each night's starred options, and editin
   await expect(page.getByTestId("map")).toHaveAttribute("data-trip-nights", "6", { timeout: 20_000 });
   await expect(page.getByRole("region", { name: "Take it with you" })).toBeVisible();
 
-  await page.getByRole("link", { name: "Edit a copy" }).click();
+  await page.getByRole("link", { name: "Edit plan" }).click();
 
-  await expect(page).toHaveURL(/\/routes\/south-downs-way\/plan\?from=/);
+  await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}\/edit$/);
   await expect(itinerary(page)).toContainText("8 days · including 1 rest day", { timeout: 20_000 });
   await expect(day(page, 2).getByRole("spinbutton", { name: "km today" })).toHaveValue("18.3");
   await expect(itinerary(page).getByRole("button", { name: starLabel, exact: true })).toHaveAttribute(
