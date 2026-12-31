@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 
 import { signInAsNewAccount } from "./support/accounts.ts";
-import { chooseDistanceUnits } from "./support/settings.ts";
+import { chooseDistanceUnits, haveChosenSettings } from "./support/settings.ts";
 
 test.beforeEach(async ({ page }) => {
   await signInAsNewAccount(page);
@@ -174,6 +174,45 @@ test("a trip can start part way along, at a point chosen on the profile", async 
 
   await expect(settings(page)).toContainText(/From 8\d\.\d km to 163\.6 km/);
   await expect(itinerary(page)).not.toContainText("· 163.6 km ·");
+});
+
+/** Starts the trip at the middle of the elevation profile, and gives the new stretch's length in km. */
+async function startHalfWay(page: Page): Promise<number> {
+  const profile = page.getByRole("slider", { name: /^Elevation profile, / });
+  const box = (await profile.boundingBox())!;
+  await profile.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  await settings(page)
+    .getByRole("button", { name: /^Start at / })
+    .click();
+  const stretch = settings(page).getByText(/^From .* along the route \((.*) km\)$/);
+  return Number((await stretch.textContent())!.match(/\(([\d.]+) km\)$/)![1]);
+}
+
+test("a stretch is planned at the usual distance a day chosen in settings, not the days planned before", async ({
+  page,
+}) => {
+  await haveChosenSettings(page, { newPlanDays: "usualDistance", usualDayDistanceM: 20000 });
+  await openPlanner(page);
+  const days = settings(page).getByRole("spinbutton", { name: "Days" });
+  await expect(days).toHaveValue("9");
+
+  const stretchKm = await startHalfWay(page);
+
+  await expect(days).toHaveValue(String(Math.ceil(stretchKm / 20)));
+});
+
+test("a stretch is planned in the route's recommended days for that stretch, when those are chosen in settings", async ({
+  page,
+}) => {
+  await openPlanner(page);
+  const days = settings(page).getByRole("spinbutton", { name: "Days" });
+  await expect(days).toHaveValue("7");
+
+  await startHalfWay(page);
+  await expect(days).toHaveValue("4");
+
+  await settings(page).getByRole("button", { name: "Whole route" }).click();
+  await expect(days).toHaveValue("7");
 });
 
 test("the map shows each day's stretch and the nights between them", async ({ page }) => {
