@@ -13,6 +13,11 @@ export interface SignedInPerson {
 /** Whether signing in is offered at all (it isn't where it's not set up), and who's signed in. */
 export type Account = { canSignIn: false } | { canSignIn: true; signedIn: SignedInPerson | null };
 
+/** Whether someone is signed in. */
+export function isSignedIn(account: Account): boolean {
+  return account.canSignIn && account.signedIn !== null;
+}
+
 /** The account, from the root loader. Pages rendered without it (error pages) show no sign-in. */
 export function useAccount(): Account {
   return useRouteLoaderData<typeof rootLoader>("root")?.account ?? { canSignIn: false };

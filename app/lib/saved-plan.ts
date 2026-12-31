@@ -17,7 +17,8 @@ export interface SavedPlan {
 
 /** What the planner sends to save a plan. The server adds the route's details and the timestamps. */
 export interface SavePlanRequest {
-  turnstileToken: string;
+  /** A Cloudflare Turnstile token: needed from someone signed out (only where signing in is off), null when signed in. */
+  turnstileToken: string | null;
   routeId: string;
   inputs: TripInputs;
   starred: StarredPlace[];
@@ -164,7 +165,7 @@ export function parseSavePlanRequest(value: unknown): SavePlanRequest {
   );
   if (new Set(starred.map((place) => place.id)).size !== starred.length) fail("A place is starred twice");
   return {
-    turnstileToken: text(request.turnstileToken, "turnstileToken", 4096),
+    turnstileToken: textOrNull(request.turnstileToken, "turnstileToken", 4096),
     routeId: text(request.routeId, "routeId", 100),
     inputs: parseTripInputs(request.inputs),
     starred,
