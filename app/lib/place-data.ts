@@ -2,9 +2,9 @@
 
 import { DISTANCE_UNITS, type DistanceUnits } from "./distance-unit-definitions";
 
-/** Somewhere to sleep, on by default on the route page. */
+/** Somewhere to sleep. Every kind starts switched off until chosen (PLAN A3.1). */
 export const PLACES_TO_STAY = ["campsite", "bothy", "hut", "hostel", "guesthouse", "hotel"] as const;
-/** Useful for the day's walk: off by default, turned on together. */
+/** Useful for the day's walk. */
 export const USEFUL_STOPS = ["water", "shop", "pub", "cafe", "station"] as const;
 /**
  * Only the places along the US long trails have these (the places import's US categories): shelters you can sleep

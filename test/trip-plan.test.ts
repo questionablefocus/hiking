@@ -3,12 +3,15 @@ import { describe, expect, it } from "vitest";
 import {
   dayStatsOf,
   evenDays,
+  longestDayKm,
+  mostWalkingDaysFor,
   nightKmsOf,
   restNightsOf,
   type StarredPlace,
   starredByNight,
   type TripDay,
   type TripInputs,
+  type WalkingDayStats,
   walkingDaysAt,
   walkingDaysOf,
   withDayDistance,
@@ -16,7 +19,7 @@ import {
   withRestToggled,
   withWalkingDayCount,
 } from "~/lib/trip-plan";
-import type { TripStretch } from "~/lib/trip-track";
+import { secondsAt, type TripStretch, tripTrack } from "~/lib/trip-track";
 
 import southDownsWayProfile from "../fixtures/seed/routes/r2/routes/osm-relation-77976/profile.json";
 import seedRoutes from "../fixtures/seed/routes/routes.json";
@@ -165,5 +168,49 @@ describe("starred places", () => {
 
     expect([...byNight.values()].flat()).toEqual([]);
     expect(other).toEqual([place]);
+  });
+});
+
+describe("short stretches and edge cases", () => {
+  it("caps walking days to what fits with no day shorter than 0.5 km, and guards withDayEnd", () => {
+    const shortStretch: TripStretch = { direction: "forward", fromKm: 10, toKm: 11.2 };
+    expect(mostWalkingDaysFor(shortStretch)).toBe(2);
+    expect(evenDays(shortStretch, 10)).toHaveLength(2);
+
+    const tinyStretch: TripStretch = { direction: "forward", fromKm: 10, toKm: 10.3 };
+    expect(mostWalkingDaysFor(tinyStretch)).toBe(1);
+    expect(evenDays(tinyStretch, 5)).toHaveLength(1);
+
+    // Stale days with too many stops for the stretch never invert day ends or yield negative longestDayKm.
+    const overcrowded: TripDay[] = [{ endKm: 10.4 }, { endKm: 10.8 }, { endKm: 11.2 }];
+    expect(longestDayKm(shortStretch, overcrowded, 2)).toBeGreaterThanOrEqual(0);
+    const guarded = withDayEnd(shortStretch, overcrowded, 2, 10.6);
+    expect(guarded[1].endKm).toBeGreaterThanOrEqual(guarded[0].endKm);
+  });
+
+  it("anchors tripTrack endpoints between profile samples and clamps secondsAt", () => {
+    // 10 m stretch strictly between two 25 m samples: no profile sample falls inside [fromM, toM].
+    const sample0 = southDownsWayProfile.distances_m[10];
+    const sample1 = southDownsWayProfile.distances_m[11];
+    const fromKm = (sample0 + (sample1 - sample0) * 0.2) / 1000;
+    const toKm = (sample0 + (sample1 - sample0) * 0.8) / 1000;
+    const stretch: TripStretch = { direction: "forward", fromKm, toKm };
+
+    const track = tripTrack(southDownsWayProfile, stretch);
+    expect(track.alongM[0]).toBe(0);
+    expect(track.lengthM).toBeCloseTo((toKm - fromKm) * 1000, 3);
+    expect(secondsAt(track, -100)).toBe(0);
+    expect(secondsAt(track, track.lengthM + 100)).toBe(track.seconds.at(-1));
+
+    const stats = dayStatsOf(southDownsWayProfile, { ...stretch, days: evenDays(stretch, 1) });
+    expect(stats[0].kind).toBe("walk");
+    const walk = stats[0] as WalkingDayStats;
+    expect(walk.walkingSeconds).toBeGreaterThanOrEqual(0);
+    expect(Number.isNaN(walk.walkingSeconds)).toBe(false);
+
+    const emptyProfileTrack = tripTrack({ distances_m: [], elevations_m: [], piece_starts: [] }, stretch);
+    expect(emptyProfileTrack.alongM[0]).toBe(0);
+    expect(Number.isNaN(secondsAt(emptyProfileTrack, 50))).toBe(false);
+    expect(secondsAt({ ...emptyProfileTrack, alongM: [], elevations: [], seconds: [], lengthM: 0 }, 50)).toBe(0);
   });
 });

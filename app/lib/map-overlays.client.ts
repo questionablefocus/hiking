@@ -1,13 +1,27 @@
-import type { LayerSpecification, Map as MapLibreMap } from "maplibre-gl";
+import type { LayerSpecification, Map as MapLibreMap, PointLike } from "maplibre-gl";
 
 // Browser-only (.client), like hiking-map.client.ts. What our own map overlays share.
 
 /**
  * The OpenStreetMap credit, "© OpenStreetMap" linked to its copyright page (PLAN 1.12). Every map shows it, and our
- * overlays carry it too, so it never depends on the basemap's. MapLibre shows it once: it leaves out a credit that
- * another contains, and the Protomaps credit contains this one.
+ * overlays carry it too, so it never depends on the basemap's. MapLibre deduplicates credits by raw HTML substring
+ * match, so this string must match `basemap-build.ts` verbatim.
  */
 export const OSM_ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a>';
+
+export const EMPTY_FEATURE_COLLECTION = {
+  type: "FeatureCollection" as const,
+  features: [] as never[],
+};
+
+export const PLACE_LAYER_IDS = ["places", "places-selected"] as const;
+export const ROUTE_TAP_TARGET_LAYER_ID = "route-lines-tap-target";
+
+/** Whether any of the given layers (among those currently on the map) has a rendered feature at `point`. */
+export function hasRenderedFeaturesAt(map: MapLibreMap, point: PointLike, layerIds: readonly string[]): boolean {
+  const present = layerIds.filter((id) => map.getLayer(id));
+  return present.length > 0 && map.queryRenderedFeatures(point, { layers: present }).length > 0;
+}
 
 /** Every map links to the data sources and licences page, where each source's full notice is. */
 /** "Sources" alone on a phone's map, so its credits fit in one or two short lines; named in full for screen readers. */

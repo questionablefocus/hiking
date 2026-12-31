@@ -1,7 +1,8 @@
 import type { Session } from "@questionablefocus/auth-client";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { data, isRouteErrorResponse, redirect, useLoaderData, useLocation } from "react-router";
 
+import { FOCUS_RING_CLASS_NAME } from "~/components/button-styles";
 import { HikingMap } from "~/components/HikingMap";
 import { PlanPage } from "~/components/planner/PlanPage";
 import { PlanSummary } from "~/components/planner/PlanSummary";
@@ -37,6 +38,7 @@ import {
   starredByNight,
 } from "~/lib/trip-plan";
 import { formatTripSummary, profileBandsOf, tripTitle, tripTotalsOf } from "~/lib/trip-summary";
+import { usePointing } from "~/lib/use-pointing";
 import { useRouteLines } from "~/lib/use-route-lines";
 import { useRouteProfile } from "~/lib/use-route-profile";
 
@@ -176,7 +178,7 @@ export async function action({ params, request, context }: Route.ActionArgs) {
  */
 function tripDescription(days: DayOutline[], starred: StarredPlace[]): string {
   const { distanceM } = tripTotalsOf(days);
-  const facts = `${formatDistance(distanceM, "km")} in ${days.length} days.`;
+  const facts = `${formatDistance(distanceM, "km")} in ${days.length} ${days.length === 1 ? "day" : "days"}.`;
   if (starred.length === 0) return facts;
   const named = starred.slice(0, PLACES_NAMED_IN_DESCRIPTION).map((place) => placeName(place, "km"));
   const more = starred.length - named.length;
@@ -215,7 +217,7 @@ export default function SavedPlan() {
   const [units] = useDistanceUnits();
   const routesOnMap = useMemo(() => [route], [route]);
   const routeLines = useRouteLines(routesOnMap);
-  const routeProfile = useRouteProfile(route.slug);
+  const { profile: routeProfile, status: profileStatus, retry: retryProfile } = useRouteProfile(route.slug);
   // Each day's climb and walking time, once the profile has loaded in the browser; until then, the plan's own outline.
   const dayStats = useMemo(
     () => (routeProfile ? dayStatsOf(routeProfile.profile, saved.inputs) : null),
@@ -230,7 +232,7 @@ export default function SavedPlan() {
   const tripOverlay = useMemo(() => (locator ? tripOverlayOfDays(days, locator) : null), [days, locator]);
   const markers = useMemo(() => saved.starred.map(placeFromStarred), [saved]);
   const profileBands = useMemo(() => profileBandsOf(days), [days]);
-  const [highlightDistanceM, setHighlightDistanceM] = useState<number | null>(null);
+  const { pointedDistanceM: highlightDistanceM, pointAt: setHighlightDistanceM } = usePointing(id);
   const title = tripTitle(days, route.name);
 
   return (
@@ -245,14 +247,25 @@ export default function SavedPlan() {
         </>
       }
       profileChart={
-        routeProfile && (
+        routeProfile ? (
           <ElevationProfileChart
             profile={routeProfile.profile}
             highlightDistanceM={highlightDistanceM}
             onHighlight={setHighlightDistanceM}
             days={profileBands}
           />
-        )
+        ) : profileStatus === "failed" ? (
+          <div role="alert" className="space-y-2 rounded-md bg-red-50 p-3 text-sm text-red-900">
+            <p>Couldn&apos;t load the elevation profile, climbing stats or GPX export.</p>
+            <button
+              type="button"
+              onClick={retryProfile}
+              className={`min-h-11 rounded-lg border border-stone-300 bg-white px-3 font-semibold text-stone-800 hover:bg-stone-100 ${FOCUS_RING_CLASS_NAME}`}
+            >
+              Try again
+            </button>
+          </div>
+        ) : null
       }
       map={
         <HikingMap

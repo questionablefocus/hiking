@@ -9,8 +9,10 @@ import {
   type PlacesRadiusM,
 } from "~/lib/place-data";
 
-const chipClassName =
-  "inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent-600 aria-pressed:border-accent-700 aria-pressed:bg-accent-700 aria-pressed:text-white border-stone-300 bg-white text-stone-700 hover:bg-stone-100 aria-pressed:hover:bg-accent-800";
+import { FOCUS_RING_CLASS_NAME } from "./button-styles";
+import { SegmentedControl } from "./SegmentedControl";
+
+const chipClassName = `inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors ${FOCUS_RING_CLASS_NAME} aria-pressed:border-accent-700 aria-pressed:bg-accent-700 aria-pressed:text-white border-stone-300 bg-white text-stone-700 hover:bg-stone-100 aria-pressed:hover:bg-accent-800`;
 
 export function CategoryDot({ colour }: { colour: string }) {
   return (
@@ -69,26 +71,15 @@ export function PlacesRadiusChoice({
   units: DistanceUnits;
 }) {
   return (
-    <fieldset>
-      <legend className="text-sm font-medium text-stone-800">Within</legend>
-      <div className="mt-1 flex rounded-lg border border-stone-300 p-0.5">
-        {PLACES_RADIUS_CHOICES_M.map((choiceM) => (
-          <label
-            key={choiceM}
-            className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md text-sm font-semibold text-stone-700 hover:bg-stone-100 has-checked:bg-accent-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-accent-600"
-          >
-            <input
-              type="radio"
-              name="places-radius"
-              value={choiceM}
-              checked={radiusM === choiceM}
-              onChange={() => onChange(choiceM)}
-              className="sr-only"
-            />
-            {formatRoundDistance(choiceM, units)}
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <SegmentedControl
+      legend="Within"
+      name="places-radius"
+      options={PLACES_RADIUS_CHOICES_M.map((choiceM) => ({
+        value: choiceM,
+        label: formatRoundDistance(choiceM, units),
+      }))}
+      value={radiusM as PlacesRadiusM}
+      onChange={onChange}
+    />
   );
 }

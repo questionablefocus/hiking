@@ -38,20 +38,35 @@ function samplesBetween(profile: ElevationProfile, lowM: number, highM: number) 
 export const MiniProfile = memo(function MiniProfile({ profile, day }: { profile: ElevationProfile; day: DayStretch }) {
   const lowKm = Math.min(day.fromKm, day.toKm);
   const highKm = Math.max(day.fromKm, day.toKm);
+  if (highKm <= lowKm) return null;
   const samples = samplesBetween(profile, lowKm * 1000, highKm * 1000);
   if (samples.length < 2) return null;
-  const heights = samples.map((sample) => sample.heightM);
-  const lowest = Math.min(...heights);
-  const range = Math.max(50, Math.max(...heights) - lowest);
+  let lowest = Number.POSITIVE_INFINITY;
+  let highest = Number.NEGATIVE_INFINITY;
+  for (const sample of samples) {
+    if (sample.heightM < lowest) lowest = sample.heightM;
+    if (sample.heightM > highest) highest = sample.heightM;
+  }
+  const range = Math.max(50, highest - lowest);
   const reverse = day.fromKm > day.toKm;
   const step = Math.max(1, Math.floor(samples.length / 200));
-  const points = samples
-    .filter((_, index) => index % step === 0)
-    .map(({ distanceM, heightM }) => {
-      const share = (distanceM / 1000 - lowKm) / (highKm - lowKm);
-      return `${((reverse ? 1 - share : share) * 100).toFixed(2)},${(40 - ((heightM - lowest) / range) * 36).toFixed(2)}`;
-    })
-    .toSorted((a, b) => Number(a.split(",")[0]) - Number(b.split(",")[0]));
+  const points: string[] = [];
+  const lastIndex = samples.length - 1;
+  for (let index = 0; index <= lastIndex; index += step) {
+    const { distanceM, heightM } = samples[index];
+    const share = (distanceM / 1000 - lowKm) / (highKm - lowKm);
+    points.push(
+      `${((reverse ? 1 - share : share) * 100).toFixed(2)},${(40 - ((heightM - lowest) / range) * 36).toFixed(2)}`,
+    );
+  }
+  if (lastIndex % step !== 0) {
+    const { distanceM, heightM } = samples[lastIndex];
+    const share = (distanceM / 1000 - lowKm) / (highKm - lowKm);
+    points.push(
+      `${((reverse ? 1 - share : share) * 100).toFixed(2)},${(40 - ((heightM - lowest) / range) * 36).toFixed(2)}`,
+    );
+  }
+  if (reverse) points.reverse();
   return (
     <svg aria-hidden="true" viewBox="0 0 100 40" preserveAspectRatio="none" className="h-10 w-full">
       <path d={`M0,40L${points.join("L")}L100,40Z`} className="fill-accent-600/15" />
@@ -94,11 +109,12 @@ export function DayEndSlider({
       <input
         type="range"
         min={SHORTEST_DAY_M}
-        max={Math.round(longestDistanceM)}
+        max={Math.max(SHORTEST_DAY_M, Math.round(longestDistanceM))}
         step={DAY_DISTANCE_STEP_KM * 1000}
         value={Math.round(shownDistanceM)}
         onChange={(event) => setDraggedDistanceM(Number(event.target.value))}
         onPointerUp={commit}
+        onPointerCancel={commit}
         onKeyUp={commit}
         onBlur={commit}
         className="h-11 w-full accent-accent-700"
@@ -111,7 +127,16 @@ export function DayEndSlider({
  * A walking day's number, where it goes, and how hard it is: distance, climb and walking time. Without the profile
  * yet (a saved plan's page before it loads), the climb and time are placeholders in the same places.
  */
-export function DayHeading({ day, units }: { day: WalkingDayOutline; units: DistanceUnits }) {
+export function DayHeading({
+  day,
+  units,
+  headingLevel = "h4",
+}: {
+  day: WalkingDayOutline;
+  units: DistanceUnits;
+  headingLevel?: "h3" | "h4";
+}) {
+  const Heading = headingLevel;
   const effort = hasEffort(day) ? day : null;
   const facts = [
     formatDistance(day.distanceM, units),
@@ -121,7 +146,7 @@ export function DayHeading({ day, units }: { day: WalkingDayOutline; units: Dist
   ];
   return (
     <>
-      <h4 className="font-bold text-stone-900">{`Day ${day.dayNumber}`}</h4>
+      <Heading className="font-bold text-stone-900">{`Day ${day.dayNumber}`}</Heading>
       <p className="text-sm text-stone-700">
         {`${formatDistance(day.fromKm * 1000, units)} to ${formatDistance(day.toKm * 1000, units)} along the route`}
       </p>
@@ -131,10 +156,19 @@ export function DayHeading({ day, units }: { day: WalkingDayOutline; units: Dist
 }
 
 /** A rest day's heading and where it's spent. */
-export function RestDayHeading({ dayNumber, afterNight }: { dayNumber: number; afterNight: number }) {
+export function RestDayHeading({
+  dayNumber,
+  afterNight,
+  headingLevel = "h4",
+}: {
+  dayNumber: number;
+  afterNight: number;
+  headingLevel?: "h3" | "h4";
+}) {
+  const Heading = headingLevel;
   return (
     <>
-      <h4 className="font-bold text-stone-900">{`Day ${dayNumber}: rest day`}</h4>
+      <Heading className="font-bold text-stone-900">{`Day ${dayNumber}: rest day`}</Heading>
       <p className="text-sm text-stone-700">{`Another night where night ${afterNight} was spent.`}</p>
     </>
   );

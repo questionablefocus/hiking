@@ -9,10 +9,23 @@ import { CategoryDot } from "./PlaceKindChips";
 const linkClassName = "text-sm font-medium text-accent-700 underline underline-offset-2 hover:text-accent-800";
 
 /** A place's own website, or its OpenStreetMap page if it has none. */
-export function PlaceLink({ website, osmUrl }: { website: string | null; osmUrl: string }) {
+export function PlaceLink({
+  website,
+  osmUrl,
+  className,
+}: {
+  website: string | null;
+  osmUrl: string;
+  className?: string;
+}) {
   const hasWebsite = isWebLink(website);
   return (
-    <a href={hasWebsite ? website : osmUrl} target="_blank" rel="noreferrer" className={linkClassName}>
+    <a
+      href={hasWebsite ? website.trim() : osmUrl}
+      target="_blank"
+      rel="noreferrer"
+      className={className ? `${className} ${linkClassName}` : linkClassName}
+    >
       {hasWebsite ? "Website" : "View on OpenStreetMap"}
     </a>
   );
@@ -20,15 +33,16 @@ export function PlaceLink({ website, osmUrl }: { website: string | null; osmUrl:
 
 /** Every way to find out more about a place: its website, its phone number and its OpenStreetMap page. */
 export function PlaceContactLinks({ place }: { place: StarredPlace }) {
+  const dialablePhone = place.phone?.replaceAll(/[^\d+]/g, "") ?? "";
   return (
     <span className="flex flex-wrap gap-x-4 gap-y-1">
       {isWebLink(place.website) && (
-        <a href={place.website} target="_blank" rel="noreferrer" className={linkClassName}>
+        <a href={place.website.trim()} target="_blank" rel="noreferrer" className={linkClassName}>
           Website
         </a>
       )}
-      {place.phone && (
-        <a href={`tel:${place.phone.replaceAll(/[^\d+]/g, "")}`} className={linkClassName}>
+      {place.phone && /\d/.test(dialablePhone) && (
+        <a href={`tel:${dialablePhone}`} className={linkClassName}>
           {place.phone}
         </a>
       )}

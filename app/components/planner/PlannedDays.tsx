@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { memo, useRef } from "react";
 
 import { DISTANCE_UNITS, type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
 import { formatDistance } from "~/lib/format";
@@ -15,6 +15,7 @@ import { useInView } from "~/lib/use-in-view";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 import type { ElevationProfile } from "~/lib/walking-time";
 
+import { FOCUS_RING_CLASS_NAME } from "../button-styles";
 import { DistanceField } from "../NumberField";
 import { PlaceLink, PlaceSummary } from "../PlaceDetails";
 import { DayEndSlider, DayHeading, MiniProfile, RestDayHeading, SHORTEST_DAY_M } from "./DayProfile";
@@ -34,7 +35,7 @@ function StarButton({ place, stars, units }: { place: StarredPlace; stars: Stars
       aria-pressed={isStarred}
       aria-label={`Star ${placeName(place, units)}`}
       onClick={() => stars.toggleStar(place)}
-      className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-stone-300 text-xl text-stone-500 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-accent-600 aria-pressed:border-amber-500 aria-pressed:bg-amber-50 aria-pressed:text-amber-600 print:hidden"
+      className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-stone-300 text-xl text-stone-500 hover:bg-stone-100 ${FOCUS_RING_CLASS_NAME} aria-pressed:border-amber-500 aria-pressed:bg-amber-50 aria-pressed:text-amber-600 print:hidden`}
     >
       <span aria-hidden="true">{isStarred ? "★" : "☆"}</span>
     </button>
@@ -181,7 +182,7 @@ function WalkingDayCard({
       {nextDay && (
         <DayEndControls
           day={day}
-          longestDragM={day.distanceM + nextDay.distanceM - SHORTEST_DAY_M}
+          longestDragM={Math.max(SHORTEST_DAY_M, day.distanceM + nextDay.distanceM - SHORTEST_DAY_M)}
           plan={plan}
           units={units}
         />
@@ -202,7 +203,7 @@ function RestDayCard({ day, onRemove }: { day: RestDayStats; onRemove: () => voi
       <button
         type="button"
         onClick={onRemove}
-        className="min-h-11 text-sm font-semibold text-accent-700 underline underline-offset-2 print:hidden"
+        className={`min-h-11 rounded-md text-sm font-semibold text-accent-700 underline underline-offset-2 ${FOCUS_RING_CLASS_NAME} print:hidden`}
       >
         Remove this rest day
       </button>
@@ -227,7 +228,13 @@ function OtherStarredPlaces({ places, stars, units }: { places: StarredPlace[]; 
 }
 
 /** The trip day by day: where each day goes and how hard it is, and the places near each night's stop. */
-export function PlannedDays({ plan, profile }: { plan: TripPlanState; profile: ElevationProfile }) {
+export const PlannedDays = memo(function PlannedDays({
+  plan,
+  profile,
+}: {
+  plan: TripPlanState;
+  profile: ElevationProfile;
+}) {
   const [units] = useDistanceUnits();
   const { days } = plan;
   const walkingDays = days.filter((day): day is WalkingDayStats => day.kind === "walk");
@@ -257,4 +264,4 @@ export function PlannedDays({ plan, profile }: { plan: TripPlanState; profile: E
       <OtherStarredPlaces places={plan.starredGroups.other} stars={plan} units={units} />
     </section>
   );
-}
+});

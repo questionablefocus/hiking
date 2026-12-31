@@ -7,7 +7,6 @@ export const DISTANCE_UNITS = {
     /** A point along a route, as in "km 42.3". */
     markerName: "km",
     name: "Kilometres",
-    pluralNoun: "kilometres",
     scaleUnit: "metric",
     metresPerUnit: 1000,
     heightAbbreviation: "m",
@@ -17,7 +16,6 @@ export const DISTANCE_UNITS = {
     abbreviation: "mi",
     markerName: "mile",
     name: "Miles",
-    pluralNoun: "miles",
     scaleUnit: "imperial",
     metresPerUnit: 1609.344,
     heightAbbreviation: "ft",

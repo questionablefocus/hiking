@@ -16,8 +16,9 @@ import type { PlacesStretch } from "~/lib/places-stretches";
 import { routeSectionAttribute } from "~/lib/route-sections";
 import type { PlacesAlongRoute as PlacesState } from "~/lib/use-places-along-route";
 import { useKnowsChosenSettings } from "~/lib/use-settings";
-import { isWebLink } from "~/lib/web-links";
 
+import { FOCUS_RING_CLASS_NAME } from "../button-styles";
+import { PlaceLink } from "../PlaceDetails";
 import { CategoryDot } from "../PlaceKindChips";
 import { TEXT_LINK_CLASS_NAME, TextLink } from "../TextLink";
 
@@ -56,7 +57,7 @@ function ChosenPlaces({ state, units }: { state: PlacesState; units: DistanceUni
 
 function kmMark(place: PlaceAlongRoute, units: DistanceUnits): string {
   const along = distanceInUnits(place.kmAlongRoute * 1000, units).toFixed(1);
-  return `${DISTANCE_UNITS[units].abbreviation} ${along}`;
+  return `${DISTANCE_UNITS[units].markerName} ${along}`;
 }
 
 function PlaceListItem({
@@ -82,7 +83,7 @@ function PlaceListItem({
         type="button"
         aria-pressed={isSelected}
         onClick={onSelect}
-        className="flex w-full items-start gap-3 text-left focus-visible:outline-2 focus-visible:outline-accent-600"
+        className={`flex w-full items-start gap-3 text-left ${FOCUS_RING_CLASS_NAME}`}
       >
         <span className="w-20 shrink-0 pt-0.5 text-sm font-semibold whitespace-nowrap text-stone-900 tabular-nums">
           {kmMark(place, units)}
@@ -97,14 +98,7 @@ function PlaceListItem({
           </span>
         </span>
       </button>
-      <a
-        href={isWebLink(place.website) ? place.website : place.osmUrl}
-        target="_blank"
-        rel="noreferrer"
-        className="ml-23 text-sm font-medium text-accent-700 underline underline-offset-2 hover:text-accent-800"
-      >
-        {isWebLink(place.website) ? "Website" : "View on OpenStreetMap"}
-      </a>
+      <PlaceLink website={place.website} osmUrl={place.osmUrl} className="ml-23" />
     </li>
   );
 }
@@ -112,17 +106,20 @@ function PlaceListItem({
 function PlacesList({
   label,
   places,
+  resetKey,
   units,
   selectedPlaceId,
   onSelectPlace,
 }: {
   label: string;
   places: PlaceAlongRoute[];
+  resetKey: string;
   units: DistanceUnits;
   selectedPlaceId: string | null;
   onSelectPlace: (placeId: string) => void;
 }) {
-  const [isShowingAll, setIsShowingAll] = useState(false);
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const isShowingAll = expandedKey === resetKey;
   // A place picked on the map is always in the list, however far down it is.
   const selectedIndex = places.findIndex((place) => place.id === selectedPlaceId);
   const visibleCount = isShowingAll ? places.length : Math.max(PLACES_SHOWN_AT_FIRST, selectedIndex + 1);
@@ -143,8 +140,8 @@ function PlacesList({
       {places.length > visibleCount && (
         <button
           type="button"
-          onClick={() => setIsShowingAll(true)}
-          className="min-h-11 w-full rounded-lg border border-stone-300 text-sm font-semibold text-stone-800 hover:bg-stone-100"
+          onClick={() => setExpandedKey(resetKey)}
+          className={`min-h-11 w-full rounded-lg border border-stone-300 text-sm font-semibold text-stone-800 hover:bg-stone-100 ${FOCUS_RING_CLASS_NAME}`}
         >
           {`Show all (${places.length})`}
         </button>
@@ -171,6 +168,9 @@ function placesSummary(state: PlacesState, units: DistanceUnits, stretch: Places
   const along = stretch ? `along ${stretch.label}` : "along the route";
   if (state.places === null) return null;
   if (state.isLoading && state.places.length === 0) return `Finding places ${along}…`;
+  if (state.hasFailed && state.places.length === 0) {
+    return `Couldn't load places ${along}. Please try again.`;
+  }
   const where = `of the route${stretch ? ` ${along}` : ""}`;
   const within = `within ${formatRoundDistance(state.radiusM, units)} ${where}`;
   const resupplyWithin = `within ${formatRoundDistance(RESUPPLY_RADIUS_M, units)} ${where}`;
@@ -184,7 +184,8 @@ function placesSummary(state: PlacesState, units: DistanceUnits, stretch: Places
     wantsOthers ? `${countOf(alongRoute.length, "place")} ${within}, in the order you reach them` : null,
     wantsResupply ? `${countOf(resupply.length, "place")} to stock up ${resupplyWithin}, nearest first` : null,
   ];
-  return parts.filter((part) => part !== null).join("; ");
+  const summary = parts.filter((part) => part !== null).join("; ");
+  return state.hasFailed ? `${summary} (some places couldn't be loaded)` : summary;
 }
 
 /**
@@ -220,17 +221,19 @@ function StretchChoice({
 
 function PlacesLists({
   places,
+  resetKey,
   units,
   selectedPlaceId,
   onSelectPlace,
 }: {
   places: PlaceAlongRoute[];
+  resetKey: string;
   units: DistanceUnits;
   selectedPlaceId: string | null;
   onSelectPlace: (placeId: string) => void;
 }) {
   const { alongRoute, resupply } = placesInLists(places);
-  const listProps = { units, selectedPlaceId, onSelectPlace };
+  const listProps = { resetKey, units, selectedPlaceId, onSelectPlace };
   return (
     <>
       {alongRoute.length > 0 && <PlacesList label="Places along the route" places={alongRoute} {...listProps} />}
@@ -265,6 +268,7 @@ export function PlacesAlongRouteSection({
   onSelectPlace: (placeId: string) => void;
 }) {
   const [units] = useDistanceUnits();
+  const listResetKey = `${stretch?.key ?? ""}:${state.radiusM}:${[...state.shownCategories].toSorted().join(",")}`;
 
   return (
     <section aria-label="Places along the route" {...routeSectionAttribute("places")} className="space-y-3">
@@ -274,7 +278,7 @@ export function PlacesAlongRouteSection({
           <Link
             to="/settings"
             aria-label="Change the places shown"
-            className={`flex min-h-11 items-center text-sm ${TEXT_LINK_CLASS_NAME}`}
+            className={`flex min-h-11 items-center rounded-md text-sm ${TEXT_LINK_CLASS_NAME} ${FOCUS_RING_CLASS_NAME}`}
           >
             Change
           </Link>
@@ -284,13 +288,26 @@ export function PlacesAlongRouteSection({
       {stretches && stretch && state.places !== null && (
         <StretchChoice stretches={stretches} stretch={stretch} onChange={onStretchChange} />
       )}
-      <output aria-live="polite" className={`block text-sm text-stone-700 ${state.isLoading ? "opacity-60" : ""}`}>
+      <output
+        aria-live="polite"
+        className={`block text-sm ${state.hasFailed ? "text-red-700" : "text-stone-700"} ${state.isLoading ? "opacity-60" : ""}`}
+      >
         {placesSummary(state, units, stretch)}
       </output>
+      {state.hasFailed && (
+        <button
+          type="button"
+          onClick={state.retry}
+          className={`min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100 ${FOCUS_RING_CLASS_NAME}`}
+        >
+          Try again
+        </button>
+      )}
       {state.places && (
         <>
           <PlacesLists
             places={state.places}
+            resetKey={listResetKey}
             units={units}
             selectedPlaceId={selectedPlaceId}
             onSelectPlace={onSelectPlace}

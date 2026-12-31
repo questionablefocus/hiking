@@ -9,6 +9,7 @@ const TOP_CLEARANCE_CSS_VARIABLE = "--sheet-top-clearance";
 const TAP_MOVEMENT_TOLERANCE_PX = 6;
 
 interface ActiveDrag {
+  pointerId: number;
   pointerStartY: number;
   sheetStartHeightPx: number;
   latestHeightPx: number;
@@ -56,15 +57,20 @@ function nextPosition(position: SheetPosition): SheetPosition {
  */
 export function useBottomSheetDrag(initialPosition: SheetPosition = "peek") {
   const activeDragRef = useRef<ActiveDrag | null>(null);
+  const suppressNextClickRef = useRef(false);
   const [position, setPosition] = useState<SheetPosition>(initialPosition);
   const [dragHeightPx, setDragHeightPx] = useState<number | null>(null);
 
   function startDrag(event: React.PointerEvent<HTMLElement>) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (activeDragRef.current) return;
     const sheet = event.currentTarget.parentElement;
     if (!sheet) return;
+    suppressNextClickRef.current = false;
     event.currentTarget.setPointerCapture(event.pointerId);
     const sheetHeightPx = sheet.getBoundingClientRect().height;
     activeDragRef.current = {
+      pointerId: event.pointerId,
       pointerStartY: event.clientY,
       sheetStartHeightPx: sheetHeightPx,
       latestHeightPx: sheetHeightPx,
@@ -75,7 +81,7 @@ export function useBottomSheetDrag(initialPosition: SheetPosition = "peek") {
 
   function continueDrag(event: React.PointerEvent<HTMLElement>) {
     const drag = activeDragRef.current;
-    if (!drag) return;
+    if (!drag || event.pointerId !== drag.pointerId) return;
     const distanceDraggedUp = drag.pointerStartY - event.clientY;
     if (Math.abs(distanceDraggedUp) > TAP_MOVEMENT_TOLERANCE_PX) drag.hasMoved = true;
     if (!drag.hasMoved) return;
@@ -84,23 +90,33 @@ export function useBottomSheetDrag(initialPosition: SheetPosition = "peek") {
     setDragHeightPx(drag.latestHeightPx);
   }
 
-  function finishDrag() {
+  function finishDrag(event: React.PointerEvent<HTMLElement>) {
     const drag = activeDragRef.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
     activeDragRef.current = null;
     setDragHeightPx(null);
-    if (!drag) return;
-    setPosition(drag.hasMoved ? nearestPosition(drag.latestHeightPx, drag.snapHeightsPx) : nextPosition(position));
+    if (!drag.hasMoved) return;
+    // A drag can still trigger a synthetic click on pointerup; suppress that one without blocking later activations.
+    suppressNextClickRef.current = true;
+    setTimeout(() => {
+      suppressNextClickRef.current = false;
+    }, 0);
+    setPosition(nearestPosition(drag.latestHeightPx, drag.snapHeightsPx));
   }
 
-  function cancelDrag() {
+  function cancelDrag(event: React.PointerEvent<HTMLElement>) {
+    const drag = activeDragRef.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
     activeDragRef.current = null;
     setDragHeightPx(null);
   }
 
-  function moveToNextPositionOnEnterOrSpace(event: React.KeyboardEvent<HTMLElement>) {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    setPosition(nextPosition(position));
+  function handleClick() {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
+    setPosition(nextPosition);
   }
 
   return {
@@ -112,7 +128,7 @@ export function useBottomSheetDrag(initialPosition: SheetPosition = "peek") {
       onPointerMove: continueDrag,
       onPointerUp: finishDrag,
       onPointerCancel: cancelDrag,
-      onKeyDown: moveToNextPositionOnEnterOrSpace,
+      onClick: handleClick,
     },
   };
 }

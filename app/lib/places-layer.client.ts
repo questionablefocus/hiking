@@ -1,6 +1,13 @@
-import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
+import type { GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap, PointLike } from "maplibre-gl";
 
-import { addOverlayLayer, bringIntoUncoveredView, OSM_ATTRIBUTION } from "./map-overlays.client";
+import {
+  addOverlayLayer,
+  bringIntoUncoveredView,
+  EMPTY_FEATURE_COLLECTION,
+  hasRenderedFeaturesAt,
+  OSM_ATTRIBUTION,
+  PLACE_LAYER_IDS,
+} from "./map-overlays.client";
 import { PLACE_CATEGORY_COLOURS, type PlaceAlongRoute } from "./place-data";
 
 // Browser-only (.client), like hiking-map.client.ts. Places along the route as markers, one colour per category.
@@ -46,11 +53,14 @@ function addPlacesLayers(map: MapLibreMap, places: PlaceAlongRoute[]) {
   });
 }
 
-/** Shows these places as markers, replacing any shown before. */
-export function showPlaces(map: MapLibreMap, places: PlaceAlongRoute[]) {
+/** Shows these places as markers, replacing any shown before, or clears them for null. */
+export function showPlaces(map: MapLibreMap, places: PlaceAlongRoute[] | null) {
   const source = map.getSource<GeoJSONSource>(SOURCE_ID);
-  if (source) source.setData(placesAsGeoJson(places));
-  else addPlacesLayers(map, places);
+  if (!source) {
+    if (places) addPlacesLayers(map, places);
+    return;
+  }
+  source.setData(places ? placesAsGeoJson(places) : EMPTY_FEATURE_COLLECTION);
 }
 
 /** Enlarges one place's marker (or none, for null), and brings it into view if it's off screen or under the sheet. */
@@ -60,16 +70,36 @@ export function showSelectedPlace(map: MapLibreMap, place: PlaceAlongRoute | nul
   if (place) bringIntoUncoveredView(map, [place.lon, place.lat]);
 }
 
-/** Calls `onSelect` with the ID of a place whose marker is clicked or tapped. */
-export function onPlaceMarkerSelected(map: MapLibreMap, onSelect: (placeId: string) => void) {
-  map.on("click", "places", (event) => {
+/** Calls `onSelect` with the ID of a place whose marker (normal or selected) is clicked or tapped. */
+export function onPlaceMarkerSelected(
+  map: MapLibreMap,
+  {
+    onSelect,
+    isInteractive,
+    isOverOtherInteractive,
+  }: {
+    onSelect: (placeId: string) => void;
+    isInteractive: () => boolean;
+    isOverOtherInteractive: (point: PointLike) => boolean;
+  },
+) {
+  // Handle clicks on both "places" and "places-selected", deduplicating when both layers overlap the same marker.
+  let lastClickEvent: MouseEvent | null = null;
+  const handleClick = (event: MapLayerMouseEvent) => {
+    if (event.originalEvent === lastClickEvent) return;
+    lastClickEvent = event.originalEvent;
     const placeId = event.features?.[0]?.properties?.id;
     if (typeof placeId === "string") onSelect(placeId);
-  });
-  map.on("mouseenter", "places", () => {
-    map.getCanvas().style.cursor = "pointer";
-  });
-  map.on("mouseleave", "places", () => {
-    map.getCanvas().style.cursor = "";
-  });
+  };
+  for (const layerId of PLACE_LAYER_IDS) {
+    map.on("click", layerId, handleClick);
+    map.on("mouseenter", layerId, () => {
+      if (isInteractive()) map.getCanvas().style.cursor = "pointer";
+    });
+    map.on("mouseleave", layerId, (event) => {
+      if (hasRenderedFeaturesAt(map, event.point, PLACE_LAYER_IDS) && isInteractive()) return;
+      if (isOverOtherInteractive(event.point)) return;
+      map.getCanvas().style.cursor = "";
+    });
+  }
 }

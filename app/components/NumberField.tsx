@@ -40,6 +40,7 @@ export function NumberField({
   // Kept with the value shown when the number was refused, so it goes once the value changes some other way.
   const [rejection, setRejection] = useState<{ message: string; shownValue: number } | null>(null);
   const rejectionMessage = rejection?.shownValue === value ? rejection.message : null;
+  const inputId = useId();
   const rejectionId = useId();
   const commitDraft = () => {
     if (draft === null) return;
@@ -52,9 +53,12 @@ export function NumberField({
     setDraft(null);
   };
   return (
-    <label className={`block ${className ?? ""}`}>
-      <span className="text-sm font-medium text-stone-800">{label}</span>
+    <div className={className}>
+      <label htmlFor={inputId} className="block text-sm font-medium text-stone-800">
+        {label}
+      </label>
       <input
+        id={inputId}
         type="number"
         inputMode="decimal"
         min={min}
@@ -75,7 +79,7 @@ export function NumberField({
       <output id={rejectionId} className="block text-sm text-red-700 empty:hidden">
         {rejectionMessage}
       </output>
-    </label>
+    </div>
   );
 }
 
@@ -101,12 +105,14 @@ export function DistanceField({
   className?: string;
 }) {
   const tenths = (metres: number, round: (value: number) => number) => round(distanceInUnits(metres, units) * 10) / 10;
+  const min = tenths(minM, Math.ceil);
+  const max = maxM === undefined ? undefined : Math.max(min, tenths(maxM, Math.floor));
   return (
     <NumberField
       label={label}
       value={tenths(valueM, Math.round)}
-      min={tenths(minM, Math.ceil)}
-      max={maxM === undefined ? undefined : tenths(maxM, Math.floor)}
+      min={min}
+      max={max}
       step={0.1}
       onCommit={(amount) => onCommit(amount * DISTANCE_UNITS[units].metresPerUnit)}
       className={className}

@@ -1,8 +1,9 @@
 import { exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import type { PlaceAlongRoute } from "~/lib/place-data";
+import type { PlaceAlongRoute, PlaceCategory } from "~/lib/place-data";
 import type { RouteGeometry } from "~/lib/route-data";
+import { escapeXml } from "~/lib/route-gpx";
 import { createRouteLocator, type RouteLocator } from "~/lib/route-measure";
 import { plannedTripGpx, type TripGpxForm } from "~/lib/trip-gpx";
 import { dayStatsOf, evenDays, nightKmsOf, type StarredPlace, starredByNight, starredPlaceFrom } from "~/lib/trip-plan";
@@ -75,5 +76,39 @@ describe("a planned trip as GPX", () => {
     const longitudes = trackPointLongitudes(v2Gpx("one-track", [], "reverse"));
     expect(longitudes[0]).toBeCloseTo(EASTBOURNE_LON, 1);
     expect(longitudes.at(-1)).toBeCloseTo(WINCHESTER_LON, 1);
+  });
+
+  it("strips illegal XML 1.0 control characters while preserving valid whitespace", () => {
+    expect(escapeXml("Camp\u0000\u0007\u000B\u000C\u001F\uFFFE\t\n\r & <Site>")).toBe("Camp\t\n\r &amp; &lt;Site&gt;");
+  });
+
+  it("maps each place category to an appropriate GPX waypoint symbol", () => {
+    const night1Km = nightKmsOf(evenDays(stretch, 7))[0];
+    const base = starredNear(night1Km, "Spot");
+    const cases: [PlaceCategory, string][] = [
+      ["campsite", "Campground"],
+      ["bothy", "Shelter"],
+      ["hut", "Shelter"],
+      ["shelter", "Shelter"],
+      ["hostel", "Lodging"],
+      ["water", "Drinking Water"],
+      ["shop", "Shopping Center"],
+      ["pub", "Bar"],
+      ["cafe", "Restaurant"],
+      ["station", "Ground Transportation"],
+      ["post_office", "Post Office"],
+    ];
+    const starredPlaces = cases.map(([category], index) => ({
+      ...base,
+      id: `spot-${index}`,
+      name: `Spot ${category}`,
+      category,
+    }));
+    const gpx = v2Gpx("one-track", starredPlaces);
+    for (const [category, symbol] of cases) {
+      expect(gpx).toContain(`<name>Night 1 option: Spot ${category}</name>`);
+      const match = gpx.match(new RegExp(`<name>Night 1 option: Spot ${category}</name>[\\s\\S]*?<sym>([^<]+)</sym>`));
+      expect(match?.[1]).toBe(symbol);
+    }
   });
 });

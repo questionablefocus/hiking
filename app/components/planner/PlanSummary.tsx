@@ -29,7 +29,7 @@ function SummaryDay({
   const night = day.walkingDayNumber;
   return (
     <li className="break-inside-avoid space-y-1 border-t border-stone-200 py-3" aria-label={`Day ${day.dayNumber}`}>
-      <DayHeading day={day} units={units} />
+      <DayHeading day={day} units={units} headingLevel="h3" />
       {day.isLastDay ? (
         <p className="text-sm font-semibold text-stone-900">You've arrived.</p>
       ) : (
@@ -62,14 +62,14 @@ export function PlanSummary({ days, starred }: { days: DayOutline[]; starred: St
             />
           ) : (
             <li key={day.dayNumber} className="border-t border-stone-200 py-3" aria-label={`Day ${day.dayNumber}`}>
-              <RestDayHeading dayNumber={day.dayNumber} afterNight={day.afterNight} />
+              <RestDayHeading dayNumber={day.dayNumber} afterNight={day.afterNight} headingLevel="h3" />
             </li>
           ),
         )}
       </ol>
       {starred.other.length > 0 && (
         <section aria-label="Other starred places" className="border-t border-stone-200 py-3">
-          <h4 className="font-bold text-stone-900">Other starred places</h4>
+          <h3 className="font-bold text-stone-900">Other starred places</h3>
           <StarredOptions places={starred.other} label="Other starred places" units={units} />
         </section>
       )}

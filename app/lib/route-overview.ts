@@ -2,12 +2,13 @@ import {
   type BoundingBox,
   DEFAULT_ROUTE_LIST_LIMIT,
   isNationalNetwork,
+  NETWORK_FILTERS,
+  type NetworkFilter,
   type RouteGeometry,
   type ListedRoute,
   type RouteLines,
   type RouteSummary,
 } from "./route-data";
-import { InvalidRouteFilter, routeFiltersFromSearchParams } from "./route-filters";
 import type { RouteFilters } from "./routes.server";
 
 /**
@@ -131,16 +132,36 @@ export type BrowseCriteria = Pick<
   "bbox" | "nameQuery" | "minDistanceM" | "maxDistanceM" | "maxAscentM" | "roundtrip" | "network"
 >;
 
-/** The search and filters in a query string. Malformed ones are ignored rather than failing the page. */
+function parseNonNegativeParam(value: string | null): number | undefined {
+  if (value === null || value.trim() === "") return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
+function parseLoopParam(value: string | null): boolean | undefined {
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return undefined;
+}
+
+function parseNetworkParam(value: string | null): NetworkFilter | undefined {
+  return value !== null && (NETWORK_FILTERS as readonly string[]).includes(value)
+    ? (value as NetworkFilter)
+    : undefined;
+}
+
+/** The search and filters in a query string. Each criterion is parsed independently so one bad param never drops the rest. */
 export function browseCriteriaFrom(searchParams: URLSearchParams): BrowseCriteria {
-  try {
-    const { nameQuery, minDistanceM, maxDistanceM, maxAscentM, roundtrip, network } =
-      routeFiltersFromSearchParams(searchParams);
-    return { nameQuery, minDistanceM, maxDistanceM, maxAscentM, roundtrip, network };
-  } catch (error) {
-    if (error instanceof InvalidRouteFilter) return {};
-    throw error;
-  }
+  const minKm = parseNonNegativeParam(searchParams.get("minKm"));
+  const maxKm = parseNonNegativeParam(searchParams.get("maxKm"));
+  return {
+    nameQuery: searchParams.get("q")?.trim() || undefined,
+    minDistanceM: minKm === undefined ? undefined : minKm * 1000,
+    maxDistanceM: maxKm === undefined ? undefined : maxKm * 1000,
+    maxAscentM: parseNonNegativeParam(searchParams.get("maxAscent")),
+    roundtrip: parseLoopParam(searchParams.get("loop")),
+    network: parseNetworkParam(searchParams.get("network")),
+  };
 }
 
 /** The routes reaching into the map view, in the order given. */

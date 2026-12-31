@@ -6,10 +6,10 @@ export const PRIMARY_BUTTON_CLASS_NAME =
   "inline-flex min-h-11 items-center justify-center rounded-lg bg-accent-700 px-4 font-semibold text-white hover:bg-accent-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600";
 
 export const SECONDARY_BUTTON_CLASS_NAME =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100 disabled:opacity-40";
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600 disabled:opacity-40";
 
 export const DANGER_BUTTON_CLASS_NAME =
-  "inline-flex min-h-11 items-center justify-center rounded-lg bg-red-700 px-4 font-semibold text-white hover:bg-red-800";
+  "inline-flex min-h-11 items-center justify-center rounded-lg bg-red-700 px-4 font-semibold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600";
 
 function FieldError({ id, error }: { id: string; error?: string }) {
   if (!error) return null;

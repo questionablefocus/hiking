@@ -1,55 +1,26 @@
+import { memo, useState } from "react";
+
 import { type DistanceUnits, DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
 import { formatDistance } from "~/lib/format";
 import { placeKindGroupsFor } from "~/lib/place-data";
 import type { RouteDetail } from "~/lib/route-data";
-import { mostWalkingDaysFor, walkingDaysOf } from "~/lib/trip-plan";
+import { mostWalkingDaysFor, SHORTEST_DAY_KM, walkingDaysOf } from "~/lib/trip-plan";
 import type { TripStretch } from "~/lib/trip-track";
+import { type PointingStore, useLastPointedKm } from "~/lib/use-pointing";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 
+import { FOCUS_RING_CLASS_NAME } from "../button-styles";
 import { INPUT_CLASS_NAME } from "../form-styles";
 import { DistanceField, NumberField } from "../NumberField";
 import { PlaceKindChips, PlacesRadiusChoice } from "../PlaceKindChips";
+import { SegmentedControl } from "../SegmentedControl";
 
-const segmentClassName =
-  "flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md px-2 text-center text-sm font-semibold text-stone-700 hover:bg-stone-100 has-checked:bg-accent-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-accent-600";
-const secondaryButtonClassName =
-  "min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100 disabled:opacity-50";
+const secondaryButtonClassName = `min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100 disabled:opacity-50 ${FOCUS_RING_CLASS_NAME}`;
 
-function Segmented<T extends string>({
-  legend,
-  name,
-  options,
-  selected,
-  labelFor,
-  onChange,
-}: {
-  legend: string;
-  name: string;
-  options: readonly T[];
-  selected: T;
-  labelFor: (option: T) => string;
-  onChange: (option: T) => void;
-}) {
-  return (
-    <fieldset>
-      <legend className="text-sm font-medium text-stone-800">{legend}</legend>
-      <div className="mt-1 flex rounded-lg border border-stone-300 p-0.5">
-        {options.map((option) => (
-          <label key={option} className={segmentClassName}>
-            <input
-              type="radio"
-              name={name}
-              checked={option === selected}
-              onChange={() => onChange(option)}
-              className="sr-only"
-            />
-            {labelFor(option)}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
+const DIRECTION_OPTIONS = [
+  { value: "forward" as const, label: "Official direction" },
+  { value: "reverse" as const, label: "Reverse" },
+];
 
 /**
  * How many walking days, or how far a day: setting one sets the other. As many days as fit with none shorter than
@@ -81,32 +52,91 @@ function DaysControl({ plan, stretch, units }: { plan: TripPlanState; stretch: T
 }
 
 /** Where each stage starts, in route km, from their lengths in order. */
-function stageStarts(route: RouteDetail): { name: string; km: number }[] {
+function stageStarts(route: RouteDetail): { slug: string; name: string; km: number }[] {
   let km = 0;
   return route.stages.map((stage) => {
-    const start = { name: stage.name, km };
+    const start = { slug: stage.slug, name: stage.name, km };
     km += stage.distanceM / 1000;
     return start;
   });
+}
+
+function PointedStretchButtons({
+  pointingStore,
+  stretch,
+  routeEndKm,
+  units,
+  onTryChange,
+}: {
+  pointingStore: PointingStore;
+  stretch: TripStretch;
+  routeEndKm: number;
+  units: DistanceUnits;
+  onTryChange: (fromKm: number, toKm: number) => void;
+}) {
+  const pointedKm = useLastPointedKm(pointingStore);
+  const kmLabel = (km: number) => formatDistance(km * 1000, units);
+  return (
+    <div className="flex flex-wrap gap-2">
+      <button
+        type="button"
+        disabled={pointedKm === null}
+        onClick={() => pointedKm !== null && onTryChange(pointedKm, stretch.toKm)}
+        className={secondaryButtonClassName}
+      >
+        {pointedKm === null ? "Start here" : `Start at ${kmLabel(pointedKm)}`}
+      </button>
+      <button
+        type="button"
+        disabled={pointedKm === null}
+        onClick={() => pointedKm !== null && onTryChange(stretch.fromKm, pointedKm)}
+        className={secondaryButtonClassName}
+      >
+        {pointedKm === null ? "Finish here" : `Finish at ${kmLabel(pointedKm)}`}
+      </button>
+      <button
+        type="button"
+        onClick={() => onTryChange(0, routeEndKm)}
+        className={`min-h-11 rounded-lg px-3 text-sm font-semibold text-accent-700 underline underline-offset-2 ${FOCUS_RING_CLASS_NAME}`}
+      >
+        Whole route
+      </button>
+    </div>
+  );
 }
 
 function StretchControl({
   route,
   stretch,
   units,
-  pointedKm,
+  pointingStore,
   onChange,
 }: {
   route: RouteDetail;
   stretch: TripStretch;
   units: DistanceUnits;
-  pointedKm: number | null;
+  pointingStore: PointingStore;
   onChange: (fromKm: number, toKm: number) => void;
 }) {
+  const [tooShort, setTooShort] = useState<{ fromKm: number; toKm: number } | null>(null);
   const routeEndKm = Math.max(route.distanceM / 1000, stretch.toKm);
   const stages = stageStarts(route);
-  const stageEnds = stages.map((stage, index) => ({ name: stage.name, km: stages[index + 1]?.km ?? routeEndKm }));
+  const stageEnds = stages.map((stage, index) => ({
+    slug: stage.slug,
+    name: stage.name,
+    km: stages[index + 1]?.km ?? routeEndKm,
+  }));
   const kmLabel = (km: number) => formatDistance(km * 1000, units);
+  const showTooShort = tooShort !== null && tooShort.fromKm === stretch.fromKm && tooShort.toKm === stretch.toKm;
+
+  function tryChangeStretch(fromKm: number, toKm: number) {
+    if (Math.abs(toKm - fromKm) < SHORTEST_DAY_KM) {
+      setTooShort({ fromKm: stretch.fromKm, toKm: stretch.toKm });
+      return;
+    }
+    setTooShort(null);
+    onChange(fromKm, toKm);
+  }
 
   return (
     <fieldset className="space-y-2">
@@ -121,13 +151,13 @@ function StretchControl({
             <select
               className={INPUT_CLASS_NAME}
               value={stages.find((stage) => Math.abs(stage.km - stretch.fromKm) < 0.05)?.km ?? ""}
-              onChange={(event) => onChange(Number(event.target.value), stretch.toKm)}
+              onChange={(event) => tryChangeStretch(Number(event.target.value), stretch.toKm)}
             >
               <option value="" disabled>
                 A point on the route
               </option>
               {stages.map((stage) => (
-                <option key={stage.name} value={stage.km}>{`Start of ${stage.name}`}</option>
+                <option key={stage.slug} value={stage.km}>{`Start of ${stage.name}`}</option>
               ))}
             </select>
           </label>
@@ -136,43 +166,28 @@ function StretchControl({
             <select
               className={INPUT_CLASS_NAME}
               value={stageEnds.find((stage) => Math.abs(stage.km - stretch.toKm) < 0.05)?.km ?? ""}
-              onChange={(event) => onChange(stretch.fromKm, Number(event.target.value))}
+              onChange={(event) => tryChangeStretch(stretch.fromKm, Number(event.target.value))}
             >
               <option value="" disabled>
                 A point on the route
               </option>
               {stageEnds.map((stage) => (
-                <option key={stage.name} value={stage.km}>{`End of ${stage.name}`}</option>
+                <option key={stage.slug} value={stage.km}>{`End of ${stage.name}`}</option>
               ))}
             </select>
           </label>
         </div>
       )}
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={pointedKm === null}
-          onClick={() => pointedKm !== null && onChange(pointedKm, stretch.toKm)}
-          className={secondaryButtonClassName}
-        >
-          {pointedKm === null ? "Start here" : `Start at ${kmLabel(pointedKm)}`}
-        </button>
-        <button
-          type="button"
-          disabled={pointedKm === null}
-          onClick={() => pointedKm !== null && onChange(stretch.fromKm, pointedKm)}
-          className={secondaryButtonClassName}
-        >
-          {pointedKm === null ? "Finish here" : `Finish at ${kmLabel(pointedKm)}`}
-        </button>
-        <button
-          type="button"
-          onClick={() => onChange(0, routeEndKm)}
-          className="min-h-11 rounded-lg px-3 text-sm font-semibold text-accent-700 underline underline-offset-2"
-        >
-          Whole route
-        </button>
-      </div>
+      <PointedStretchButtons
+        pointingStore={pointingStore}
+        stretch={stretch}
+        routeEndKm={routeEndKm}
+        units={units}
+        onTryChange={tryChangeStretch}
+      />
+      <output aria-live="polite" className="block text-sm text-amber-800 empty:hidden">
+        {showTooShort ? `Choose a stretch at least ${kmLabel(SHORTEST_DAY_KM)} long.` : null}
+      </output>
       <p className="text-xs text-stone-600">
         To start or finish somewhere else, point at the elevation profile or the route on the map first.
       </p>
@@ -181,15 +196,15 @@ function StretchControl({
 }
 
 /** The trip's shape, set by the person: how many days, which way, which stretch, and which places to show. */
-export function TripSettings({
+export const TripSettings = memo(function TripSettings({
   route,
   plan,
-  pointedKm,
+  pointingStore,
 }: {
   route: RouteDetail;
   plan: TripPlanState;
-  /** A point on the route someone is pointing at on the profile or map, to start or finish there. */
-  pointedKm: number | null;
+  /** Live pointing store for the profile and map, keeping hover updates isolated to the start/finish buttons. */
+  pointingStore: PointingStore;
 }) {
   const [units] = useDistanceUnits();
   const { inputs } = plan;
@@ -197,15 +212,20 @@ export function TripSettings({
   return (
     <section aria-label="Trip settings" className="space-y-4 print:hidden">
       <DaysControl plan={plan} stretch={inputs} units={units} />
-      <Segmented
+      <SegmentedControl
         legend="Direction"
         name="direction"
-        options={["forward", "reverse"] as const}
-        selected={inputs.direction}
-        labelFor={(direction) => (direction === "forward" ? "Official direction" : "Reverse")}
+        options={DIRECTION_OPTIONS}
+        value={inputs.direction}
         onChange={plan.setDirection}
       />
-      <StretchControl route={route} stretch={inputs} units={units} pointedKm={pointedKm} onChange={plan.setStretch} />
+      <StretchControl
+        route={route}
+        stretch={inputs}
+        units={units}
+        pointingStore={pointingStore}
+        onChange={plan.setStretch}
+      />
       <div className="space-y-1">
         <h3 className="font-semibold text-stone-900">Places near each night</h3>
         <p className="text-sm text-stone-700">
@@ -220,4 +240,4 @@ export function TripSettings({
       <PlacesRadiusChoice radiusM={plan.radiusM} onChange={plan.setRadiusM} units={units} />
     </section>
   );
-}
+});

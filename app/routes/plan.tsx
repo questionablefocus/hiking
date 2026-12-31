@@ -148,7 +148,13 @@ export default function PlanTrip() {
   // Drafts live in the browser, so the planner reads them once the page has hydrated. Until then it's loading anyway.
   if (!useIsHydrated()) {
     return (
-      <TripPlanner route={route} startingPlan={startingPlan} pageUrl={pageUrl} renderHeading={() => PLANNER_HEADING} />
+      <TripPlanner
+        key={draftKey}
+        route={route}
+        startingPlan={startingPlan}
+        pageUrl={pageUrl}
+        renderHeading={() => PLANNER_HEADING}
+      />
     );
   }
   return (

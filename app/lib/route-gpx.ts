@@ -22,8 +22,13 @@ const LICENCE_NOTICE =
   "The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30. " +
   `Data sources and licences: ${DATA_SOURCES_URL}`;
 
+// XML 1.0 forbids C0 control characters other than tab, LF and CR, plus U+FFFE and U+FFFF.
+// oxlint-disable-next-line no-control-regex
+const ILLEGAL_XML_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+
 export function escapeXml(text: string): string {
   return text
+    .replaceAll(ILLEGAL_XML_CHARS, "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")

@@ -80,7 +80,10 @@ export function formatWalkingEffort(walkingSeconds: number, thruHikeTimeFactor =
 
 /** A short distance, such as how far a place is off the route: "350 m" or "1.2 km", "0.2 mi" or "1.2 mi". */
 export function formatShortDistance(metres: number, units: DistanceUnits): string {
-  if (units === "km" && metres < 1000) return `${Math.round(metres / 10) * 10} m`;
+  if (units === "km") {
+    const roundedM = Math.round(metres / 10) * 10;
+    if (roundedM < 1000) return `${roundedM} m`;
+  }
   return formatDistance(metres, units);
 }
 

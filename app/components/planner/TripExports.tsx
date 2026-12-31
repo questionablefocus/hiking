@@ -1,3 +1,4 @@
+import { FOCUS_RING_CLASS_NAME } from "~/components/button-styles";
 import type { TripGpxForm } from "~/lib/trip-gpx";
 
 const GPX_FORMS: { form: TripGpxForm; label: string; fileSuffix: string }[] = [
@@ -5,18 +6,21 @@ const GPX_FORMS: { form: TripGpxForm; label: string; fileSuffix: string }[] = [
   { form: "track-per-day", label: "GPX: a track for each day", fileSuffix: "trip-by-day" },
 ];
 
+const BLOB_REVOKE_DELAY_MS = 30_000;
+
 /** Saves text as a file, the way a link with `download` would. */
 function downloadFile(contents: string, fileName: string, type: string) {
   const url = URL.createObjectURL(new Blob([contents], { type }));
   const link = document.createElement("a");
   link.href = url;
   link.download = fileName;
+  document.body.appendChild(link);
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), BLOB_REVOKE_DELAY_MS);
 }
 
-const buttonClassName =
-  "flex min-h-11 w-full items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100";
+const buttonClassName = `flex min-h-11 w-full items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100 ${FOCUS_RING_CLASS_NAME}`;
 
 /** The plan as GPX (made in the browser, so unsaved plans can be downloaded too) or printed. */
 export function TripExports({ slug, gpxFor }: { slug: string; gpxFor: (form: TripGpxForm) => string }) {

@@ -6,9 +6,8 @@ import { useOverviewLinesOf } from "~/lib/use-overview-lines";
 import { useRouteHighlight } from "~/lib/use-route-highlight";
 
 import { HikingMap } from "./HikingMap";
-import { MAP_PAGE_BODY_CLASS_NAME, MAP_PAGE_CLASS_NAME, MAP_PANE_CLASS_NAME } from "./map-page-layout";
+import { MapPageShell } from "./MapPageShell";
 import { RouteBookContents } from "./RouteBookContents";
-import { RoutePanel } from "./RoutePanel";
 
 /**
  * A route book as a map page: the book in the route panel, and its routes on the map, drawn from the browsing
@@ -35,19 +34,16 @@ export function RouteBookMapPage({
   const { listHighlighting, mapHighlighting } = useRouteHighlight();
 
   return (
-    <div className={MAP_PAGE_CLASS_NAME}>
-      {header}
-      <div className={MAP_PAGE_BODY_CLASS_NAME}>
-        <RoutePanel initialSheetPosition="half">
-          <article className="space-y-5 p-4 text-stone-800">
-            {aboveBook}
-            <RouteBookContents book={book} highlighting={listHighlighting} />
-          </article>
-        </RoutePanel>
-        <main className={MAP_PANE_CLASS_NAME}>
-          <HikingMap focusBounds={bookBounds} routeLines={routeLines} {...mapHighlighting} />
-        </main>
-      </div>
-    </div>
+    <MapPageShell
+      header={header}
+      initialSheetPosition="half"
+      panel={
+        <article className="space-y-5 p-4 text-stone-800">
+          {aboveBook}
+          <RouteBookContents book={book} highlighting={listHighlighting} />
+        </article>
+      }
+      map={<HikingMap focusBounds={bookBounds} routeLines={routeLines} {...mapHighlighting} />}
+    />
   );
 }

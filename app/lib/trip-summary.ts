@@ -29,7 +29,7 @@ export function tripTotalsOf(days: DayOutline[]): TripTotals {
 export function formatTripSummary(days: DayOutline[], units: DistanceUnits): string {
   const { dayCount, restDays, distanceM, walkingSeconds } = tripTotalsOf(days);
   return [
-    `${dayCount} days`,
+    `${dayCount} ${dayCount === 1 ? "day" : "days"}`,
     restDays > 0 ? `including ${restDays} rest ${restDays === 1 ? "day" : "days"}` : null,
     formatDistance(distanceM, units),
     `about ${walkingSeconds === null ? NOT_LOADED_YET : formatWalkingTime(walkingSeconds)} walking`,

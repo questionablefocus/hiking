@@ -40,10 +40,10 @@ interface HikingMapProps {
 interface LoadedMap {
   map: MapLibreMap;
   scaleControl: ScaleControl;
-  showRouteLines: (map: MapLibreMap, lines: RouteLines) => void;
+  showRouteLines: (map: MapLibreMap, lines: RouteLines | null) => void;
   showHighlightedRouteLine: (map: MapLibreMap, slug: string | null) => void;
   showHighlightedPoint: (map: MapLibreMap, position: Position | null) => void;
-  showPlaces: (map: MapLibreMap, places: PlaceAlongRoute[]) => void;
+  showPlaces: (map: MapLibreMap, places: PlaceAlongRoute[] | null) => void;
   showSelectedPlace: (map: MapLibreMap, place: PlaceAlongRoute | null) => void;
   showTripOverlay: (map: MapLibreMap, overlay: TripOverlay | null) => void;
   fitTo: (bounds: BoundingBox) => void;
@@ -102,6 +102,7 @@ export function HikingMap({
   const containerRef = useRef<HTMLDivElement>(null);
   const [units] = useDistanceUnits();
   const [loadedMap, setLoadedMap] = useState<LoadedMap | null>(null);
+  const [mapFailed, setMapFailed] = useState(false);
   // The map's event handlers are bound once, when it's created, and always call the latest callbacks.
   const reportView = useEffectEvent((map: MapLibreMap) => onViewChange?.(visibleBoundingBox(map)));
   const reportRouteSelected = useEffectEvent((slug: string, pointer: RouteLinePointer) =>
@@ -110,7 +111,10 @@ export function HikingMap({
   const reportRouteHovered = useEffectEvent((slug: string | null) => onRouteHover?.(slug));
   const reportRoutePointed = useEffectEvent((position: Position | null) => onRoutePointed?.(position));
   const reportPlaceSelected = useEffectEvent((placeId: string) => onPlaceSelect?.(placeId));
+  const hasRouteSelect = useEffectEvent(() => Boolean(onRouteSelect));
+  const hasPlaceSelect = useEffectEvent(() => Boolean(onPlaceSelect));
   const initialBounds = useEffectEvent(() => focusBounds);
+  const appliedFocusKeyRef = useRef<string | undefined>(focusBounds?.join(","));
   const basemap = useBasemap();
   const initialBasemap = useEffectEvent(() => basemap);
 
@@ -120,37 +124,56 @@ export function HikingMap({
 
     Promise.all([
       import("~/lib/hiking-map.client"),
+      import("~/lib/map-overlays.client"),
       import("~/lib/route-lines-layer.client"),
       import("~/lib/places-layer.client"),
       import("~/lib/trip-layer.client"),
-    ]).then(async ([{ createHikingMap, routeFitOptions }, routeLinesLayer, placesLayer, tripLayer]) => {
-      const container = containerRef.current;
-      if (isUnmounted || !container) return;
-      const { map, scaleControl } = await createHikingMap(container, initialBasemap(), initialBounds());
-      if (isUnmounted) {
-        map.remove();
-        return;
-      }
-      removeMap = () => map.remove();
-      routeLinesLayer.onRouteLineSelected(map, { onSelect: reportRouteSelected, onHover: reportRouteHovered });
-      routeLinesLayer.onRouteLinePointed(map, reportRoutePointed);
-      placesLayer.onPlaceMarkerSelected(map, reportPlaceSelected);
-      map.on("moveend", () => reportView(map));
-      map.once("load", () => {
-        setLoadedMap({
-          map,
-          scaleControl,
-          showRouteLines: routeLinesLayer.showRouteLines,
-          showHighlightedRouteLine: routeLinesLayer.showHighlightedRouteLine,
-          showHighlightedPoint: routeLinesLayer.showHighlightedPoint,
-          showPlaces: placesLayer.showPlaces,
-          showSelectedPlace: placesLayer.showSelectedPlace,
-          showTripOverlay: tripLayer.showTripOverlay,
-          fitTo: (bounds) => map.fitBounds(bounds, routeFitOptions(container)),
+    ])
+      .then(async ([{ createHikingMap, routeFitOptions }, overlays, routeLinesLayer, placesLayer, tripLayer]) => {
+        const container = containerRef.current;
+        if (isUnmounted || !container) return;
+        const bounds = initialBounds();
+        appliedFocusKeyRef.current = bounds?.join(",");
+        const { map, scaleControl } = await createHikingMap(container, initialBasemap(), bounds);
+        if (isUnmounted) {
+          map.remove();
+          return;
+        }
+        removeMap = () => map.remove();
+        routeLinesLayer.onRouteLineSelected(map, {
+          onSelect: reportRouteSelected,
+          onHover: reportRouteHovered,
+          isInteractive: hasRouteSelect,
+          isOverOtherInteractive: (point) =>
+            hasPlaceSelect() && overlays.hasRenderedFeaturesAt(map, point, overlays.PLACE_LAYER_IDS),
         });
-        reportView(map);
+        routeLinesLayer.onRouteLinePointed(map, reportRoutePointed);
+        placesLayer.onPlaceMarkerSelected(map, {
+          onSelect: reportPlaceSelected,
+          isInteractive: hasPlaceSelect,
+          isOverOtherInteractive: (point) =>
+            hasRouteSelect() && overlays.hasRenderedFeaturesAt(map, point, [overlays.ROUTE_TAP_TARGET_LAYER_ID]),
+        });
+        map.on("moveend", () => reportView(map));
+        map.once("load", () => {
+          setLoadedMap({
+            map,
+            scaleControl,
+            showRouteLines: routeLinesLayer.showRouteLines,
+            showHighlightedRouteLine: routeLinesLayer.showHighlightedRouteLine,
+            showHighlightedPoint: routeLinesLayer.showHighlightedPoint,
+            showPlaces: placesLayer.showPlaces,
+            showSelectedPlace: placesLayer.showSelectedPlace,
+            showTripOverlay: tripLayer.showTripOverlay,
+            fitTo: (nextBounds) => map.fitBounds(nextBounds, routeFitOptions(container)),
+          });
+          reportView(map);
+        });
+      })
+      .catch((error: unknown) => {
+        console.warn(error);
+        if (!isUnmounted) setMapFailed(true);
       });
-    });
 
     return () => {
       isUnmounted = true;
@@ -163,7 +186,7 @@ export function HikingMap({
   }, [loadedMap, units]);
 
   useEffect(() => {
-    if (loadedMap && routeLines) loadedMap.showRouteLines(loadedMap.map, routeLines);
+    if (loadedMap) loadedMap.showRouteLines(loadedMap.map, routeLines ?? null);
   }, [loadedMap, routeLines]);
 
   const highlightedRouteLine = highlightedRouteSlug
@@ -178,7 +201,7 @@ export function HikingMap({
   }, [loadedMap, highlightedRouteLine]);
 
   useEffect(() => {
-    if (loadedMap && places) loadedMap.showPlaces(loadedMap.map, places);
+    if (loadedMap) loadedMap.showPlaces(loadedMap.map, places ?? null);
   }, [loadedMap, places]);
 
   useEffect(() => {
@@ -202,15 +225,16 @@ export function HikingMap({
     if (!loadedMap || !container) return;
     const position = highlightKey ? (highlightKey.split(",").map(Number) as Position) : null;
     loadedMap.showHighlightedPoint(loadedMap.map, position);
-    const pixel = position ? loadedMap.map.project(position) : null;
-    container.dataset.highlightPixel = pixel ? `${Math.round(pixel.x)},${Math.round(pixel.y)}` : "";
+    return keepScreenPositionOnElement(loadedMap.map, container, "highlightPixel", position);
   }, [loadedMap, highlightKey]);
 
   // Follows a change of focus, such as moving from a route to one of its stages. Keyed by the corners'
-  // values, so a new array with the same corners doesn't move the map.
+  // values, so a new array with the same corners doesn't move the map, and skips the initial bounds already fitted.
   const focusKey = focusBounds?.join(",");
   useEffect(() => {
-    if (loadedMap && focusKey) loadedMap.fitTo(focusKey.split(",").map(Number) as BoundingBox);
+    if (!loadedMap || !focusKey || focusKey === appliedFocusKeyRef.current) return;
+    appliedFocusKeyRef.current = focusKey;
+    loadedMap.fitTo(focusKey.split(",").map(Number) as BoundingBox);
   }, [loadedMap, focusKey]);
 
   // MapLibre's stylesheet makes the map container position: relative, so an outer element does the positioning.
@@ -228,6 +252,11 @@ export function HikingMap({
         data-selected-place={loadedMap ? (selectedPlace?.id ?? "") : ""}
         className="h-full w-full bg-stone-100"
       />
+      {mapFailed && (
+        <output className="absolute inset-0 flex items-center justify-center bg-stone-100 p-6 text-center text-sm text-stone-700">
+          Couldn&apos;t load the map in this browser. You can still browse routes and plan trips using the panel.
+        </output>
+      )}
     </div>
   );
 }

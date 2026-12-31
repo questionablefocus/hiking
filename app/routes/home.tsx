@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { data, type ShouldRevalidateFunctionArgs, useLoaderData, useNavigation, useSearchParams } from "react-router";
 
-import { AppHeader } from "~/components/AppHeader";
+import { FOCUS_RING_CLASS_NAME } from "~/components/button-styles";
 import { HikingMap } from "~/components/HikingMap";
-import { MAP_PAGE_BODY_CLASS_NAME, MAP_PAGE_CLASS_NAME, MAP_PANE_CLASS_NAME } from "~/components/map-page-layout";
+import { MapPageShell } from "~/components/MapPageShell";
 import { RouteList } from "~/components/RouteList";
-import { RoutePanel } from "~/components/RoutePanel";
 import { RouteSearchForm } from "~/components/RouteSearchForm";
+import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import type { BoundingBox } from "~/lib/route-data";
 import { browseCriteriaFrom, browseRoutes, listedRoutesOf, ROUTES_PER_PAGE } from "~/lib/route-overview";
 import { loadCurrentOverview } from "~/lib/route-overview.server";
@@ -42,7 +42,7 @@ export async function loader({ request }: Route.LoaderArgs) {
       matchingCount: matching.length,
     },
     // Without an overview the page only says the routes aren't ready: never keep that in the page cache.
-    { headers: overview ? {} : { "Cache-Control": "no-store" } },
+    { headers: { "Cache-Control": overview ? ROUTE_DATA_CACHE_CONTROL : "no-store" } },
   );
 }
 
@@ -85,7 +85,7 @@ function ShowMoreButton({ remaining, onShowMore }: { remaining: number; onShowMo
       <button
         type="button"
         onClick={onShowMore}
-        className="flex min-h-11 w-full items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100"
+        className={`flex min-h-11 w-full items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100 ${FOCUS_RING_CLASS_NAME}`}
       >
         {`Show ${Math.min(ROUTES_PER_PAGE, remaining)} more of ${remaining}`}
       </button>
@@ -102,10 +102,9 @@ export default function Home() {
   const { listHighlighting, mapHighlighting } = useRouteHighlight();
 
   return (
-    <div className={MAP_PAGE_CLASS_NAME}>
-      <AppHeader />
-      <div className={MAP_PAGE_BODY_CLASS_NAME}>
-        <RoutePanel>
+    <MapPageShell
+      panel={
+        <>
           <RouteSearchForm />
           <div aria-busy={isLoading} className={isLoading ? "opacity-60 transition-opacity" : undefined}>
             {serverRendered.overviewFiles ? (
@@ -118,11 +117,9 @@ export default function Home() {
               <ShowMoreButton remaining={browsing.totalCount - browsing.routes.length} onShowMore={browsing.showMore} />
             )}
           </div>
-        </RoutePanel>
-        <main className={MAP_PANE_CLASS_NAME}>
-          <HikingMap routeLines={browsing.lines} onViewChange={setMapView} {...mapHighlighting} />
-        </main>
-      </div>
-    </div>
+        </>
+      }
+      map={<HikingMap routeLines={browsing.lines} onViewChange={setMapView} {...mapHighlighting} />}
+    />
   );
 }

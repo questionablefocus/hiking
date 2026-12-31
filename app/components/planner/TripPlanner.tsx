@@ -1,19 +1,24 @@
 import { type ReactNode, useMemo } from "react";
 
+import { SECONDARY_BUTTON_CLASS_NAME } from "~/components/button-styles";
 import { HikingMap } from "~/components/HikingMap";
 import { PlannedDays } from "~/components/planner/PlannedDays";
-import { PlanPage, usePointing } from "~/components/planner/PlanPage";
+import { PlanPage } from "~/components/planner/PlanPage";
 import { TripExports } from "~/components/planner/TripExports";
 import { TripSettings } from "~/components/planner/TripSettings";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
-import type { RouteDetail } from "~/lib/route-data";
+import type { PlaceAlongRoute } from "~/lib/place-data";
+import type { BoundingBox, RouteDetail, RouteLines } from "~/lib/route-data";
+import type { RouteLocator } from "~/lib/route-measure";
 import type { PlanContent } from "~/lib/saved-plan";
 import { plannedTripGpx } from "~/lib/trip-gpx";
-import { tripOverlayOfDays } from "~/lib/trip-overlay";
+import { type TripOverlay, tripOverlayOfDays } from "~/lib/trip-overlay";
 import { profileBandsOf, tripTitle } from "~/lib/trip-summary";
+import { type PointingStore, usePointedDistanceM, usePointingStore } from "~/lib/use-pointing";
 import { useRouteLines } from "~/lib/use-route-lines";
 import { type RouteProfile, useRouteProfile } from "~/lib/use-route-profile";
 import { type TripPlanState, useTripPlan } from "~/lib/use-trip-plan";
+import type { ElevationProfile } from "~/lib/walking-time";
 
 interface TripPlannerProps {
   route: RouteDetail;
@@ -24,6 +29,56 @@ interface TripPlannerProps {
   renderHeading: (plan: TripPlanState | null) => ReactNode;
   /** What follows the trip, such as saving it as a new plan. */
   renderFooter?: (plan: TripPlanState) => ReactNode;
+}
+
+function PlannerProfileChart({
+  profile,
+  days,
+  pointingStore,
+}: {
+  profile: ElevationProfile;
+  days: { fromM: number; toM: number }[];
+  pointingStore: PointingStore;
+}) {
+  const pointedDistanceM = usePointedDistanceM(pointingStore);
+  return (
+    <ElevationProfileChart
+      profile={profile}
+      highlightDistanceM={pointedDistanceM}
+      onHighlight={pointingStore.pointAt}
+      days={days}
+    />
+  );
+}
+
+function PlannerMap({
+  focusBounds,
+  routeLines,
+  locator,
+  places,
+  tripOverlay,
+  pointingStore,
+}: {
+  focusBounds: BoundingBox;
+  routeLines: RouteLines | null;
+  locator: RouteLocator | null;
+  places: PlaceAlongRoute[];
+  tripOverlay: TripOverlay | null;
+  pointingStore: PointingStore;
+}) {
+  const pointedDistanceM = usePointedDistanceM(pointingStore);
+  return (
+    <HikingMap
+      focusBounds={focusBounds}
+      routeLines={routeLines}
+      highlightedPosition={locator && pointedDistanceM !== null ? locator.positionAt(pointedDistanceM) : null}
+      onRoutePointed={(position) =>
+        pointingStore.pointAt(locator && position ? locator.distanceNearest(position) : null)
+      }
+      places={places}
+      tripOverlay={tripOverlay}
+    />
+  );
 }
 
 function LoadedTripPlanner({
@@ -37,7 +92,7 @@ function LoadedTripPlanner({
   const plan = useTripPlan(route, routeProfile, startingPlan);
   const routesOnMap = useMemo(() => [route], [route]);
   const routeLines = useRouteLines(routesOnMap);
-  const { pointedDistanceM, lastPointedKm, pointAt } = usePointing(route.slug);
+  const pointingStore = usePointingStore(route.slug);
   const { profile, locator } = routeProfile;
   const tripOverlay = useMemo(() => (locator ? tripOverlayOfDays(plan.days, locator) : null), [plan.days, locator]);
   const profileBands = useMemo(() => profileBandsOf(plan.days), [plan.days]);
@@ -46,26 +101,19 @@ function LoadedTripPlanner({
     <PlanPage
       route={route}
       heading={renderHeading(plan)}
-      profileChart={
-        <ElevationProfileChart
-          profile={profile}
-          highlightDistanceM={pointedDistanceM}
-          onHighlight={pointAt}
-          days={profileBands}
-        />
-      }
+      profileChart={<PlannerProfileChart profile={profile} days={profileBands} pointingStore={pointingStore} />}
       map={
-        <HikingMap
+        <PlannerMap
           focusBounds={route.bbox}
           routeLines={routeLines}
-          highlightedPosition={locator && pointedDistanceM !== null ? locator.positionAt(pointedDistanceM) : null}
-          onRoutePointed={(position) => pointAt(locator && position ? locator.distanceNearest(position) : null)}
+          locator={locator}
           places={plan.placesOnMap}
           tripOverlay={tripOverlay}
+          pointingStore={pointingStore}
         />
       }
     >
-      <TripSettings route={route} plan={plan} pointedKm={lastPointedKm} />
+      <TripSettings route={route} plan={plan} pointingStore={pointingStore} />
       <PlannedDays plan={plan} profile={profile} />
       {locator && (
         <TripExports
@@ -96,8 +144,25 @@ function LoadedTripPlanner({
  */
 export function TripPlanner(props: TripPlannerProps) {
   const { route, renderHeading } = props;
-  const routeProfile = useRouteProfile(route.slug);
+  const { profile: routeProfile, status, retry } = useRouteProfile(route.slug);
   if (routeProfile) return <LoadedTripPlanner {...props} routeProfile={routeProfile} />;
+  if (status === "failed") {
+    return (
+      <PlanPage
+        route={route}
+        heading={renderHeading(null)}
+        profileChart={null}
+        map={<HikingMap focusBounds={route.bbox} />}
+      >
+        <div role="alert" className="space-y-3 rounded-lg bg-red-50 p-4 text-sm text-red-900">
+          <p>Couldn&apos;t load the route&apos;s elevation profile, which the planner needs to split the trip.</p>
+          <button type="button" onClick={retry} className={SECONDARY_BUTTON_CLASS_NAME}>
+            Try again
+          </button>
+        </div>
+      </PlanPage>
+    );
+  }
   return (
     <PlanPage
       route={route}

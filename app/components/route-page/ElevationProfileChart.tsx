@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
 import { formatDistance, formatHeight } from "~/lib/format";
@@ -111,9 +111,12 @@ function heightRangeOf(elevations: number[]): { minM: number; maxM: number } {
   return { minM, maxM };
 }
 
-function chartScale(profile: ElevationProfile, width: number): ChartScale {
+function chartScale(
+  profile: ElevationProfile,
+  width: number,
+  { minM, maxM }: { minM: number; maxM: number },
+): ChartScale {
   const totalM = profile.distances_m.at(-1) || 1;
-  const { minM, maxM } = heightRangeOf(profile.elevations_m);
   const lowestM = Math.floor(minM / HEIGHT_AXIS_STEP_M) * HEIGHT_AXIS_STEP_M;
   const highestM = Math.max(
     lowestM + 2 * HEIGHT_AXIS_STEP_M,
@@ -154,12 +157,29 @@ function highlightReadout(profile: ElevationProfile, distanceM: number, units: D
 export function ElevationProfileChart({ profile, highlightDistanceM, onHighlight, days }: ElevationProfileChartProps) {
   const [units] = useDistanceUnits();
   const { ref, width } = useElementWidth<HTMLDivElement>();
-  const scale = chartScale(profile, width);
-  const line = profileLine(profile, scale, width);
-  const baseline = scale.y(scale.lowestM);
-  const area = `${line}L${scale.x(scale.totalM)},${baseline}L${scale.x(0)},${baseline}Z`;
-  const plotWidth = width - PLOT_INSET.left - PLOT_INSET.right;
-  const { minM, maxM } = heightRangeOf(profile.elevations_m);
+  const isPointerDraggingRef = useRef(false);
+  const effectiveWidth = width > PLOT_INSET.left + PLOT_INSET.right ? width : DEFAULT_WIDTH;
+  const hasSamples = profile.distances_m.length >= 2;
+  const geometry = useMemo(() => {
+    if (!hasSamples) return null;
+    const heightRange = heightRangeOf(profile.elevations_m);
+    const scale = chartScale(profile, effectiveWidth, heightRange);
+    const line = profileLine(profile, scale, effectiveWidth);
+    const baseline = scale.y(scale.lowestM);
+    const area = `${line}L${scale.x(scale.totalM)},${baseline}L${scale.x(0)},${baseline}Z`;
+    const plotWidth = effectiveWidth - PLOT_INSET.left - PLOT_INSET.right;
+    return { heightRange, scale, line, baseline, area, plotWidth };
+  }, [hasSamples, profile, effectiveWidth]);
+
+  if (!geometry) return null;
+  const {
+    heightRange: { minM, maxM },
+    scale,
+    line,
+    baseline,
+    area,
+    plotWidth,
+  } = geometry;
   const label = `Elevation profile, ${formatHeight(minM, units)} to ${formatHeight(maxM, units)} over ${formatDistance(scale.totalM, units)}`;
   const readout = highlightDistanceM === null ? null : highlightReadout(profile, highlightDistanceM, units);
 
@@ -170,14 +190,20 @@ export function ElevationProfileChart({ profile, highlightDistanceM, onHighlight
 
   return (
     <div ref={ref} className="space-y-1">
-      <div className="relative rounded-md has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-accent-600">
-        <svg data-testid="elevation-profile" aria-hidden="true" width={width} height={CHART_HEIGHT} className="block">
+      <div className="relative rounded-md has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-accent-600">
+        <svg
+          data-testid="elevation-profile"
+          aria-hidden="true"
+          width={effectiveWidth}
+          height={CHART_HEIGHT}
+          className="block"
+        >
           {days && <DayBands days={days} scale={scale} baseline={baseline} />}
           <path d={area} className="fill-accent-600/15" />
           <path d={line} className="fill-none stroke-accent-700" strokeWidth={1.5} strokeLinejoin="round" />
           <line
             x1={PLOT_INSET.left}
-            x2={width - PLOT_INSET.right}
+            x2={effectiveWidth - PLOT_INSET.right}
             y1={baseline}
             y2={baseline}
             className="stroke-stone-300"
@@ -234,10 +260,22 @@ export function ElevationProfileChart({ profile, highlightDistanceM, onHighlight
           max={Math.round(scale.totalM)}
           step={Math.max(1, Math.round(scale.totalM * KEYBOARD_STEP_SHARE))}
           value={Math.round(highlightDistanceM ?? 0)}
-          onChange={(event) => onHighlight(Number(event.target.value))}
+          onChange={(event) => {
+            if (!isPointerDraggingRef.current) onHighlight(Number(event.target.value));
+          }}
+          onPointerDown={(event) => {
+            isPointerDraggingRef.current = true;
+            onHighlight(distanceUnderPointer(event));
+          }}
           onPointerMove={(event) => onHighlight(distanceUnderPointer(event))}
-          onPointerDown={(event) => onHighlight(distanceUnderPointer(event))}
+          onPointerUp={() => {
+            isPointerDraggingRef.current = false;
+          }}
+          onPointerCancel={() => {
+            isPointerDraggingRef.current = false;
+          }}
           onPointerLeave={(event) => {
+            isPointerDraggingRef.current = false;
             if (event.pointerType === "mouse") onHighlight(null);
           }}
           onKeyDown={(event) => {
