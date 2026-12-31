@@ -18,6 +18,7 @@ import type { PlacesAlongRoute as PlacesState } from "~/lib/use-places-along-rou
 import { useKnowsChosenSettings } from "~/lib/use-settings";
 import { isWebLink } from "~/lib/web-links";
 
+import { SECONDARY_BUTTON_CLASS_NAME } from "../button-styles";
 import { CategoryDot } from "../PlaceKindChips";
 import { TEXT_LINK_CLASS_NAME, TextLink } from "../TextLink";
 
@@ -141,11 +142,7 @@ function PlacesList({
         ))}
       </ul>
       {places.length > visibleCount && (
-        <button
-          type="button"
-          onClick={() => setIsShowingAll(true)}
-          className="min-h-11 w-full rounded-lg border border-stone-300 text-sm font-semibold text-stone-800 hover:bg-stone-100"
-        >
+        <button type="button" onClick={() => setIsShowingAll(true)} className={`${SECONDARY_BUTTON_CLASS_NAME} w-full`}>
           {`Show all (${places.length})`}
         </button>
       )}

@@ -15,6 +15,7 @@ import { useInView } from "~/lib/use-in-view";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 import type { ElevationProfile } from "~/lib/walking-time";
 
+import { LINK_BUTTON_CLASS_NAME } from "../button-styles";
 import { DistanceField } from "../NumberField";
 import { PlaceLink, PlaceSummary } from "../PlaceDetails";
 import { DayEndSlider, DayHeading, MiniProfile, RestDayHeading, SHORTEST_DAY_M } from "./DayProfile";
@@ -199,11 +200,7 @@ function RestDayCard({ day, onRemove }: { day: RestDayStats; onRemove: () => voi
   return (
     <li className="space-y-1 border-t border-stone-200 py-3" aria-label={`Day ${day.dayNumber}`}>
       <RestDayHeading dayNumber={day.dayNumber} afterNight={day.afterNight} />
-      <button
-        type="button"
-        onClick={onRemove}
-        className="min-h-11 text-sm font-semibold text-accent-700 underline underline-offset-2 print:hidden"
-      >
+      <button type="button" onClick={onRemove} className={`${LINK_BUTTON_CLASS_NAME} print:hidden`}>
         Remove this rest day
       </button>
     </li>

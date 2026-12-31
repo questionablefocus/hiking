@@ -2,6 +2,7 @@ import { useState } from "react";
 import { data, type ShouldRevalidateFunctionArgs, useLoaderData, useNavigation, useSearchParams } from "react-router";
 
 import { AppHeader } from "~/components/AppHeader";
+import { SECONDARY_BUTTON_CLASS_NAME } from "~/components/button-styles";
 import { HikingMap } from "~/components/HikingMap";
 import { MAP_PAGE_BODY_CLASS_NAME, MAP_PAGE_CLASS_NAME, MAP_PANE_CLASS_NAME } from "~/components/map-page-layout";
 import { RouteList } from "~/components/RouteList";
@@ -82,11 +83,7 @@ function NoOverviewYet() {
 function ShowMoreButton({ remaining, onShowMore }: { remaining: number; onShowMore: () => void }) {
   return (
     <div className="px-4 py-3">
-      <button
-        type="button"
-        onClick={onShowMore}
-        className="flex min-h-11 w-full items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100"
-      >
+      <button type="button" onClick={onShowMore} className={`${SECONDARY_BUTTON_CLASS_NAME} w-full`}>
         {`Show ${Math.min(ROUTES_PER_PAGE, remaining)} more of ${remaining}`}
       </button>
     </div>
