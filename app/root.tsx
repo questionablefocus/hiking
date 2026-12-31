@@ -3,10 +3,9 @@ import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, 
 
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { accountOf } from "~/lib/account";
-import { preferencesFor } from "~/lib/account-preferences.server";
+import { settingsFor } from "~/lib/account-preferences.server";
 import { authClient } from "~/lib/auth.server";
 import { requestedBasemap } from "~/lib/basemap.server";
-import { RememberedPlaceCategoriesProvider } from "~/lib/remembered-place-categories";
 import { sessionContext } from "~/lib/session-context";
 import { SettingsProvider } from "~/lib/use-settings";
 
@@ -39,13 +38,13 @@ export const middleware: Route.MiddlewareFunction[] = [
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const session = context.get(sessionContext);
-  // A signed-in person's place categories and settings: one row read. Signed-in pages skip the page cache, so the
-  // server can render them; signed out, nothing is read and every visitor gets the same page.
-  const [client, preferences] = await Promise.all([authClient(), session ? preferencesFor(session.accountId) : null]);
+  // A signed-in person's settings: one row read. Signed-in pages skip the page cache, so the server can render them;
+  // signed out, nothing is read and every visitor gets the same page.
+  const [client, settings] = await Promise.all([authClient(), session ? settingsFor(session.accountId) : null]);
   return {
     basemap: requestedBasemap(request),
     account: accountOf(session, client !== null),
-    preferences,
+    settings,
   };
 }
 
@@ -79,12 +78,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  const { preferences } = useLoaderData<typeof loader>();
+  const { settings } = useLoaderData<typeof loader>();
   return (
-    <SettingsProvider fromServer={preferences?.settings ?? null}>
-      <RememberedPlaceCategoriesProvider fromServer={preferences?.placeCategories ?? null}>
-        <Outlet />
-      </RememberedPlaceCategoriesProvider>
+    <SettingsProvider fromServer={settings}>
+      <Outlet />
     </SettingsProvider>
   );
 }

@@ -15,6 +15,57 @@ export const PLACE_CATEGORIES = [...PLACES_TO_STAY, ...USEFUL_STOPS, ...US_TRAIL
 
 export type PlaceCategory = (typeof PLACE_CATEGORIES)[number];
 
+/** Each kind of place, plural, as a chip or a list names it. */
+export const PLACE_KIND_PLURALS: Record<PlaceCategory, string> = {
+  campsite: "Campsites",
+  bothy: "Bothies and shelters",
+  hut: "Mountain huts",
+  hostel: "Hostels and albergues",
+  guesthouse: "B&Bs",
+  hotel: "Hotels",
+  water: "Water",
+  shop: "Shops",
+  pub: "Pubs",
+  cafe: "Cafés",
+  station: "Stations",
+  shelter: "Trail shelters",
+  post_office: "Post offices",
+};
+
+export interface PlaceKindGroup {
+  legend: string;
+  categories: readonly PlaceCategory[];
+}
+
+const PLACE_KIND_GROUPS: PlaceKindGroup[] = [
+  { legend: "Places to stay", categories: PLACES_TO_STAY },
+  { legend: "Useful stops", categories: USEFUL_STOPS },
+];
+
+/**
+ * Along the US long trails, shelters are places to stay too, and post offices useful stops (US_TRAIL_PLACES): every
+ * kind of place there is.
+ */
+export const ALL_PLACE_KIND_GROUPS: PlaceKindGroup[] = [
+  { legend: "Places to stay", categories: [...PLACES_TO_STAY, "shelter"] },
+  { legend: "Useful stops", categories: [...USEFUL_STOPS, "post_office"] },
+];
+
+/** The kinds of place a route can have, by the countries it passes through. */
+export function placeCategoriesFor(countries: readonly string[]): PlaceCategory[] {
+  return placeKindGroupsFor(countries).flatMap((group) => group.categories);
+}
+
+/** The kinds of place a route can have, grouped, by the countries it passes through. */
+export function placeKindGroupsFor(countries: readonly string[]): PlaceKindGroup[] {
+  return countries.includes("us") ? ALL_PLACE_KIND_GROUPS : PLACE_KIND_GROUPS;
+}
+
+/** The kinds of place a route can have, and the ones of `chosen` among them, in the usual order. */
+export function placeCategoriesAlong(countries: readonly string[], chosen: readonly PlaceCategory[]): PlaceCategory[] {
+  return placeCategoriesFor(countries).filter((category) => chosen.includes(category));
+}
+
 export const PLACE_CATEGORY_LABELS: Record<PlaceCategory, string> = {
   campsite: "Campsite",
   bothy: "Bothy or shelter",
@@ -105,6 +156,14 @@ export const PLACE_CATEGORY_COLOURS: Record<PlaceCategory, string> = {
 };
 
 export const DEFAULT_PLACES_RADIUS_M = 2000;
+
+/** How far from a route someone can choose to see places, in metres. */
+export const PLACES_RADIUS_CHOICES_M = [1000, DEFAULT_PLACES_RADIUS_M, 5000] as const;
+export type PlacesRadiusM = (typeof PLACES_RADIUS_CHOICES_M)[number];
+
+export function isPlacesRadiusM(value: unknown): value is PlacesRadiusM {
+  return PLACES_RADIUS_CHOICES_M.some((choiceM) => choiceM === value);
+}
 
 /** Places near a point on the route (a night's stop) are looked for this far either way along it. */
 export const NEAR_POINT_WINDOW_M = 3000;

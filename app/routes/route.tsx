@@ -187,7 +187,7 @@ export default function RoutePage() {
   // Falls back to the first stretch when the key is another route's (after moving between routes on the client).
   const placesStretch =
     placesStretches?.find((stretch) => stretch.key === placesStretchKey) ?? placesStretches?.[0] ?? null;
-  const placesAlongRoute = usePlacesAlongRoute(route.slug, placesStretch);
+  const placesAlongRoute = usePlacesAlongRoute(route.slug, placesStretch, route.countries);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
 
   return (
@@ -217,7 +217,6 @@ export default function RoutePage() {
             <ChildRoutes title="Alternatives and links" routes={route.variants} walkingEstimate="days-or-hours" />
             <PlacesAlongRouteSection
               state={placesAlongRoute}
-              countries={route.countries}
               stretches={placesStretches}
               stretch={placesStretch}
               onStretchChange={setPlacesStretchKey}

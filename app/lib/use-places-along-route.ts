@@ -1,20 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
-import { DEFAULT_PLACES_RADIUS_M, lookupRadiusM, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
+import { lookupRadiusM, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 import type { PlacesStretch } from "./places-stretches";
-import { useRememberedPlaceCategories } from "./remembered-place-categories";
+import { type ChosenPlaces, useChosenPlaces } from "./use-chosen-places";
 import { usePlacesLookups } from "./use-places-lookups";
 
-/** The radius choices offered for places, in metres. */
-export const PLACES_RADIUS_CHOICES_M = [1000, DEFAULT_PLACES_RADIUS_M, 5000] as const;
-
-export interface PlacesAlongRoute {
-  radiusM: number;
-  setRadiusM: (radiusM: number) => void;
-  /** The kinds of place switched on. None to start with: a route opens with just the route (PLAN A3.1). */
-  shownCategories: ReadonlySet<PlaceCategory>;
-  toggleCategory: (category: PlaceCategory) => void;
-  /** Places of the kinds switched on, in the order you reach them. Null while nothing is switched on. */
+export interface PlacesAlongRoute extends ChosenPlaces {
+  /** Places of the kinds shown, in the order you reach them. Null while none are. */
   places: PlaceAlongRoute[] | null;
   isLoading: boolean;
 }
@@ -36,31 +28,16 @@ function stretchPlacesPath({ slug, stretchKm }: PlacesStretch, radiusM: number, 
 }
 
 /**
- * Switching kinds of place on and off, shared by the route page and the planner. Signed in, it starts with the kinds
- * the person last had on, and remembers each change for their account.
+ * The places along a route through `countries`, of the kinds chosen in settings that it can have, fetched on demand:
+ * one request per kind (PLAN 1.14). Along a route too long to look up whole, only along `stretch`.
  */
-export function useShownCategories() {
-  const remembered = useRememberedPlaceCategories();
-  const [shownCategories, setShownCategories] = useState<ReadonlySet<PlaceCategory>>(
-    () => new Set(remembered.categories),
-  );
-  function toggleCategory(category: PlaceCategory) {
-    const next = new Set(shownCategories);
-    if (next.has(category)) next.delete(category);
-    else next.add(category);
-    setShownCategories(next);
-    remembered.remember([...next]);
-  }
-  return { shownCategories, toggleCategory };
-}
-
-/**
- * The places along a route, fetched on demand: one request per kind of place switched on (PLAN 1.14). Along a route
- * too long to look up whole, only along the chosen `stretch`.
- */
-export function usePlacesAlongRoute(slug: string, stretch: PlacesStretch | null = null): PlacesAlongRoute {
-  const [radiusM, setRadiusM] = useState<number>(DEFAULT_PLACES_RADIUS_M);
-  const { shownCategories, toggleCategory } = useShownCategories();
+export function usePlacesAlongRoute(
+  slug: string,
+  stretch: PlacesStretch | null,
+  countries: readonly string[],
+): PlacesAlongRoute {
+  const chosen = useChosenPlaces(countries);
+  const { shownCategories, radiusM } = chosen;
   const paths = useMemo(
     () =>
       [...shownCategories].map((category) =>
@@ -78,5 +55,5 @@ export function usePlacesAlongRoute(slug: string, stretch: PlacesStretch | null 
     [paths, placesFor],
   );
 
-  return { radiusM, setRadiusM, shownCategories, toggleCategory, places, isLoading };
+  return { ...chosen, places, isLoading };
 }

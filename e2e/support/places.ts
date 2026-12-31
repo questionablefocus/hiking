@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 /** The "Places along the route" section of a route page. */
 export function placesSection(page: Page) {
@@ -6,17 +6,10 @@ export function placesSection(page: Page) {
 }
 
 /**
- * Makes sure kinds of place are on, by their chip labels ("Hostels and albergues", "Pubs" …), in order: unlike a plain
- * tap, it leaves a chip that's already on alone, and as a tap before the page has hydrated does nothing, it taps each
- * chip until it's on.
+ * Someone who has chosen these kinds of place (and, if given, how far from the route) on the settings page of this
+ * device, before any page of the test opens. Kinds are `places.category` values ("hostel", "water" …).
  */
-export async function switchOn(page: Page, ...chips: string[]) {
-  for (const chip of chips) {
-    const button = placesSection(page).getByRole("button", { name: chip, exact: true });
-    // oxlint-disable-next-line no-await-in-loop -- each chip is a separate tap, in order
-    await expect(async () => {
-      if ((await button.getAttribute("aria-pressed")) !== "true") await button.click();
-      await expect(button).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
-    }).toPass();
-  }
+export async function haveChosenPlaces(page: Page, placeCategories: string[], placesRadiusM?: number) {
+  const settings = JSON.stringify({ placeCategories, placesRadiusM });
+  await page.addInitScript((chosen) => localStorage.setItem("hiking:settings", chosen), settings);
 }

@@ -1,9 +1,11 @@
 import { exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { fetchAs } from "./support/accounts";
 import { textsOf } from "./support/html";
 import { insertLongTrail, metresAlongTrailAt, TRAIL_LON } from "./support/long-trail";
 import { fixturePlace, insertPlaces } from "./support/places";
+import { signedInHaving } from "./support/settings";
 
 /**
  * Places along a route over 1,000 km (the US long trails) are looked up a stretch at a time, never along the whole
@@ -45,8 +47,9 @@ describe("places along a route over 1,000 km", () => {
     expect(status).toBe(400);
   });
 
-  it("are offered on its page a 50 km stretch at a time", async () => {
-    const html = await (await exports.default.fetch(`https://hiking.test/routes/${LONG.slug}`)).text();
+  it("are offered on its page a 50 km stretch at a time, once some kind of place is chosen", async () => {
+    const jar = await signedInHaving("ada.stretches@example.com", { placeCategories: ["water"] });
+    const html = await (await fetchAs(jar, `/routes/${LONG.slug}`)).text();
     const stretches = await textsOf(html, '[aria-label="Places along the route"] option');
 
     expect(stretches[0]).toBe("Test Thousand Km Trail, km 0–50");
@@ -56,7 +59,8 @@ describe("places along a route over 1,000 km", () => {
 
 describe("places along a shorter route", () => {
   it("are still looked up along the whole route, with no stretch to choose", async () => {
-    const html = await (await exports.default.fetch("https://hiking.test/routes/south-downs-way")).text();
+    const jar = await signedInHaving("ada.whole-route@example.com", { placeCategories: ["water"] });
+    const html = await (await fetchAs(jar, "/routes/south-downs-way")).text();
 
     expect(await textsOf(html, '[aria-label="Places along the route"] option')).toEqual([]);
   });

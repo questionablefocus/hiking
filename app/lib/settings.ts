@@ -1,12 +1,27 @@
 import { DEFAULT_DISTANCE_UNITS, type DistanceUnits, isDistanceUnits } from "./distance-unit-definitions";
+import {
+  DEFAULT_PLACES_RADIUS_M,
+  isPlacesRadiusM,
+  type PlaceCategory,
+  placeCategoriesIn,
+  type PlacesRadiusM,
+} from "./place-data";
 
 /** What someone chooses on /settings (PLAN A11). */
 export interface Settings {
   distanceUnits: DistanceUnits;
+  /** The kinds of place shown along routes: none until chosen, so a route opens with just the route (PLAN A3.1). */
+  placeCategories: readonly PlaceCategory[];
+  /** How far from a route to show them (shops and post offices are always looked for further: RESUPPLY_RADIUS_M). */
+  placesRadiusM: PlacesRadiusM;
 }
 
 /** What's used where nothing has been chosen. */
-export const DEFAULT_SETTINGS: Settings = { distanceUnits: DEFAULT_DISTANCE_UNITS };
+export const DEFAULT_SETTINGS: Settings = {
+  distanceUnits: DEFAULT_DISTANCE_UNITS,
+  placeCategories: [],
+  placesRadiusM: DEFAULT_PLACES_RADIUS_M,
+};
 
 /**
  * Some settings: what a device or an account has chosen (a setting not chosen there falls back, account to device to
@@ -14,10 +29,17 @@ export const DEFAULT_SETTINGS: Settings = { distanceUnits: DEFAULT_DISTANCE_UNIT
  */
 export type ChosenSettings = Partial<Settings>;
 
-/** Each setting's check: whether a value is one it can take. */
-const IS_VALID: { [Name in keyof Settings]: (value: unknown) => value is Settings[Name] } = {
-  distanceUnits: isDistanceUnits,
+/** Each setting's reader: the value it can take from what was given, or undefined if there's none. */
+const READERS: { [Name in keyof Settings]: (value: unknown) => Settings[Name] | undefined } = {
+  distanceUnits: (value) => (isDistanceUnits(value) ? value : undefined),
+  // Kinds of place that don't exist (or no longer do) are left out, keeping the rest.
+  placeCategories: (value) => placeCategoriesIn(value) ?? undefined,
+  placesRadiusM: (value) => (isPlacesRadiusM(value) ? value : undefined),
 };
+
+function isSettingName(name: string): name is keyof Settings {
+  return Object.hasOwn(READERS, name);
+}
 
 /**
  * The valid settings in `value` (parsed JSON from a request, the database or the device), leaving out any that don't
@@ -25,10 +47,11 @@ const IS_VALID: { [Name in keyof Settings]: (value: unknown) => value is Setting
  */
 export function settingsIn(value: unknown): ChosenSettings | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const entries = Object.entries(value).filter(
-    ([name, setting]) => Object.hasOwn(IS_VALID, name) && IS_VALID[name as keyof Settings](setting),
-  );
-  return Object.fromEntries(entries) as ChosenSettings;
+  const readable = Object.entries(value).flatMap(([name, given]) => {
+    const setting = isSettingName(name) ? READERS[name](given) : undefined;
+    return setting === undefined ? [] : [[name, setting] as const];
+  });
+  return Object.fromEntries(readable);
 }
 
 /** The settings in a JSON string; none if it isn't a JSON object. */

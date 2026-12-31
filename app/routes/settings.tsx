@@ -1,14 +1,19 @@
 import { Link, useLocation, useNavigate } from "react-router";
 
 import { DistanceUnitsSetting } from "~/components/settings/DistanceUnitsSetting";
+import { PlacesSetting } from "~/components/settings/PlacesSetting";
 import { TextLink } from "~/components/TextLink";
 import { TextPage } from "~/components/TextPage";
 import { signInPath, useAccount } from "~/lib/account";
+import { useIsHydrated } from "~/lib/use-is-hydrated";
 
 import type { Route } from "./+types/settings";
 
 export function meta(): Route.MetaDescriptors {
-  return [{ title: "Settings · Hiking" }, { name: "description", content: "Choose kilometres or miles." }];
+  return [
+    { title: "Settings · Hiking" },
+    { name: "description", content: "Choose kilometres or miles, and the places shown along routes." },
+  ];
 }
 
 /**
@@ -70,6 +75,20 @@ function WhereSettingsAreKept() {
 }
 
 /**
+ * Every setting, disabled until the page has hydrated: a tap before then would change nothing, so it isn't offered.
+ */
+function AllSettings() {
+  const isHydrated = useIsHydrated();
+  return (
+    <fieldset disabled={!isHydrated} className="min-w-0 space-y-8">
+      <legend className="sr-only">Your settings</legend>
+      <DistanceUnitsSetting />
+      <PlacesSetting />
+    </fieldset>
+  );
+}
+
+/**
  * Settings (PLAN A11): the same page for everyone, so the page cache can keep it. What's chosen is read and applied in
  * the browser (signed out, from the device) or comes with the signed-in person's account, and is saved as it changes.
  */
@@ -79,7 +98,7 @@ export default function SettingsPage() {
       <BackLink />
       <h2 className="text-2xl font-bold text-stone-900">Settings</h2>
       <WhereSettingsAreKept />
-      <DistanceUnitsSetting />
+      <AllSettings />
       <p className="text-sm text-stone-600">Changes are saved as you make them.</p>
     </TextPage>
   );

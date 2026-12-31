@@ -4,19 +4,6 @@ import { useCallback, useEffect, useRef } from "react";
 const SAVE_DELAY_MS = 1000;
 
 /**
- * Posts a signed-in person's preference change, as JSON, keeping the request alive if the page is going away. A
- * failure is let go: the next change tries again.
- */
-export function savePreference(url: string, body: unknown) {
-  fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    keepalive: true,
-  }).catch(() => {});
-}
-
-/**
  * Runs `save` a second after the last of several quick calls, or at once if the page is going away (and only if
  * something is waiting to be saved). `save` is always the latest one given.
  */

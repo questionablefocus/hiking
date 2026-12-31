@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-import { signInAs } from "./support/accounts.ts";
+import { signInAs, signInAsNewAccount } from "./support/accounts.ts";
+import { haveChosenPlaces } from "./support/places.ts";
 import { chooseDistanceUnits, chooseDistanceUnitsHere } from "./support/settings.ts";
 
 test("settings open from the header, and miles chosen there are used everywhere and remembered", async ({ page }) => {
@@ -87,4 +88,43 @@ test("what a device had chosen goes with the account when someone signs in, and 
   await expect(stats).toContainText("163.6 km");
   await signInAs(page, email);
   await expect(stats).toContainText("101.6 mi");
+});
+
+test("places chosen in settings are shown along every route, with a link back to change them", async ({ page }) => {
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Campsites", exact: true }).click();
+  await page.getByRole("button", { name: "Water", exact: true }).click();
+  await page.getByRole("group", { name: "Within" }).getByText("5 km", { exact: true }).click();
+
+  await page.goto("/routes/south-downs-way");
+  const places = page.getByRole("region", { name: "Places along the route" });
+  await expect(places).toContainText("Campsites, Water · within 5 km");
+  await expect(places.getByRole("list", { name: "Places along the route" })).toBeVisible({ timeout: 20_000 });
+  await page.goto("/routes/west-highland-way");
+  await expect(places).toContainText("Campsites, Water · within 5 km");
+
+  await places.getByRole("link", { name: "Change the places shown" }).click();
+  await expect(page.getByRole("button", { name: "Campsites", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the planner starts with the places chosen in settings that its route can have", async ({ page }) => {
+  const placesRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/places?")) placesRequests.push(new URL(request.url()).searchParams.get("categories")!);
+  });
+  await haveChosenPlaces(page, ["campsite", "shelter"], 5000);
+  await signInAsNewAccount(page);
+
+  await page.goto("/routes/south-downs-way/plan");
+
+  const tripSettings = page.getByRole("region", { name: "Trip settings" });
+  await expect(tripSettings.getByRole("button", { name: "Campsites", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+    { timeout: 20_000 },
+  );
+  await expect(tripSettings.getByRole("radio", { name: "5 km" })).toBeChecked();
+  await page.getByRole("region", { name: "Itinerary" }).getByText("Night 1", { exact: true }).scrollIntoViewIfNeeded();
+  await expect.poll(() => placesRequests.length, { timeout: 20_000 }).toBeGreaterThan(0);
+  expect(new Set(placesRequests)).toEqual(new Set(["campsite"]));
 });
