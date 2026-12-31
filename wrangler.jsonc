@@ -77,8 +77,9 @@
       "ACCESS_TEAM_DOMAIN": "",
       "ACCESS_AUD": "",
       "ADMIN_DEV_EMAIL": "",
-      // Previews can't sign in until the auth service has a preview deployment (its PLAN, Q6), and get no client
-      // secret. Never point a preview at the fake sign-in: anyone could sign in to it as anyone.
+      // Previews can't sign in until the auth service has a preview deployment (its PLAN, Q6). This empty origin is
+      // all that keeps them from it: a preview upload carries over secrets, so don't count on its having no
+      // HIKING_CLIENT_SECRET. Never point a preview at the fake sign-in: anyone could sign in to it as anyone.
       "AUTH_ISSUER": "",
     },
     "durable_objects": { "bindings": [{ "name": "PLAN_ROOMS", "class_name": "PlanRoom" }] },

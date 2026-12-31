@@ -488,10 +488,10 @@ Signing in is optional for browsing. From A10, making and editing plans needs an
 - [x] **A9a Sign-in:** the client, `/auth/sign-in`, `/auth/callback` and `/auth/sign-out`, the header's "Sign in" and account menu ("Sign out", "Sign out of all apps"), and the page cache skipped for signed-in requests. Off on PR previews.
 - [x] **A9b "My plans":** a plan saved while signed in belongs to the account (`session.accountId`), and "My plans" lists them. Share links keep working for anyone. Anonymous plans can't be claimed; a signed-in person opening someone else's plan can "Save a copy to My plans". The owner can delete a plan, after a confirmation tick.
 - [x] **A9c Remembered place types** (A3.1): the place types a signed-in person switches on are remembered per account, on any device.
-- [ ] **Go-live:** signing in is on in production, against `https://auth.questionablefocus.com`. PR previews stay off.
-  - [x] `HIKING_CLIENT_SECRET` set on both Workers, production only, as the auth repo's `docs/integrating-an-app.md` (step 2) shows; previews get no secret. *(the coordinator, 2026-12-31)*
+- [x] **Go-live:** signing in is on in production, against `https://auth.questionablefocus.com`. PR previews stay off.
+  - [x] `HIKING_CLIENT_SECRET` set on both Workers, production only, as the auth repo's `docs/integrating-an-app.md` (step 2) shows; none is set on the Preview base config. *(the coordinator, 2026-12-31)*
   - [x] Production's `AUTH_ISSUER` set to `https://auth.questionablefocus.com` (previews stay empty), and `HIKING_CLIENT_SECRET` added to `secrets.required`, so `wrangler types` declares it and a deploy without it fails. `LOCAL_HIKING_CLIENT_SECRET` is gone: `.dev.vars` sets `HIKING_CLIENT_SECRET` for the fake sign-in. The deploy is a new version, so the page cache starts afresh and every signed-out page gets its "Sign in". From now on, planning needs an account (A10a). A browser may show a planner it kept from before go-live once more (route pages are kept for up to 5 minutes, then revalidated), and saving from it asks to sign in. *(PR #209)*
-  - [ ] Verified on production (the coordinator ticks this after the user's check): sign in from a route page with Google and with Microsoft and come back to it; "My plans" and the account menu show; sign out; sign in again and "Sign out of all apps".
+  - [x] Verified on production by the user (2026-12-31): signing in and out with Google and with Microsoft works on `hiking.questionablefocus.com`.
 
 **A10. Plans with accounts** *(the user's brief, 2026-12-31)*
 Plans become something you make signed in, keep editing at one link, and can work on with others. The sign-in rules switched on with A9's go-live; until then production kept anonymous saving, as PR previews still do.

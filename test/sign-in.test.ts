@@ -11,8 +11,8 @@ async function headerOf(jar: CookieJar, path = "/books"): Promise<string> {
   return textOf(await (await fetchAs(jar, path)).text(), "header");
 }
 
-/** As on PR previews. */
-const SIGN_IN_NOT_SET_UP = { AUTH_ISSUER: "", HIKING_CLIENT_SECRET: "" };
+/** As on PR previews: no sign-in origin, even with a client secret carried over to the preview. */
+const AS_ON_PREVIEWS = { AUTH_ISSUER: "" };
 
 describe("signing in", () => {
   it("offers a signed-out visitor a sign-in that comes back to the page they were on", async () => {
@@ -142,8 +142,8 @@ describe("where sign-in is off (PR previews, or settings that are wrong)", () =>
     expect(await textOf(await page.text(), "header")).not.toContain("Sign in");
   });
 
-  it("offers no sign-in, and its routes say it's unavailable", async () => {
-    await withSettings(SIGN_IN_NOT_SET_UP, async () => {
+  it("offers no sign-in, and its routes say it's unavailable, even with a client secret", async () => {
+    await withSettings(AS_ON_PREVIEWS, async () => {
       const header = await headerOf(new CookieJar());
       const signInRoute = await fetchAs(new CookieJar(), "/auth/sign-in");
 
