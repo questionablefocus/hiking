@@ -19,7 +19,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 
-from .d1_sql import sql_literal
+from .d1_sql import sql_literal, storable_value
 from .route_rows import RouteRow
 
 # Rows written per statement. routes has 4 indexes (primary key, slug, bbox, parent); a name, local name or ref
@@ -101,7 +101,7 @@ def plan_changes(
     if taken:
         raise ValueError(f"These slugs belong to routes in other countries' runs: {', '.join(taken)}")
     planner = _Planner(live, rows, now, merged_into or {})
-    return planner.delete_units() + planner.change_units()
+    return planner.plan()
 
 
 def select_within_budget(units: list[ChangeUnit], max_rows_written: int) -> tuple[list[ChangeUnit], list[ChangeUnit]]:
@@ -135,20 +135,30 @@ class _Planner:
         self.replaced_by |= {old: new for old, new in merged_into.items() if old in leaving and new in self.new}
         self.leaving = {row_id: row for row_id, row in leaving.items() if row_id not in self.replaced_by}
         self.live_parents = {row_id: row["parent_id"] for row_id, row in live.rows.items()}
+        self._parked: list[tuple[int, str]] = []  # (unit_index, parked_row_id)
+        self._released_slugs: dict[str, int] = {}  # slug → unit_index that freed it
+        self._claimed_slugs: dict[str, int] = {}  # slug → unit_index that took it
+        self._touched_rows: dict[str, int] = {}  # row_id → unit_index that wrote or deleted it
+        self._current_unit_index = -1
 
-    def delete_units(self) -> list[ChangeUnit]:
+    def plan(self) -> list[ChangeUnit]:
+        units = self._delete_units() + self._change_units()
+        return self._merge_slug_connected(units)
+
+    def _delete_units(self) -> list[ChangeUnit]:
         families: dict[str, list[dict]] = {}
         for row in self.leaving.values():
             families.setdefault(_top_level_id(row["id"], self.live_parents), []).append(row)
         units = []
         for family_id in sorted(families):
             unit = ChangeUnit(f"remove {family_id}")
+            self._current_unit_index += 1
             for row in sorted(families[family_id], key=lambda row: row["kind"] == "route"):  # children first
                 self._delete(unit, row)
             units.append(unit)
         return units
 
-    def change_units(self) -> list[ChangeUnit]:
+    def _change_units(self) -> list[ChangeUnit]:
         families: dict[str, list[RouteRow]] = {}
         new_parents = {row.id: row.parent_id for row in self.new.values()}
         for row in self.new.values():
@@ -157,6 +167,7 @@ class _Planner:
         for family_id in sorted(families, key=lambda family_id: self._priority(families[family_id], family_id)):
             members = sorted(families[family_id], key=lambda row: (row.kind != "route", row.kind, row.position or 0))
             unit = ChangeUnit(f"route {family_id}")
+            self._current_unit_index += 1
             for old_id, new_id in self.replaced_by.items():
                 if new_id in {row.id for row in members}:
                     self._delete(unit, self.live.rows[old_id], replaced_by=new_id)
@@ -164,7 +175,56 @@ class _Planner:
                 self._write(unit, row)
             if unit.statements:
                 units.append(unit)
+            else:
+                self._current_unit_index -= 1
         return units
+
+    def _merge_slug_connected(self, units: list[ChangeUnit]) -> list[ChangeUnit]:
+        """Merge units connected by slug parking or slug handoffs into atomic units so a parked slug is always
+        reassigned in the same D1 batch, even when the write budget splits a run."""
+        if len(units) < 2:
+            return units
+        parent = list(range(len(units)))
+
+        def root(index: int) -> int:
+            while parent[index] != index:
+                parent[index] = parent[parent[index]]
+                index = parent[index]
+            return index
+
+        def connect(a: int, b: int) -> None:
+            ra, rb = root(a), root(b)
+            if ra != rb:
+                parent[max(ra, rb)] = min(ra, rb)
+
+        for unit_index, parked_row_id in self._parked:
+            if parked_row_id in self._touched_rows:
+                connect(unit_index, self._touched_rows[parked_row_id])
+        for slug, releaser in self._released_slugs.items():
+            if (claimer := self._claimed_slugs.get(slug)) is not None:
+                connect(releaser, claimer)
+
+        components: dict[int, list[int]] = {}
+        for index in range(len(units)):
+            components.setdefault(root(index), []).append(index)
+
+        merged: list[ChangeUnit] = []
+        for indexes in sorted(components.values(), key=lambda group: group[0]):
+            if len(indexes) == 1:
+                merged.append(units[indexes[0]])
+                continue
+            group = [units[i] for i in indexes]
+            merged.append(
+                ChangeUnit(
+                    label=", ".join(unit.label for unit in group),
+                    statements=[statement for unit in group for statement in unit.statements],
+                    estimated_rows_written=sum(unit.estimated_rows_written for unit in group),
+                    changes=sum((unit.changes for unit in group), Counter()),
+                    written_ids=[row_id for unit in group for row_id in unit.written_ids],
+                    deleted_rows=[row for unit in group for row in unit.deleted_rows],
+                )
+            )
+        return merged
 
     def _priority(self, members: list[RouteRow], family_id: str) -> tuple:
         route = next((row for row in members if row.id == family_id), None)
@@ -176,9 +236,14 @@ class _Planner:
         unit.add(f"DELETE FROM routes WHERE id = {row_id}", ESTIMATED_ROWS_WRITTEN["delete"])
         unit.changes["delete"] += 1
         unit.deleted_rows.append(row)
+        self._touched_rows[row["id"]] = self._current_unit_index
+        self._released_slugs[row["slug"]] = self._current_unit_index
         self._release_slug(row["id"], row["slug"])
+        has_aliases = row["id"] in self.live.aliases.values()
         has_slug_aliases = row["id"] in self.live.slug_aliases.values()
         if replaced_by is None:
+            if has_aliases:
+                unit.add(f"DELETE FROM route_aliases WHERE new_id = {row_id}", ESTIMATED_ROWS_WRITTEN["small"])
             if has_slug_aliases:
                 unit.add(f"DELETE FROM route_slug_aliases WHERE route_id = {row_id}", ESTIMATED_ROWS_WRITTEN["small"])
             return
@@ -188,7 +253,7 @@ class _Planner:
             "ON CONFLICT (old_id) DO UPDATE SET new_id = excluded.new_id, created_at = excluded.created_at",
             ESTIMATED_ROWS_WRITTEN["small"],
         )
-        if row["id"] in self.live.aliases.values():
+        if has_aliases:
             unit.add(
                 f"UPDATE route_aliases SET new_id = {new_id} WHERE new_id = {row_id}", ESTIMATED_ROWS_WRITTEN["small"]
             )
@@ -207,7 +272,9 @@ class _Planner:
 
     def _write(self, unit: ChangeUnit, row: RouteRow) -> None:
         live_row = self.live.rows.get(row.id)
-        new_values = dict(zip(RouteRow.columns(), row.values(), strict=True))
+        new_values = {
+            column: storable_value(value) for column, value in zip(RouteRow.columns(), row.values(), strict=True)
+        }
         if live_row is None:
             changed = set(RouteRow.columns())
         else:
@@ -235,9 +302,13 @@ class _Planner:
                 f"DELETE FROM route_slug_aliases WHERE old_slug = {sql_literal(row.slug)}",
                 ESTIMATED_ROWS_WRITTEN["small"],
             )
-        if live_row is not None:
+        if live_row is not None and live_row["slug"] != row.slug:
+            self._released_slugs[live_row["slug"]] = self._current_unit_index
             self._release_slug(row.id, live_row["slug"])
+        if live_row is None or live_row["slug"] != row.slug:
+            self._claimed_slugs[row.slug] = self._current_unit_index
         self.slug_holder[row.slug] = row.id
+        self._touched_rows[row.id] = self._current_unit_index
         unit.written_ids.append(row.id)
 
     def _free_slug_for(self, unit: ChangeUnit, row: RouteRow) -> None:
@@ -247,6 +318,7 @@ class _Planner:
         if holder is None or holder == row.id:
             return
         unit.add(f"UPDATE routes SET slug = id WHERE id = {sql_literal(holder)}", ESTIMATED_ROWS_WRITTEN["small"] + 2)
+        self._parked.append((self._current_unit_index, holder))
         self.slug_holder.pop(row.slug)
         self.slug_holder[holder] = holder
 
@@ -295,6 +367,13 @@ def describe(applied: list[ChangeUnit], pending: list[ChangeUnit]) -> str:
     return "\n".join(lines)
 
 
+def parse_wrangler_json(output: str) -> list[dict]:
+    """The JSON array in Wrangler's output, skipping any non-TTY progress/banner lines before it."""
+    lines = output.splitlines()
+    json_start = next((index for index, line in enumerate(lines) if line.lstrip().startswith("[")), len(lines))
+    return json.loads("\n".join(lines[json_start:]))
+
+
 def live_json_rows(output: str) -> list[dict]:
     """Rows from `wrangler d1 execute --json --command`."""
-    return json.loads(output)[0]["results"]
+    return parse_wrangler_json(output)[0]["results"]

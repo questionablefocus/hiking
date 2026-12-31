@@ -1,7 +1,8 @@
 """Copernicus GLO-30 heights: fetch the 1x1 degree tiles a run needs, mosaic them, and look up heights.
 
 Copernicus longitude spacing depends on latitude (1" below 50 degrees N, 1.5" up to 60, 2" above). Tiles are
-mosaicked per pixel width, because mixing them would resample, and blur, one group (data-spike/FINDINGS.md §3).
+mosaicked per pixel width, because mixing them would resample, and blur, one group
+(docs/research/phase-0-spike-findings.md §3).
 """
 
 import math
@@ -56,9 +57,9 @@ def download_copernicus_tiles(tile_names: Iterable[str], tiles_dir: Path) -> lis
 
 def copernicus_tiles_along(lines: Iterable[Sequence[LonLat]]) -> set[str]:
     """The tiles the lines pass through, not every tile in their bounding boxes: a 4,000 km trail's box covers
-    hundreds of tiles its line never enters (data-spike/d6/FINDINGS.md §4). Each segment adds the tiles of its own
-    box, which holds every tile it crosses. The box is grown by TILE_EDGE_MARGIN_DEGREES, so a line running along a
-    tile's edge also gets the neighbour its bilinear lookups read from."""
+    hundreds of tiles its line never enters (docs/research/d6-spike-findings.md §4). Each segment adds the tiles of
+    its own box, which holds every tile it crosses. The box is grown by TILE_EDGE_MARGIN_DEGREES, so a line running
+    along a tile's edge also gets the neighbour its bilinear lookups read from."""
     names: set[str] = set()
     for coords in lines:
         segments = pairwise(coords) if len(coords) > 1 else [(coords[0], coords[0])]
@@ -84,12 +85,13 @@ def copernicus_tile_names(bbox: BoundingBox) -> list[str]:
     return names
 
 
-def _remote_file_exists(url: str, fetch_status: Callable[[str], int] = curl_status) -> bool:
+def _remote_file_exists(url: str, fetch_status: Callable[[str], int] | None = None) -> bool:
     """Whether the bucket has the file: 403 or 404 means it doesn't (an all-sea tile). A failed connection or a
     server error is retried; any other answer stops the run."""
+    check_status = fetch_status or curl_status
 
     def exists() -> bool:
-        status = fetch_status(url)
+        status = check_status(url)
         if status in (403, 404):
             return False
         if 200 <= status < 300:
@@ -139,6 +141,16 @@ class DemSampler:
             raise FileNotFoundError("No height mosaics: download the Copernicus tiles first.")
         self.mosaics = [_MosaicSampler(path) for path in mosaics]
 
+    def close(self) -> None:
+        for mosaic in self.mosaics:
+            mosaic.close()
+
+    def __enter__(self) -> "DemSampler":
+        return self
+
+    def __exit__(self, *_) -> None:
+        self.close()
+
     def sample(self, lons: np.ndarray, lats: np.ndarray) -> np.ndarray:
         """Heights in metres, NaN where no mosaic has data."""
         lons, lats = np.asarray(lons), np.asarray(lats)
@@ -157,6 +169,15 @@ class _MosaicSampler:
         self.dataset = rasterio.open(path)
         self.nodata = self.dataset.nodata
         self.from_lonlat = Transformer.from_crs("EPSG:4326", self.dataset.crs, always_xy=True)
+
+    def close(self) -> None:
+        self.dataset.close()
+
+    def __enter__(self) -> "_MosaicSampler":
+        return self
+
+    def __exit__(self, *_) -> None:
+        self.close()
 
     def sample(self, lons: np.ndarray, lats: np.ndarray) -> np.ndarray:
         xs, ys = (np.asarray(values) for values in self.from_lonlat.transform(lons, lats))
@@ -183,6 +204,24 @@ class _MosaicSampler:
 def _bilinear(grid: np.ndarray, cols: np.ndarray, rows: np.ndarray) -> np.ndarray:
     col0, row0 = np.floor(cols).astype(int), np.floor(rows).astype(int)
     fx, fy = cols - col0, rows - row0
-    top = grid[row0, col0] * (1 - fx) + grid[row0, col0 + 1] * fx
-    bottom = grid[row0 + 1, col0] * (1 - fx) + grid[row0 + 1, col0 + 1] * fx
-    return top * (1 - fy) + bottom * fy
+    corners = np.stack(
+        [grid[row0, col0], grid[row0, col0 + 1], grid[row0 + 1, col0], grid[row0 + 1, col0 + 1]],
+        axis=0,
+    )
+    weights = np.stack(
+        [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy],
+        axis=0,
+    )
+    valid = ~np.isnan(corners)
+    # Exact bilinear when every corner with non-zero weight is valid (avoids 0.0 * NaN).
+    all_needed_valid = (valid | (weights == 0)).all(axis=0)
+    safe_corners = np.where(valid, corners, 0.0)
+    exact = (safe_corners * weights).sum(axis=0)
+    # When 1-3 corners are valid (e.g. on a mosaic seam or coastline), fall back to the nearest valid corner.
+    d2 = np.stack(
+        [fx**2 + fy**2, (1 - fx) ** 2 + fy**2, fx**2 + (1 - fy) ** 2, (1 - fx) ** 2 + (1 - fy) ** 2],
+        axis=0,
+    )
+    nearest_idx = np.argmin(np.where(valid, d2, np.inf), axis=0)
+    nearest = corners[nearest_idx, np.arange(len(cols))]
+    return np.where(all_needed_valid, exact, np.where(valid.any(axis=0), nearest, np.nan))

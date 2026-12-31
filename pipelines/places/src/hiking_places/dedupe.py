@@ -2,6 +2,7 @@
 
 import math
 from collections import defaultdict
+from dataclasses import replace
 
 from .place import Place
 
@@ -62,10 +63,12 @@ def _clusters_within_distance(places: list[Place], max_distance_m: float) -> lis
 def _merge_cluster(cluster: list[Place]) -> Place:
     """Keep the most informative place, filling its gaps (website, attributes) from the others."""
     survivor, *others = sorted(cluster, key=_survivor_preference)
+    website = survivor.website
+    attributes = dict(survivor.attributes)
     for other in others:
-        survivor.website = survivor.website or other.website
-        survivor.attributes = {**other.attributes, **survivor.attributes}
-    return survivor
+        website = website or other.website
+        attributes = {**other.attributes, **attributes}
+    return replace(survivor, website=website, attributes=attributes)
 
 
 def _survivor_preference(place: Place) -> tuple:
@@ -79,4 +82,4 @@ def _haversine_m(a: Place, b: Place) -> float:
         math.sin((lat2 - lat1) / 2) ** 2
         + math.cos(lat1) * math.cos(lat2) * math.sin(math.radians(b.lon - a.lon) / 2) ** 2
     )
-    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(half_chord))
+    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(min(1.0, half_chord)))

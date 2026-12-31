@@ -16,7 +16,7 @@ def extract_places(osm_paths: list[Path], country: Country, trail_paths: list[Pa
 
     Without a country boundary to clip to, every place is kept: a regional extract never has the whole country's
     boundary, and Spain's and France's reach outside their extracts (maritime borders, overseas territories).
-    Clipping removes under 0.5% of places where it works (data-spike/d5/FINDINGS.md §5).
+    Clipping removes under 0.5% of places where it works (docs/research/d5-spike-findings.md §5).
 
     A country scoped to a corridor (the USA's long trails) keeps the places along its trails instead, whose
     relations are in trail_paths, and isn't clipped."""

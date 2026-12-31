@@ -1,8 +1,8 @@
 """Places along named trails only: a country can be scoped to corridors around trails instead of its boundary.
 
 The USA's long trails cross 22 states, and nearly every place in those states is far from any trail
-(data-spike/d6/FINDINGS.md §3). A corridor keeps the places within a distance of the trails' ways, which come from
-the trails' OSM relations in the same extracts. It's only a filter on what's imported: places store no route IDs,
+(docs/research/d6-spike-findings.md §3). A corridor keeps the places within a distance of the trails' ways, which come
+from the trails' OSM relations in the same extracts. It's only a filter on what's imported: places store no route IDs,
 and the places-near-route lookup is the same as anywhere else.
 """
 
@@ -42,8 +42,18 @@ def cut_trails(extract_path: Path, corridor: Corridor, target: Path) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     id_file = target.with_suffix(".ids.txt")
     id_file.write_text("".join(f"r{relation_id}\n" for relation_id in sorted(corridor.relation_ids)))
-    command = ["osmium", "getid", "--add-referenced", "--overwrite", "-o", str(target), str(extract_path), "-i"]
-    result = subprocess.run([*command, str(id_file)], check=False)
+    command = [
+        "osmium",
+        "getid",
+        "--add-referenced",
+        "--overwrite",
+        "-o",
+        str(target),
+        str(extract_path),
+        "-i",
+        str(id_file),
+    ]
+    result = subprocess.run(command, check=False)
     if result.returncode not in (0, OSMIUM_GETID_SOME_MISSING):
         raise subprocess.CalledProcessError(result.returncode, command)
     return target

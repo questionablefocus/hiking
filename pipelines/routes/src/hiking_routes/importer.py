@@ -71,8 +71,9 @@ def build_run(config: RunConfig, cache_dir: Path, *, discover: bool = True) -> R
     run_pbf, countries_by_way = cut_run_relations(extracts, plan.relation_ids, work_dir)
     families, failed = stitch_families(plan, load_route_data(run_pbf))
     lines = [piece.coords for family in families for member in family.members for piece in member.line.pieces]
-    sampler = DemSampler(prepare_copernicus_mosaics(copernicus_tiles_along(lines), cache_dir / "copernicus-glo30"))
-    output = measure_families(families, sampler, countries_by_way, provenance)
+    mosaics = prepare_copernicus_mosaics(copernicus_tiles_along(lines), cache_dir / "copernicus-glo30")
+    with DemSampler(mosaics) as sampler:
+        output = measure_families(families, sampler, countries_by_way, provenance)
     group_routes_by_name(output, families, config.group_overrides)
     output.excluded = sorted([*plan.excluded, *failed], key=lambda exclusion: exclusion.relation_id)
     return output
@@ -155,6 +156,8 @@ def group_routes_by_name(output: RunOutput, families: list[RouteFamily], overrid
     lines = {route_id(member.relation.id): member.line for family in families for member in family.members}
     output.grouping = group_named_routes(output.rows, lines, overrides)
     output.rows = output.grouping.rows
+    referenced_prefixes = tuple(f"{row.geometry_key.rsplit('/', 1)[0]}/" for row in output.rows)
+    output.objects = [obj for obj in output.objects if obj.key.startswith(referenced_prefixes)]
 
 
 def countries_of(ways: list[OsmWay], countries_by_way: CountriesByWay) -> list[str]:
@@ -172,9 +175,11 @@ def write_run_files(output: RunOutput, work_dir: Path) -> RunFiles:
 
 
 def _oldest_extract_timestamp(extracts: list[DownloadedExtract]) -> str | None:
-    """The run's data is as fresh as its oldest extract."""
-    timestamps = [timestamp for downloaded in extracts if (timestamp := extract_timestamp(downloaded.path))]
-    return min(timestamps, default=None)
+    """The run's data is as fresh as its oldest extract; unknown if any extract lacks a timestamp."""
+    if not extracts:
+        return None
+    timestamps = [extract_timestamp(downloaded.path) for downloaded in extracts]
+    return min(timestamps) if all(timestamps) else None
 
 
 def _slug_requests(families: list[RouteFamily], names: dict[int, str]) -> list[SlugRequest]:

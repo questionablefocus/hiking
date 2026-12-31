@@ -253,3 +253,44 @@ def test_places_stored_before_countries_existed_belong_to_the_uk(database, load)
 def test_a_run_refuses_places_outside_its_countries(load):
     with pytest.raises(ValueError, match="outside its countries"):
         load([a_place(10, country="es")])
+
+
+def test_per_country_shrink_guard_refuses_dropping_a_small_country_even_when_total_deletes_are_under_20_percent(
+    database, load
+):
+    uk = [a_place(n, country="gb") for n in range(1, 21)]
+    portugal = [a_place(100 + n, "hostel", "Albergue", country="pt") for n in range(1, 3)]
+    load(uk + portugal, countries=("gb", "pt"))
+
+    # Dropping all 2 Portuguese places is 100% of pt, even though only 2/22 (9%) overall.
+    with pytest.raises(LoadRefusedError, match=r"pt \(2 of 2\)"):
+        load(uk, started_at=NEXT_RUN, countries=("gb", "pt"))
+    assert {row["country"] for row in live_places(database).values()} == {"gb", "pt"}
+
+    load(uk, started_at=NEXT_RUN, countries=("gb", "pt"), allow_shrink=True)
+    assert {row["country"] for row in live_places(database).values()} == {"gb"}
+
+
+def test_a_single_country_run_never_steals_a_border_place_owned_by_another_country(database, load):
+    border_es = a_place(99, "hostel", "Refugio Español", country="es")
+    load([border_es], countries=("es",))
+
+    # A single-country France run encounters the same OSM border node in its overlapping regional extract.
+    border_fr = a_place(99, "hostel", "Refuge Français", country="fr")
+    french_only = a_place(100, "hostel", "Gîte d'Étape", country="fr")
+    load([border_fr, french_only], started_at=NEXT_RUN, countries=("fr",))
+
+    live = live_places(database)
+    assert (live["osm:node:99"]["country"], live["osm:node:99"]["name"]) == ("es", "Refugio Español")
+    assert (live["osm:node:100"]["country"], live["osm:node:100"]["name"]) == ("fr", "Gîte d'Étape")
+
+
+def test_non_finite_coordinates_and_oversized_places_are_rejected(load):
+    with pytest.raises(ValueError, match="Can't store"):
+        load([a_place(1, lat=float("nan"))])
+    with pytest.raises(ValueError, match="Can't store"):
+        load([a_place(2, lon=float("inf"))])
+
+    huge = a_place(3, attributes={"description": "x" * 100_000})
+    with pytest.raises(ValueError, match=r"over the .* limit"):
+        load([huge])

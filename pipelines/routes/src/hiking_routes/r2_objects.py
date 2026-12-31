@@ -1,7 +1,7 @@
 """The R2 objects for each row: a simplified route line and its elevation profile, and a long row's line in sections
 (along_sections.py).
 
-Formats are documented in data-spike/output/seed/README.md and docs/schema.md.
+Formats are documented in fixtures/seed/routes/README.md and docs/schema.md.
 """
 
 import json

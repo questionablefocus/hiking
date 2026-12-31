@@ -3,6 +3,11 @@
 import math
 
 
+def storable_value(value):
+    """SQLite TEXT can't hold a NUL inlined in a literal, so it's dropped before storing (and before comparing)."""
+    return value.replace("\x00", "") if isinstance(value, str) else value
+
+
 def sql_literal(value) -> str:
     if value is None:
         return "NULL"
@@ -15,7 +20,5 @@ def sql_literal(value) -> str:
             raise ValueError(f"Can't store {value} in D1")
         return repr(value)
     if isinstance(value, str):
-        if "\x00" in value:
-            raise ValueError(f"Can't store a NUL character in D1: {value!r}")
-        return "'" + value.replace("'", "''") + "'"
+        return "'" + storable_value(value).replace("'", "''") + "'"
     raise TypeError(f"No SQL literal for {type(value).__name__}")

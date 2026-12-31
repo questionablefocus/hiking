@@ -135,27 +135,51 @@ class OverviewEntries:
         return OverviewEntries(summaries, lines, walking_times)
 
 
+@dataclass(frozen=True)
+class WalkingTime:
+    """A row's Tobler walking time, and how much longer its route takes a thru-hiker (1 for most routes)."""
+
+    seconds: int
+    thru_hike_time_factor: float = 1.0
+
+    def overview_fields(self) -> dict:
+        """walkingSeconds, plus thruHikeTimeFactor only where it isn't 1, so other routes' files don't change."""
+        if self.thru_hike_time_factor == 1.0:
+            return {"walkingSeconds": self.seconds}
+        return {"walkingSeconds": self.seconds, "thruHikeTimeFactor": self.thru_hike_time_factor}
+
+
 def build_overview(
     rows: list[RouteRow],
     objects_by_key: dict[str, bytes],
     kept: OverviewEntries | None = None,
-    held_walking_times: dict[str, int] | None = None,
+    held_walking_times: dict[str, int | WalkingTime] | None = None,
+    skip_main_ids: Iterable[str] = (),
 ) -> Overview:
     """The overview of these rows, from their R2 objects (10 m lines and elevation profiles), plus the kept entries of
     other countries' routes. `held_walking_times` are the current times of rows whose change waits for a later
-    load, so a time always matches the profile the app has. Summaries and lines are in slug order and walking times
-    in id order, so the same routes make the same files whichever run writes them."""
+    load, so a time always matches the profile the app has; `skip_main_ids` are waiting main routes whose existing
+    summary and line feature are already carried forward in `kept`. Summaries and lines are in slug order and walking
+    times in id order, so the same routes make the same files whichever run writes them."""
     kept = kept or OverviewEntries([], [], [])
     held_walking_times = held_walking_times or {}
+    skipped = set(skip_main_ids)
     profiles = {row.id: json.loads(objects_by_key[row.profile_key]) for row in rows}
-    times_by_id = {
-        row.id: WalkingTime(
-            held_walking_times[row.id] if row.id in held_walking_times else round(walking_seconds(profiles[row.id])),
-            profiles[row.id].get("thru_hike_time_factor", 1.0),
-        )
-        for row in rows
-    }
-    main_routes = [row for row in rows if row.kind == "route" and is_listed(row.distance_m)]
+    times_by_id: dict[str, WalkingTime] = {}
+    for row in rows:
+        if row.id in held_walking_times:
+            held = held_walking_times[row.id]
+            times_by_id[row.id] = (
+                held
+                if isinstance(held, WalkingTime)
+                else WalkingTime(held, profiles[row.id].get("thru_hike_time_factor", 1.0))
+            )
+        else:
+            times_by_id[row.id] = WalkingTime(
+                round(walking_seconds(profiles[row.id])),
+                profiles[row.id].get("thru_hike_time_factor", 1.0),
+            )
+    main_routes = [row for row in rows if row.kind == "route" and row.id not in skipped and is_listed(row.distance_m)]
     parts = part_names_by_route(rows)
     kept_summaries = [summary for summary in kept.summaries if is_listed(summary["distanceM"])]
     kept_slugs = {summary["slug"] for summary in kept_summaries}
@@ -175,20 +199,6 @@ def build_overview(
         ),
         route_count=len(summaries),
     )
-
-
-@dataclass(frozen=True)
-class WalkingTime:
-    """A row's Tobler walking time, and how much longer its route takes a thru-hiker (1 for most routes)."""
-
-    seconds: int
-    thru_hike_time_factor: float = 1.0
-
-    def overview_fields(self) -> dict:
-        """walkingSeconds, plus thruHikeTimeFactor only where it isn't 1, so other routes' files don't change."""
-        if self.thru_hike_time_factor == 1.0:
-            return {"walkingSeconds": self.seconds}
-        return {"walkingSeconds": self.seconds, "thruHikeTimeFactor": self.thru_hike_time_factor}
 
 
 def route_summary(row: RouteRow, walking_time: WalkingTime, part_names: list[str] | None = None) -> dict:

@@ -8,16 +8,13 @@ from pathlib import Path
 from .http_fetch import curl_text, with_retries
 
 
-def download(url: str, target: Path) -> Path:
+def download(url: str, target: Path, *, resume: bool = True) -> Path:
     """Download url to target unless it's already there."""
     if target.exists():
         print(f"  have {target.name}")
         return target
-    target.parent.mkdir(parents=True, exist_ok=True)
-    partial = target.with_suffix(target.suffix + ".part")
-    print(f"  fetching {url}")
-    subprocess.run(["curl", "-fsSL", "--retry", "3", "-C", "-", "-o", str(partial), url], check=True)
-    partial.rename(target)
+    partial = _fetch_partial(url, target, resume=resume)
+    partial.replace(target)
     return target
 
 
@@ -27,14 +24,31 @@ def download_verified(url: str, target: Path) -> Path:
     A cached copy is kept only while it matches the published md5, so a newer extract replaces it.
     """
     expected_md5 = read_published_md5(url)
-    if target.exists() and file_md5(target) != expected_md5:
+    if target.exists() and file_md5(target) == expected_md5:
+        print(f"  have {target.name}")
+        return target
+    if target.exists():
         print(f"  {target.name} is out of date")
-        target.unlink()
-    download(url, target)
-    if file_md5(target) != expected_md5:
-        target.unlink()
+    partial = _fetch_partial(url, target, resume=False)
+    if file_md5(partial) != expected_md5:
+        partial.unlink(missing_ok=True)
         raise RuntimeError(f"{url} doesn't match its published md5 {expected_md5}")
+    partial.replace(target)
     return target
+
+
+def _fetch_partial(url: str, target: Path, *, resume: bool) -> Path:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_suffix(target.suffix + ".part")
+    if not resume:
+        partial.unlink(missing_ok=True)
+    print(f"  fetching {url}")
+    command = ["curl", "-fsSL", "--connect-timeout", "30", "--retry", "3", "--retry-all-errors"]
+    if resume:
+        command += ["-C", "-"]
+    command += ["-o", str(partial), url]
+    subprocess.run(command, check=True)
+    return partial
 
 
 def read_published_md5(

@@ -61,8 +61,8 @@ def test_spurs_listed_in_the_relation_do_not_break_the_main_line(tmp_path):
 
     line = stitch(osm, tmp_path)
 
-    assert line.strategy == "graph"
     assert len(line.pieces) == 1
+    assert line.missing_gaps == []
     assert line.length_m == pytest.approx(700, abs=5)
 
 
@@ -79,6 +79,28 @@ def test_a_ferry_beyond_the_end_of_the_route_is_not_counted(tmp_path):
     assert len(line.segments) == 1
 
 
+def test_a_ferry_with_a_near_join_under_a_metre_is_still_split_as_a_ferry_gap(tmp_path):
+    osm = OsmFixture()
+    osm.node(1, 0.000, LAT)
+    osm.node(2, 0.004, LAT)
+    osm.way(10, [1, 2])
+    # Distinct nodes ~0.35 m from the pier nodes (within ENDPOINT_MATCH_TOLERANCE_M).
+    osm.node(3, 0.004005, LAT)
+    osm.node(4, 0.006, LAT)
+    osm.way(11, [3, 4], route="ferry", name="Pier ferry")
+    osm.node(5, 0.006005, LAT)
+    osm.node(6, 0.010, LAT)
+    osm.way(12, [5, 6])
+    osm.relation(ROUTE_ID, [("w", 10, ""), ("w", 11, ""), ("w", 12, "")], type="route", route="hiking")
+
+    line = stitch(osm, tmp_path)
+
+    assert [gap.distance_m for gap in line.ferry_gaps] == [pytest.approx(140, abs=5)]
+    assert line.missing_gaps == []
+    assert len(line.pieces) == 2
+    assert line.length_m == pytest.approx(560, abs=5)
+
+
 def test_a_circular_route_keeps_the_whole_loop(tmp_path):
     osm = OsmFixture()
     osm.node(1, 0.000)
@@ -91,6 +113,24 @@ def test_a_circular_route_keeps_the_whole_loop(tmp_path):
 
     line = stitch(osm, tmp_path)
 
-    assert line.strategy == "member-order"
+    assert line.missing_gaps == []
     assert line.length_m > 1500  # all three sides, not just the longest path
     assert line.pieces[0].coords[0] == line.pieces[0].coords[-1]
+
+
+def test_a_single_way_closed_loop_is_preserved_even_alongside_a_disconnected_piece(tmp_path):
+    osm = OsmFixture()
+    osm.node(1, 0.000, LAT)
+    osm.node(2, 0.004, LAT)
+    osm.node(3, 0.004, LAT + 0.004)
+    osm.node(4, 0.000, LAT + 0.004)
+    osm.way(10, [1, 2, 3, 4, 1])  # ~1,450 m single-way closed loop
+    osm.node(5, 0.008, LAT)
+    osm.node(6, 0.010, LAT)
+    osm.way(11, [5, 6])  # ~140 m disconnected approach
+    osm.relation(ROUTE_ID, [("w", 10, ""), ("w", 11, "")], type="route", route="hiking")
+
+    line = stitch(osm, tmp_path)
+
+    assert len(line.pieces) == 2
+    assert line.length_m > 1500  # the loop was kept, not dropped to avoid the gap

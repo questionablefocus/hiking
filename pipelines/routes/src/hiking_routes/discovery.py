@@ -24,6 +24,7 @@ from .osm_model import OsmRelation
 from .stitching import is_main_role
 
 ROUTE_TYPES = {"route", "superroute"}
+HIKING_ROUTES = {"hiking", "foot"}
 
 
 @dataclass(frozen=True)
@@ -101,7 +102,11 @@ def _has_name_or_ref(relation: OsmRelation) -> bool:
 
 
 def _is_candidate(relation: OsmRelation, networks: set[str]) -> bool:
-    return relation.tags.get("type") in ROUTE_TYPES and relation.tags.get("network") in networks
+    return (
+        relation.tags.get("type") in ROUTE_TYPES
+        and relation.tags.get("route") in HIKING_ROUTES
+        and relation.tags.get("network") in networks
+    )
 
 
 def _claim_children(

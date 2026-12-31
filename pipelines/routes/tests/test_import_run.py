@@ -319,12 +319,65 @@ def test_a_row_merged_into_another_is_deleted_and_its_id_and_slug_redirect_to_it
     assert aliases == [(high_route.id, west.id)]
 
 
-def test_rows_nested_under_a_stage_load_in_the_same_unit_as_their_route(tmp_path, sampler, database):
+def test_rows_nested_under_a_stage_load_atomically_with_their_route(tmp_path, sampler, database):
     output, _, _ = run_import(osm_for_test_way(), tmp_path, sampler, database)
     west = next(row for row in output.rows if row.slug == "test-way-west")
-    nested = [replace(row, parent_id=west.id) if row.slug == "test-way-high-route" else row for row in output.rows]
+    nested = [
+        replace(row, name="Test Way Updated")
+        if row.id == f"osm:relation:{ROUTE_ID}"
+        else replace(row, parent_id=west.id)
+        if row.slug == "test-way-high-route"
+        else row
+        for row in output.rows
+    ]
 
     live = read_live_state(lambda sql: [dict(row) for row in database.execute(sql)])
-    batch = prepare_import(live, nested, output.provenance)
+    # A budget too small for the whole family must refuse rather than half-loading the nested child without its route.
+    with pytest.raises(ValueError, match="raise the budget"):
+        prepare_import(live, nested, output.provenance, max_rows_written=8)
 
-    assert [unit.label for unit in batch.applied] == [f"route osm:relation:{ROUTE_ID}"]
+    batch = prepare_import(live, nested, output.provenance, max_rows_written=50)
+    database.executescript(write_import_sql(batch, tmp_path / "nested.sql").read_text())
+    rows = rows_by_slug(database)
+    assert rows["test-way"]["name"] == "Test Way Updated"
+    assert rows["test-way-high-route"]["parent_id"] == west.id
+
+
+def test_nul_characters_in_route_tags_are_stripped_and_read_back_unchanged(tmp_path, sampler, database):
+    output, _, _ = run_import(osm_for_test_way(), tmp_path, sampler, database)
+    dirty_rows = [replace(row, operator="Bad\x00Operator") if row.slug == "test-way" else row for row in output.rows]
+
+    live = read_live_state(lambda sql: [dict(row) for row in database.execute(sql)])
+    batch = prepare_import(live, dirty_rows, output.provenance)
+    database.executescript(write_import_sql(batch, tmp_path / "dirty.sql").read_text())
+
+    assert rows_by_slug(database)["test-way"]["operator"] == "BadOperator"
+
+    live_after = read_live_state(lambda sql: [dict(row) for row in database.execute(sql)])
+    second_batch = prepare_import(live_after, dirty_rows, output.provenance)
+    assert second_batch.applied == []
+
+
+def test_deleting_a_route_cleans_up_dangling_route_aliases_pointing_to_it(tmp_path, sampler, database):
+    run_import(osm_for_test_way(), tmp_path, sampler, database)
+    osm = osm_for_test_way()
+    osm.relations[7] = osm.relations.pop(ROUTE_ID)
+    run_import(osm, tmp_path, sampler, database, routes=[configured_route(relation_id=7)], imported_at="2027-01-04")
+    assert [tuple(r) for r in database.execute("SELECT old_id, new_id FROM route_aliases")] == [
+        ("osm:relation:1", "osm:relation:7")
+    ]
+
+    # Now delete relation 7 completely: the old_id -> osm:relation:7 alias must be removed too.
+    live = read_live_state(lambda sql: [dict(row) for row in database.execute(sql)])
+    batch = prepare_import(live, [], output_provenance := run_import_provenance())
+    database.executescript(write_import_sql(batch, tmp_path / "delete-all.sql").read_text())
+
+    assert database.execute("SELECT count(*) FROM routes").fetchone()[0] == 0
+    assert database.execute("SELECT count(*) FROM route_aliases").fetchone()[0] == 0
+    assert output_provenance.source == "test:extract"
+
+
+def run_import_provenance():
+    from hiking_routes.d1_import import Provenance
+
+    return Provenance("test:extract", "2026-12-27T21:21:36Z", "2027-01-11T12:00:00Z")
