@@ -15,6 +15,7 @@ import { OVERVIEW_POINTER_KEY } from "./route-overview.server";
  * consistent) by the render itself, after this, and an import loads its rows and its run in one transaction.
  */
 export const DATA_VERSION_CACHE_KEY = "data-version/v1";
+export const IMPORT_VERSION_CACHE_KEY = "import-version/v1";
 const DATA_VERSION_TTL_SECONDS = 60;
 
 async function etagOf(key: string): Promise<string> {
@@ -25,6 +26,19 @@ async function etagOf(key: string): Promise<string> {
 async function routeBookChanges(): Promise<string | null> {
   const row = await env.CORE_DB.prepare("SELECT version FROM route_book_changes").first<{ version: number }>();
   return row ? `books-${row.version}` : null;
+}
+
+/**
+ * The latest routes and places import timestamps, cached for a minute per data centre so places lookups served from
+ * the edge cache don't run two D1 queries on `import_runs` every time.
+ */
+export async function currentImportVersion(): Promise<string> {
+  const cached = await readCachedText(IMPORT_VERSION_CACHE_KEY);
+  if (cached) return cached;
+  const [routesImport, placesImport] = await Promise.all([latestImportChange("routes"), latestImportChange("places")]);
+  const version = `${routesImport ?? "no-routes-import"}/${placesImport ?? "no-places-import"}`;
+  await writeCachedText(IMPORT_VERSION_CACHE_KEY, version, DATA_VERSION_TTL_SECONDS);
+  return version;
 }
 
 export async function currentDataVersion(): Promise<string> {

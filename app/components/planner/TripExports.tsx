@@ -1,4 +1,4 @@
-import { FOCUS_RING_CLASS_NAME } from "~/components/button-styles";
+import { SECONDARY_BUTTON_CLASS_NAME } from "~/components/button-styles";
 import type { TripGpxForm } from "~/lib/trip-gpx";
 
 const GPX_FORMS: { form: TripGpxForm; label: string; fileSuffix: string }[] = [
@@ -20,7 +20,7 @@ function downloadFile(contents: string, fileName: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), BLOB_REVOKE_DELAY_MS);
 }
 
-const buttonClassName = `flex min-h-11 w-full items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100 ${FOCUS_RING_CLASS_NAME}`;
+const buttonClassName = `${SECONDARY_BUTTON_CLASS_NAME} w-full`;
 
 /** The plan as GPX (made in the browser, so unsaved plans can be downloaded too) or printed. */
 export function TripExports({ slug, gpxFor }: { slug: string; gpxFor: (form: TripGpxForm) => string }) {

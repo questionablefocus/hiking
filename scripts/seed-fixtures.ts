@@ -12,13 +12,15 @@
  * Run the D1 migrations first. Rows are upserted, so running it again is safe.
  */
 import { execFile } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 
 import { getPlatformProxy } from "wrangler";
 
 import { type BasemapBuild, CURRENT_BASEMAP_BUILD_KEY } from "../app/lib/basemap-build.ts";
+import { forEachInParallel } from "./lib/for-each-in-parallel.ts";
 import { longTestRoute } from "./lib/long-test-route.ts";
 import { readWranglerConfig, writePreviewD1Config } from "./lib/preview-wrangler-config.ts";
 import {
@@ -32,7 +34,7 @@ import {
 
 type SeedTarget = "local" | "preview";
 
-const SEED_SQL_PATH = ".wrangler/tmp/seed-routes.sql";
+const TEMP_DIR = ".wrangler/tmp";
 const BASEMAP_FIXTURE_FILE = "fixtures/basemap/ditchling-beacon.pmtiles";
 const TEST_BOOK_FILE = "fixtures/seed/route-books/test-book.json";
 /** Three tiles around Ditchling Beacon, zoom 13–14, from the 2026-12-28 build. Named apart from real archives. */
@@ -97,7 +99,7 @@ interface TestBook {
 function seedTestBook(database: LocalDatabase) {
   const book = JSON.parse(readFileSync(TEST_BOOK_FILE, "utf8")) as TestBook;
   const now = new Date().toISOString();
-  return database.batch([
+  const statements = [
     database
       .prepare(
         `INSERT INTO route_books (slug, title, area, intro, status, position, created_at, updated_at, published_at)
@@ -105,15 +107,24 @@ function seedTestBook(database: LocalDatabase) {
          ON CONFLICT (slug) DO NOTHING`,
       )
       .bind(book.slug, book.title, book.area, book.intro, now),
-    ...book.routes.map((route, position) =>
+  ];
+  if (book.routes.length > 0) {
+    const placeholders = book.routes.map(() => "(?, ?, ?)").join(", ");
+    const values = book.routes.flatMap((route, position) => [route.id, position, route.note]);
+    statements.push(
       database
         .prepare(
-          `INSERT OR IGNORE INTO route_book_routes (book_id, route_id, position, note)
-           SELECT id, ?2, ?3, ?4 FROM route_books WHERE slug = ?1`,
+          `WITH seed_routes (route_id, position, note) AS (VALUES ${placeholders})
+           INSERT OR IGNORE INTO route_book_routes (book_id, route_id, position, note)
+           SELECT route_books.id, seed_routes.route_id, seed_routes.position, seed_routes.note
+           FROM route_books, seed_routes
+           WHERE route_books.slug = ?
+             AND NOT EXISTS (SELECT 1 FROM route_book_routes WHERE book_id = route_books.id)`,
         )
-        .bind(book.slug, route.id, position, route.note),
-    ),
-  ]);
+        .bind(...values, book.slug),
+    );
+  }
+  return database.batch(statements);
 }
 
 const OVERVIEW_POINTER_KEY = "overview/current.json";
@@ -153,10 +164,8 @@ async function seedLocal(seedRoutes: RouteRow[]) {
   try {
     const seedPlaces = readSeedPlaces();
     const longRoute = longTestRoute();
-    await upsertAll(env.CORE_DB, "routes", [...seedRoutes, longRoute.row]);
-    await upsertAll(env.PLACES_GB_DB, "places", seedPlaces);
-    console.log(`Seeded ${seedPlaces.length} places (local).`);
-    await seedTestBook(env.CORE_DB);
+    // Upload R2 objects before upserting D1 rows so no route row points at a missing geometry/profile,
+    // and write overview/current.json last.
     await Promise.all([
       ...routeObjectsOf(seedRoutes).map(({ key, file, contentType }) =>
         env.ASSETS_BUCKET.put(key, readFileSync(file), { httpMetadata: { contentType } }),
@@ -166,6 +175,10 @@ async function seedLocal(seedRoutes: RouteRow[]) {
       ),
       seedFixtureBasemapUnlessLoaded(env.ASSETS_BUCKET),
     ]);
+    await upsertAll(env.CORE_DB, "routes", [...seedRoutes, longRoute.row]);
+    await upsertAll(env.PLACES_GB_DB, "places", seedPlaces);
+    console.log(`Seeded ${seedPlaces.length} places (local).`);
+    await seedTestBook(env.CORE_DB);
     // Locally the seed's overview always wins, written last: tests expect its 9 routes, and a full local overview
     // comes back with `routes-import --target local`.
     await env.ASSETS_BUCKET.put(OVERVIEW_POINTER_KEY, readFileSync(seedOverviewPointerFile()), {
@@ -186,41 +199,43 @@ async function seedPreview(seedRoutes: RouteRow[]) {
   const bucketName = config.previews?.r2_buckets?.find(({ binding }) => binding === "ASSETS_BUCKET")?.bucket_name;
   if (!bucketName) throw new Error("No ASSETS_BUCKET R2 bucket in the previews block of wrangler.jsonc");
 
-  mkdirSync(path.dirname(SEED_SQL_PATH), { recursive: true });
-  writeFileSync(SEED_SQL_PATH, seedRoutes.map((seed) => upsertSql("routes", seed)).join("\n"));
-  const previewConfigPath = writePreviewD1Config(config);
-  const upsertRows = wrangler([
-    "d1",
-    "execute",
-    "CORE_DB",
-    "--remote",
-    "--config",
-    previewConfigPath,
-    "--file",
-    SEED_SQL_PATH,
-    "--yes",
-  ]);
+  mkdirSync(TEMP_DIR, { recursive: true });
+  const seedSqlPath = path.join(TEMP_DIR, `seed-routes-${process.pid}-${randomUUID()}.sql`);
+  let previewConfigPath: string | null = null;
+  try {
+    // Upload R2 objects before upserting D1 rows so no route row points at missing files, and write the pointer last.
+    await forEachInParallel(routeObjectsOf(seedRoutes), PARALLEL_UPLOADS, async ({ key, file, contentType }) => {
+      await wrangler([
+        "r2",
+        "object",
+        "put",
+        `${bucketName}/${key}`,
+        "--remote",
+        "--file",
+        file,
+        "--content-type",
+        contentType,
+      ]);
+    });
 
-  const objectsToUpload = routeObjectsOf(seedRoutes);
-  const uploadNext = async (): Promise<void> => {
-    const routeObject = objectsToUpload.shift();
-    if (!routeObject) return;
-    const { key, file, contentType } = routeObject;
+    writeFileSync(seedSqlPath, seedRoutes.map((seed) => upsertSql("routes", seed)).join("\n"));
+    previewConfigPath = writePreviewD1Config(config);
     await wrangler([
-      "r2",
-      "object",
-      "put",
-      `${bucketName}/${key}`,
+      "d1",
+      "execute",
+      "CORE_DB",
       "--remote",
+      "--config",
+      previewConfigPath,
       "--file",
-      file,
-      "--content-type",
-      contentType,
+      seedSqlPath,
+      "--yes",
     ]);
-    return uploadNext();
-  };
-  await Promise.all([upsertRows, ...Array.from({ length: PARALLEL_UPLOADS }, uploadNext)]);
-  await seedPreviewOverviewPointerUnlessLoaded(bucketName);
+    await seedPreviewOverviewPointerUnlessLoaded(bucketName);
+  } finally {
+    rmSync(seedSqlPath, { force: true });
+    if (previewConfigPath) rmSync(previewConfigPath, { force: true });
+  }
 }
 
 /**

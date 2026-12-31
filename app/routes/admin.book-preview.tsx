@@ -4,9 +4,8 @@ import { AdminHeader } from "~/components/admin/AdminPage";
 import { RouteBookMapPage } from "~/components/RouteBookMapPage";
 import { TextLink } from "~/components/TextLink";
 import { requireAdmin } from "~/lib/admin.server";
-import { bookIdFrom, findBookForAdmin } from "~/lib/route-books-admin.server";
+import { bookIdFrom } from "~/lib/route-books-admin.server";
 import { findBookForPreview } from "~/lib/route-books.server";
-import { currentOverviewLinesFile } from "~/lib/route-overview.server";
 
 import type { Route } from "./+types/admin.book-preview";
 
@@ -18,14 +17,9 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 export async function loader({ context, params }: Route.LoaderArgs) {
   requireAdmin(context);
   const bookId = bookIdFrom(params);
-  const [book, adminBook, overviewLinesFile] = await Promise.all([
-    findBookForPreview(bookId),
-    findBookForAdmin(bookId),
-    currentOverviewLinesFile(),
-  ]);
-  if (!book || !adminBook) throw data(null, { status: 404 });
-  const hiddenRouteCount = adminBook.entries.filter((entry) => entry.problem !== null).length;
-  return { book, bookId, status: adminBook.status, hiddenRouteCount, overviewLinesFile };
+  const preview = await findBookForPreview(bookId);
+  if (!preview) throw data(null, { status: 404 });
+  return { ...preview, bookId };
 }
 
 function PreviewNote({

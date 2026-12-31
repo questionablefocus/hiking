@@ -68,6 +68,45 @@ describe("adding routes to a book", () => {
     expect(added?.rows).toBe(0);
   });
 
+  it("refuses a route that's already in the book under an aliased old OSM ID", async () => {
+    const oldId = "osm:relation:990999";
+    await env.CORE_DB.prepare(
+      "INSERT OR REPLACE INTO route_aliases (old_id, new_id, created_at) VALUES (?, ?, '2026-12-30T00:00:00Z')",
+    )
+      .bind(oldId, idOf("cotswold-way"))
+      .run();
+    const bookId = await insertBook({ slug: "aliased-dup", title: "Aliased dup", routes: [{ id: oldId }] });
+
+    const duplicate = await submitAdminForm(`/admin/books/${bookId}`, {
+      intent: "add-route",
+      routeSlug: "cotswold-way",
+    });
+
+    expect(duplicate.response.status).toBe(400);
+    expect(await textOf(duplicate.html, '[role="alert"]')).toBe("Cotswold Way is already in this book.");
+  });
+
+  it("responds 404 when removing, moving, or noting a route on a book that doesn't exist", async () => {
+    const remove = await submitAdminForm("/admin/books/999999", {
+      intent: "remove-route",
+      routeId: idOf("south-downs-way"),
+    });
+    const move = await submitAdminForm("/admin/books/999999", {
+      intent: "move-route",
+      routeId: idOf("south-downs-way"),
+      direction: "up",
+    });
+    const note = await submitAdminForm("/admin/books/999999", {
+      intent: "save-note",
+      routeId: idOf("south-downs-way"),
+      note: "Hello",
+    });
+
+    expect(remove.response.status).toBe(404);
+    expect(move.response.status).toBe(404);
+    expect(note.response.status).toBe(404);
+  });
+
   it("holds at most 100 routes", async () => {
     const routes = Array.from({ length: 100 }, (_, index) => ({ id: `osm:relation:${800000 + index}` }));
     const bookId = await insertBook({ slug: "full", title: "Full", routes });

@@ -13,7 +13,7 @@ import path from "node:path";
 
 import type { RouteGeometry } from "../app/lib/route-data.ts";
 import { profileDistancesOfPoints } from "../app/lib/route-measure.ts";
-import { chunkRouteLine, expandBoundingBox, nearestPointOnChunk } from "../app/lib/route-proximity.ts";
+import { boxContains, chunkRouteLine, latitudeBands, nearestPointOnChunk } from "../app/lib/route-proximity.ts";
 import type { ElevationProfile } from "../app/lib/walking-time.ts";
 import { PLACES_SEED_FILE, ROUTES_SEED_DIRECTORY } from "./lib/seed-rows.ts";
 
@@ -21,7 +21,25 @@ const PLACES_DATABASE = "hiking-places-gb";
 const DEFAULT_ROUTE_SLUGS = ["south-downs-way", "west-highland-way"];
 const RADIUS_M = 5000;
 const CHUNK_LENGTH_M = 7500;
-const COLUMNS = "id, source, source_ref, category, name, lat, lon, website, attributes, imported_at, source_updated_at";
+const COLUMNS =
+  "id, source, source_ref, country, category, name, lat, lon, website, attributes, imported_at, source_updated_at";
+/** Matches `PLACE_CATEGORIES` in `app/lib/place-data.ts` so SQLite uses the `(category, lat, lon)` index. */
+const PLACE_CATEGORIES = [
+  "campsite",
+  "bothy",
+  "hut",
+  "hostel",
+  "guesthouse",
+  "hotel",
+  "water",
+  "shop",
+  "pub",
+  "cafe",
+  "station",
+  "shelter",
+  "post_office",
+] as const;
+const CATEGORY_LIST_SQL = PLACE_CATEGORIES.map((category) => `'${category}'`).join(", ");
 
 interface PlaceRow {
   id: string;
@@ -49,20 +67,32 @@ function placesNearRoute(database: string, route: { slug: string; geometry_key: 
   const alongRoute = profileDistancesOfPoints(geometry, profile);
   if (!alongRoute) throw new Error(`The line and profile of ${route.slug} don't match`);
   const chunks = chunkRouteLine(geometry.geometry.coordinates, alongRoute, CHUNK_LENGTH_M);
-  const statements = chunks.map(({ bbox }) => {
-    const [west, south, east, north] = expandBoundingBox(bbox, RADIUS_M);
-    return `SELECT ${COLUMNS} FROM places WHERE lat BETWEEN ${south} AND ${north} AND lon BETWEEN ${west} AND ${east}`;
+  const bands = latitudeBands(chunks, RADIUS_M);
+  if (bands.length === 0) return [];
+  const statements = bands.map(({ box: [west, south, east, north] }) => {
+    return `SELECT ${COLUMNS} FROM places WHERE category IN (${CATEGORY_LIST_SQL}) AND lat BETWEEN ${south} AND ${north} AND lon BETWEEN ${west} AND ${east}`;
   });
-  const resultsByChunk = queryRemote(database, statements.join(";\n"));
-  return resultsByChunk.flatMap((places, chunkIndex) =>
-    places.filter((place) => nearestPointOnChunk(chunks[chunkIndex], [place.lon, place.lat]).offRouteM <= RADIUS_M),
+  const resultsByBand = queryRemote(database, statements.join(";\n"));
+  return resultsByBand.flatMap((places, bandIndex) =>
+    places.filter((place) => {
+      const position: [number, number] = [place.lon, place.lat];
+      return bands[bandIndex].chunks.some(
+        ({ chunk, box }) => boxContains(box, position) && nearestPointOnChunk(chunk, position).offRouteM <= RADIUS_M,
+      );
+    }),
   );
 }
 
 function exportPlacesFixture(database: string, routeSlugs: string[]) {
-  const routes = readJson<{ slug: string; geometry_key: string; profile_key: string }[]>(
+  const allRoutes = readJson<{ slug: string; geometry_key: string; profile_key: string }[]>(
     path.join(ROUTES_SEED_DIRECTORY, "routes.json"),
-  ).filter((route) => routeSlugs.includes(route.slug));
+  );
+  const routesBySlug = new Map(allRoutes.map((route) => [route.slug, route]));
+  const missingSlugs = routeSlugs.filter((slug) => !routesBySlug.has(slug));
+  if (missingSlugs.length > 0) {
+    throw new Error(`Unknown route slug(s): ${missingSlugs.join(", ")}`);
+  }
+  const routes = routeSlugs.map((slug) => routesBySlug.get(slug)!);
   const placesById = new Map<string, PlaceRow>();
   for (const route of routes) {
     const places = placesNearRoute(database, route);

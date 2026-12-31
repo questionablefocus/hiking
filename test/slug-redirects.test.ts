@@ -37,10 +37,21 @@ describe("a route renamed in OpenStreetMap", () => {
     },
   );
 
-  it("is not found once the route it pointed at has left the import", async () => {
+  it("redirects case-insensitive /Routes/ addresses permanently to the new slug", async () => {
+    await recordOldSlug("west-highland-way-old-name", seedRoute("west-highland-way").id);
+
+    const response = await fetchWithoutFollowing("/Routes/west-highland-way-old-name?from=share");
+
+    expect(response.status).toBe(301);
+    expect(response.headers.get("location")).toBe("https://hiking.test/Routes/west-highland-way?from=share");
+  });
+
+  it("is not found once the route it pointed at has left the import, with no-store on API 404s", async () => {
     await recordOldSlug("a-route-that-was-removed", "osm:relation:1");
 
     expect((await fetchWithoutFollowing("/routes/a-route-that-was-removed")).status).toBe(404);
-    expect((await fetchWithoutFollowing("/api/routes/a-route-that-was-removed")).status).toBe(404);
+    const api404 = await fetchWithoutFollowing("/api/routes/a-route-that-was-removed");
+    expect(api404.status).toBe(404);
+    expect(api404.headers.get("cache-control")).toBe("no-store");
   });
 });

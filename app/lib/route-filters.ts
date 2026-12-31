@@ -3,46 +3,57 @@ import type { RouteFilters } from "./routes.server";
 
 const ROUTE_KINDS: RouteKind[] = ["route", "stage", "variant"];
 const MAX_ROUTE_LIST_LIMIT = 200;
+const MAX_NAME_QUERY_LENGTH = 200;
 
 export class InvalidRouteFilter extends Error {}
 
 function parseNonNegativeNumber(name: string, value: string | null): number | undefined {
-  if (value === null || value === "") return undefined;
-  const number = Number(value);
+  const trimmed = value?.trim() ?? "";
+  if (trimmed === "") return undefined;
+  const number = Number(trimmed);
   if (!Number.isFinite(number) || number < 0) throw new InvalidRouteFilter(`${name} must be a number of 0 or more`);
   return number;
 }
 
 function parseBoundingBox(value: string | null): BoundingBox | undefined {
-  if (value === null || value === "") return undefined;
-  const numbers = value.split(",").map(Number);
+  const trimmed = value?.trim() ?? "";
+  if (trimmed === "") return undefined;
+  const segments = trimmed.split(",").map((segment) => segment.trim());
+  if (segments.length !== 4 || segments.some((segment) => segment === "")) {
+    throw new InvalidRouteFilter("bbox must be west,south,east,north in degrees");
+  }
+  const numbers = segments.map(Number);
   const [west, south, east, north] = numbers;
   const isValid =
-    numbers.length === 4 &&
     numbers.every(Number.isFinite) &&
+    west >= -180 &&
+    east <= 180 &&
     west <= east &&
-    south <= north &&
     south >= -90 &&
-    north <= 90;
+    north <= 90 &&
+    south <= north;
   if (!isValid) throw new InvalidRouteFilter("bbox must be west,south,east,north in degrees");
-  return [Math.max(west, -180), south, Math.min(east, 180), north];
+  return [west, south, east, north];
 }
 
 function parseLoop(value: string | null): boolean | undefined {
-  if (value === null || value === "") return undefined;
-  if (value === "true" || value === "false") return value === "true";
+  const trimmed = value?.trim() ?? "";
+  if (trimmed === "") return undefined;
+  if (trimmed === "true" || trimmed === "false") return trimmed === "true";
   throw new InvalidRouteFilter("loop must be true or false");
 }
 
 function parseKind(value: string | null): RouteKind {
-  if (value === null || value === "") return "route";
-  if (ROUTE_KINDS.includes(value as RouteKind)) return value as RouteKind;
+  const trimmed = value?.trim() ?? "";
+  if (trimmed === "") return "route";
+  if (ROUTE_KINDS.includes(trimmed as RouteKind)) return trimmed as RouteKind;
   throw new InvalidRouteFilter(`kind must be one of ${ROUTE_KINDS.join(", ")}`);
 }
 
 function parseNetwork(value: string | null): NetworkFilter | undefined {
-  if (value === null || value === "") return undefined;
-  if (NETWORK_FILTERS.includes(value as NetworkFilter)) return value as NetworkFilter;
+  const trimmed = value?.trim() ?? "";
+  if (trimmed === "") return undefined;
+  if (NETWORK_FILTERS.includes(trimmed as NetworkFilter)) return trimmed as NetworkFilter;
   throw new InvalidRouteFilter(`network must be one of ${NETWORK_FILTERS.join(", ")}`);
 }
 
@@ -52,6 +63,11 @@ function parseLimit(value: string | null): number | undefined {
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ROUTE_LIST_LIMIT)
     throw new InvalidRouteFilter(`limit must be a whole number from 1 to ${MAX_ROUTE_LIST_LIMIT}`);
   return limit;
+}
+
+function parseNameQuery(value: string | null): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed.slice(0, MAX_NAME_QUERY_LENGTH) : undefined;
 }
 
 function kilometresToMetres(kilometres: number | undefined): number | undefined {
@@ -66,7 +82,7 @@ function kilometresToMetres(kilometres: number | undefined): number | undefined 
 export function routeFiltersFromSearchParams(params: URLSearchParams): RouteFilters {
   return {
     bbox: parseBoundingBox(params.get("bbox")),
-    nameQuery: params.get("q")?.trim() || undefined,
+    nameQuery: parseNameQuery(params.get("q")),
     minDistanceM: kilometresToMetres(parseNonNegativeNumber("minKm", params.get("minKm"))),
     maxDistanceM: kilometresToMetres(parseNonNegativeNumber("maxKm", params.get("maxKm"))),
     maxAscentM: parseNonNegativeNumber("maxAscent", params.get("maxAscent")),

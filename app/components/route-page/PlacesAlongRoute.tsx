@@ -17,7 +17,7 @@ import { routeSectionAttribute } from "~/lib/route-sections";
 import type { PlacesAlongRoute as PlacesState } from "~/lib/use-places-along-route";
 import { useKnowsChosenSettings } from "~/lib/use-settings";
 
-import { FOCUS_RING_CLASS_NAME } from "../button-styles";
+import { FOCUS_RING_CLASS_NAME, SECONDARY_BUTTON_CLASS_NAME } from "../button-styles";
 import { PlaceLink } from "../PlaceDetails";
 import { CategoryDot } from "../PlaceKindChips";
 import { TEXT_LINK_CLASS_NAME, TextLink } from "../TextLink";
@@ -141,7 +141,7 @@ function PlacesList({
         <button
           type="button"
           onClick={() => setExpandedKey(resetKey)}
-          className={`min-h-11 w-full rounded-lg border border-stone-300 text-sm font-semibold text-stone-800 hover:bg-stone-100 ${FOCUS_RING_CLASS_NAME}`}
+          className={`${SECONDARY_BUTTON_CLASS_NAME} w-full`}
         >
           {`Show all (${places.length})`}
         </button>
@@ -295,11 +295,7 @@ export function PlacesAlongRouteSection({
         {placesSummary(state, units, stretch)}
       </output>
       {state.hasFailed && (
-        <button
-          type="button"
-          onClick={state.retry}
-          className={`min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100 ${FOCUS_RING_CLASS_NAME}`}
-        >
+        <button type="button" onClick={state.retry} className={SECONDARY_BUTTON_CLASS_NAME}>
           Try again
         </button>
       )}

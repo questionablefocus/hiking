@@ -9,13 +9,11 @@ import type { TripStretch } from "~/lib/trip-track";
 import { type PointingStore, useLastPointedKm } from "~/lib/use-pointing";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 
-import { FOCUS_RING_CLASS_NAME } from "../button-styles";
+import { LINK_BUTTON_CLASS_NAME, SECONDARY_BUTTON_CLASS_NAME } from "../button-styles";
 import { INPUT_CLASS_NAME } from "../form-styles";
 import { DistanceField, NumberField } from "../NumberField";
 import { PlaceKindChips, PlacesRadiusChoice } from "../PlaceKindChips";
 import { SegmentedControl } from "../SegmentedControl";
-
-const secondaryButtonClassName = `min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100 disabled:opacity-50 ${FOCUS_RING_CLASS_NAME}`;
 
 const DIRECTION_OPTIONS = [
   { value: "forward" as const, label: "Official direction" },
@@ -82,7 +80,7 @@ function PointedStretchButtons({
         type="button"
         disabled={pointedKm === null}
         onClick={() => pointedKm !== null && onTryChange(pointedKm, stretch.toKm)}
-        className={secondaryButtonClassName}
+        className={SECONDARY_BUTTON_CLASS_NAME}
       >
         {pointedKm === null ? "Start here" : `Start at ${kmLabel(pointedKm)}`}
       </button>
@@ -90,15 +88,11 @@ function PointedStretchButtons({
         type="button"
         disabled={pointedKm === null}
         onClick={() => pointedKm !== null && onTryChange(stretch.fromKm, pointedKm)}
-        className={secondaryButtonClassName}
+        className={SECONDARY_BUTTON_CLASS_NAME}
       >
         {pointedKm === null ? "Finish here" : `Finish at ${kmLabel(pointedKm)}`}
       </button>
-      <button
-        type="button"
-        onClick={() => onTryChange(0, routeEndKm)}
-        className={`min-h-11 rounded-lg px-3 text-sm font-semibold text-accent-700 underline underline-offset-2 ${FOCUS_RING_CLASS_NAME}`}
-      >
+      <button type="button" onClick={() => onTryChange(0, routeEndKm)} className={`${LINK_BUTTON_CLASS_NAME} px-3`}>
         Whole route
       </button>
     </div>

@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
-import { FOCUS_RING_CLASS_NAME } from "~/components/button-styles";
+import {
+  LINK_BUTTON_CLASS_NAME,
+  PRIMARY_BUTTON_CLASS_NAME,
+  SECONDARY_BUTTON_CLASS_NAME,
+} from "~/components/button-styles";
 import { isSignedIn, signInPath, useAccount } from "~/lib/account";
 import type { SavePlanRequest } from "~/lib/saved-plan";
 import type { StarredPlace, TripInputs } from "~/lib/trip-plan";
@@ -69,11 +73,7 @@ function AboutSavedPlans({ signedIn }: { signedIn: boolean }) {
 function SignInAgain() {
   const { pathname, search } = useLocation();
   return (
-    <Link
-      to={signInPath(`${pathname}${search}`)}
-      reloadDocument
-      className="text-sm font-semibold text-accent-700 underline"
-    >
+    <Link to={signInPath(`${pathname}${search}`)} reloadDocument className={LINK_BUTTON_CLASS_NAME}>
       Sign in again (your trip is kept)
     </Link>
   );
@@ -205,7 +205,7 @@ export function SavePlan({
         <button
           type="button"
           onClick={() => (signedIn ? save(null) : setState({ step: "checking" }))}
-          className={`flex min-h-11 w-full items-center justify-center rounded-lg bg-accent-700 px-4 font-semibold text-white hover:bg-accent-800 ${FOCUS_RING_CLASS_NAME}`}
+          className={`${PRIMARY_BUTTON_CLASS_NAME} w-full`}
         >
           Save and share this plan
         </button>
@@ -218,11 +218,7 @@ export function SavePlan({
             onError={() => setState({ step: "failed", message: "The robot check didn't work. Please try again." })}
             onExpired={() => setState({ step: "failed", message: "The robot check expired. Please try again." })}
           />
-          <button
-            type="button"
-            onClick={() => setState({ step: "idle" })}
-            className={`min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100 ${FOCUS_RING_CLASS_NAME}`}
-          >
+          <button type="button" onClick={() => setState({ step: "idle" })} className={SECONDARY_BUTTON_CLASS_NAME}>
             Cancel
           </button>
         </div>

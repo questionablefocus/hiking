@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { data, useLoaderData, useSearchParams } from "react-router";
 
+import { LINK_BUTTON_CLASS_NAME } from "~/components/button-styles";
 import { SavePlan } from "~/components/planner/SavePlan";
 import { TripPlanner } from "~/components/planner/TripPlanner";
 import { useAccount } from "~/lib/account";
@@ -89,7 +90,7 @@ function RestoredDraft({ draft, onStartAfresh }: { draft: PlannerDraft; onStartA
       className="space-y-2 rounded-lg bg-stone-100 p-3 text-sm text-stone-800 print:hidden"
     >
       <p>{`This is the trip you were planning on ${formatLocalDate(draft.keptAt)}, as you left it. It isn't saved yet.`}</p>
-      <button type="button" onClick={onStartAfresh} className="font-semibold text-accent-700 underline">
+      <button type="button" onClick={onStartAfresh} className={LINK_BUTTON_CLASS_NAME}>
         Start afresh
       </button>
     </section>

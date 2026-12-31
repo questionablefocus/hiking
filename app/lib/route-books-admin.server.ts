@@ -43,8 +43,9 @@ function problemOf(route: { kind: string | null }): BookRouteProblem | null {
 export async function listBooksForAdmin(): Promise<AdminBookListing[]> {
   const { results } = await env.CORE_DB.prepare(
     `SELECT route_books.id, route_books.slug, route_books.title, route_books.area, route_books.status,
-       count(route_book_routes.route_id) AS route_count,
-       count(route_book_routes.route_id) - count(CASE WHEN routes.kind = 'route' THEN 1 END) AS problem_route_count
+       count(DISTINCT coalesce(route_aliases.new_id, route_book_routes.route_id)) AS route_count,
+       count(DISTINCT CASE WHEN routes.kind IS NULL OR routes.kind != 'route'
+                           THEN coalesce(route_aliases.new_id, route_book_routes.route_id) END) AS problem_route_count
      FROM route_books
      LEFT JOIN route_book_routes ON route_book_routes.book_id = route_books.id ${CURRENT_ROUTE_JOIN}
      GROUP BY route_books.id
@@ -203,9 +204,11 @@ export async function updateBook(bookId: number, fields: RouteBookFields): Promi
   return true;
 }
 
-/** Deletes a book, its routes and its old slugs. */
+/** Deletes a book, its routes and its old slugs. Throws 404 if there's no such book. */
 export async function deleteBook(bookId: number): Promise<void> {
-  await writeBatch([env.CORE_DB.prepare("DELETE FROM route_books WHERE id = ?").bind(bookId)]);
+  const [deleted] = await env.CORE_DB.batch([env.CORE_DB.prepare("DELETE FROM route_books WHERE id = ?").bind(bookId)]);
+  if (deleted.meta.changes === 0) throw data(null, { status: 404 });
+  await forgetCached(DATA_VERSION_CACHE_KEY);
 }
 
 interface Positioned<Key> {
@@ -255,6 +258,15 @@ function touchBook(bookId: number, changedAt: string): D1PreparedStatement {
   return env.CORE_DB.prepare("UPDATE route_books SET updated_at = ? WHERE id = ?").bind(changedAt, bookId);
 }
 
+async function requireBookExists(bookId: number): Promise<void> {
+  const exists = await env.CORE_DB.prepare("SELECT 1 AS found FROM route_books WHERE id = ?").bind(bookId).first();
+  if (!exists) throw data(null, { status: 404 });
+}
+
+function isUniqueBookRouteViolation(error: unknown): boolean {
+  return error instanceof Error && /UNIQUE constraint failed: route_book_routes/.test(error.message);
+}
+
 /** Adds a main route (by its slug, as search finds it) to the end of a book, if it isn't in it and there's room. */
 export async function addRouteToBook(bookId: number, routeSlug: string): Promise<void> {
   const route = await env.CORE_DB.prepare("SELECT id, name FROM routes WHERE slug = ? AND kind = 'route'")
@@ -263,8 +275,11 @@ export async function addRouteToBook(bookId: number, routeSlug: string): Promise
   if (!route) throw new BookRoutesError("That route isn't a main route in the routes data.");
   const contents = await env.CORE_DB.prepare(
     `SELECT EXISTS (SELECT 1 FROM route_books WHERE id = ?2) AS book_exists,
-       count(*) AS routes, coalesce(max(route_id = ?1), 0) AS has_route
-     FROM route_book_routes WHERE book_id = ?2`,
+       count(*) AS routes,
+       coalesce(max(coalesce(route_aliases.new_id, route_book_routes.route_id) = ?1), 0) AS has_route
+     FROM route_book_routes
+     LEFT JOIN route_aliases ON route_aliases.old_id = route_book_routes.route_id
+     WHERE route_book_routes.book_id = ?2`,
   )
     .bind(route.id, bookId)
     .first<{ book_exists: number; routes: number; has_route: number }>();
@@ -274,16 +289,22 @@ export async function addRouteToBook(bookId: number, routeSlug: string): Promise
     throw new BookRoutesError(`A book can have at most ${ROUTE_BOOK_LIMITS.routesPerBook} routes.`);
   }
   const changedAt = now();
-  await writeBatch([
-    env.CORE_DB.prepare(
-      `INSERT INTO route_book_routes (book_id, route_id, position)
-       VALUES (?1, ?2, (SELECT coalesce(max(position) + 1, 0) FROM route_book_routes WHERE book_id = ?1))`,
-    ).bind(bookId, route.id),
-    touchBook(bookId, changedAt),
-  ]);
+  try {
+    await writeBatch([
+      env.CORE_DB.prepare(
+        `INSERT INTO route_book_routes (book_id, route_id, position)
+         VALUES (?1, ?2, (SELECT coalesce(max(position) + 1, 0) FROM route_book_routes WHERE book_id = ?1))`,
+      ).bind(bookId, route.id),
+      touchBook(bookId, changedAt),
+    ]);
+  } catch (error) {
+    if (isUniqueBookRouteViolation(error)) throw new BookRoutesError(`${route.name} is already in this book.`);
+    throw error;
+  }
 }
 
 export async function removeRouteFromBook(bookId: number, routeId: string): Promise<void> {
+  await requireBookExists(bookId);
   await writeBatch([
     env.CORE_DB.prepare("DELETE FROM route_book_routes WHERE book_id = ? AND route_id = ?").bind(bookId, routeId),
     touchBook(bookId, now()),
@@ -292,6 +313,7 @@ export async function removeRouteFromBook(bookId: number, routeId: string): Prom
 
 /** Moves a route one place up or down its book. */
 export async function moveRouteInBook(bookId: number, routeId: string, direction: MoveDirection): Promise<void> {
+  await requireBookExists(bookId);
   const { results } = await env.CORE_DB.prepare(
     "SELECT route_id AS key, position FROM route_book_routes WHERE book_id = ? ORDER BY position",
   )
@@ -312,6 +334,7 @@ export async function moveRouteInBook(bookId: number, routeId: string, direction
 }
 
 export async function setRouteNote(bookId: number, routeId: string, note: string | null): Promise<void> {
+  await requireBookExists(bookId);
   await writeBatch([
     env.CORE_DB.prepare("UPDATE route_book_routes SET note = ? WHERE book_id = ? AND route_id = ?").bind(
       note,

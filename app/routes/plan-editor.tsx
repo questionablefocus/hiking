@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo } from "react";
 import { data, redirect, useLoaderData, useNavigate } from "react-router";
 
+import { PRIMARY_BUTTON_CLASS_NAME } from "~/components/button-styles";
 import { TripPlanner } from "~/components/planner/TripPlanner";
 import { PlanLabel } from "~/components/plans/PlanLabel";
 import { signInPath } from "~/lib/account";
@@ -120,7 +121,7 @@ function EditorHeadingFrame({
         <button
           type="button"
           onClick={() => navigate(`/plans/${planId}`)}
-          className="flex min-h-11 items-center justify-center rounded-lg bg-accent-700 px-4 font-semibold text-white hover:bg-accent-800"
+          className={`${PRIMARY_BUTTON_CLASS_NAME} min-w-24`}
         >
           Done
         </button>

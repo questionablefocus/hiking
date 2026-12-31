@@ -70,7 +70,13 @@ async function fromEdgeCache(cacheKey: string, ctx: ExecutionContext, respond: (
   const cached = await edgeCache.match(cacheKey);
   if (cached) return cached;
   const response = await respond();
-  if (response.status === 200) ctx.waitUntil(edgeCache.put(cacheKey, response.clone()));
+  if (response.status === 200) {
+    ctx.waitUntil(
+      edgeCache.put(cacheKey, response.clone()).catch((error: unknown) => {
+        console.warn("Couldn't cache basemap response", cacheKey, error);
+      }),
+    );
+  }
   return response;
 }
 
@@ -113,16 +119,39 @@ async function tile(basemap: PublishedBasemap, coordinates: { z: number; x: numb
   });
 }
 
+function assetHeaders(object: R2Object): Headers {
+  const headers = new Headers();
+  object.writeHttpMetadata(headers);
+  headers.set("Cache-Control", ASSET_CACHE_CONTROL);
+  return headers;
+}
+
 async function asset(bucket: R2Bucket, assetPath: string): Promise<Response> {
   const object = await bucket.get(`${BASEMAP_ASSETS_PREFIX}${assetPath}`);
   if (!object) return notFound();
-  const headers = new Headers({ "Cache-Control": ASSET_CACHE_CONTROL });
-  object.writeHttpMetadata(headers);
-  return new Response(object.body, { headers });
+  return new Response(object.body, { headers: assetHeaders(object) });
 }
 
-async function respondToBasemapRoute(route: BasemapRoute, url: URL, env: Env, ctx: ExecutionContext) {
-  if (route.kind === "asset") return fromEdgeCache(url.href, ctx, () => asset(env.ASSETS_BUCKET, route.path));
+async function headAsset(cacheKey: string, bucket: R2Bucket, assetPath: string): Promise<Response> {
+  const edgeCache = await caches.open(EDGE_CACHE_NAME);
+  const cached = await edgeCache.match(cacheKey);
+  if (cached) {
+    await cached.body?.cancel();
+    return new Response(null, { status: cached.status, headers: cached.headers });
+  }
+  const object = await bucket.head(`${BASEMAP_ASSETS_PREFIX}${assetPath}`);
+  if (!object) return notFound();
+  const headers = assetHeaders(object);
+  headers.set("Content-Length", String(object.size));
+  return new Response(null, { status: 200, headers });
+}
+
+async function respondToBasemapRoute(route: BasemapRoute, url: URL, method: string, env: Env, ctx: ExecutionContext) {
+  if (route.kind === "asset") {
+    const cacheKey = `${url.origin}${url.pathname}`;
+    if (method === "HEAD") return headAsset(cacheKey, env.ASSETS_BUCKET, route.path);
+    return fromEdgeCache(cacheKey, ctx, () => asset(env.ASSETS_BUCKET, route.path));
+  }
 
   const basemap = await publishedBasemap(env.ASSETS_BUCKET);
   if (!basemap) return notFound();
@@ -144,7 +173,7 @@ export function handleBasemapRequest(request: Request, env: Env, ctx: ExecutionC
   if (!route) return null;
   if (request.method !== "GET" && request.method !== "HEAD")
     return Promise.resolve(new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } }));
-  return respondToBasemapRoute(route, url, env, ctx).catch((error: unknown) => {
+  return respondToBasemapRoute(route, url, request.method, env, ctx).catch((error: unknown) => {
     console.error("Basemap request failed", url.pathname, error);
     return new Response("Basemap unavailable", { status: 503, headers: { "Cache-Control": "no-store" } });
   });

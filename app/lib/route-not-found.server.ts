@@ -5,8 +5,11 @@ import { findCurrentSlugFor } from "./routes.server";
 function urlWithSlug(request: Request, slug: string): string {
   const url = new URL(request.url);
   const segments = url.pathname.split("/");
-  segments[segments.indexOf("routes") + 1] = slug;
-  url.pathname = segments.join("/");
+  const routesIndex = segments.findIndex((segment) => segment.toLowerCase() === "routes");
+  if (routesIndex !== -1 && routesIndex + 1 < segments.length) {
+    segments[routesIndex + 1] = slug;
+    url.pathname = segments.join("/");
+  }
   return url.href;
 }
 
@@ -26,6 +29,7 @@ export async function redirectFromOldSlug(request: Request, slug: string): Promi
 /** For the API: a redirect if the route has moved to a new slug, otherwise a 404. */
 export async function routeNotFoundResponse(request: Request, slug: string): Promise<Response> {
   return (
-    (await redirectFromOldSlug(request, slug)) ?? Response.json({ error: `No route called ${slug}` }, { status: 404 })
+    (await redirectFromOldSlug(request, slug)) ??
+    Response.json({ error: `No route called ${slug}` }, { status: 404, headers: { "Cache-Control": "no-store" } })
   );
 }

@@ -14,7 +14,12 @@ export async function routeFileResponse(request: Request, slug: string, file: ke
 
   const key = file === "geometry" ? route.geometryKey : route.profileKey;
   const object = await readRouteFile(key, request.headers);
-  if (!object) return Response.json({ error: `The ${file} of ${slug} is missing` }, { status: 404 });
+  if (!object) {
+    return Response.json(
+      { error: `The ${file} of ${slug} is missing` },
+      { status: 404, headers: { "Cache-Control": "no-store" } },
+    );
+  }
 
   const headers = new Headers({
     "Content-Type": CONTENT_TYPES[file],

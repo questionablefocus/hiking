@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { data, Link, useLoaderData } from "react-router";
 
-import { FOCUS_RING_CLASS_NAME } from "~/components/button-styles";
+import { SECONDARY_BUTTON_CLASS_NAME } from "~/components/button-styles";
 import { HikingMap } from "~/components/HikingMap";
 import { MapPageShell } from "~/components/MapPageShell";
 import { DataFreshness } from "~/components/route-page/DataFreshness";
@@ -152,11 +152,7 @@ function ElevationProfileSection({
       ) : status === "failed" ? (
         <div role="alert" className="space-y-2 rounded-md bg-red-50 p-3 text-sm text-red-900">
           <p>Couldn&apos;t load the elevation profile.</p>
-          <button
-            type="button"
-            onClick={retry}
-            className={`min-h-11 rounded-lg border border-stone-300 bg-white px-3 font-semibold text-stone-800 hover:bg-stone-100 ${FOCUS_RING_CLASS_NAME}`}
-          >
+          <button type="button" onClick={retry} className={`${SECONDARY_BUTTON_CLASS_NAME} bg-white`}>
             Try again
           </button>
         </div>

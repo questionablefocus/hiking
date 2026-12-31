@@ -19,13 +19,18 @@ export interface AccessIdentity {
 const CLOCK_SKEW_SECONDS = 60;
 /** How long an isolate trusts the team's published keys before fetching them again. */
 const SIGNING_KEYS_TTL_MS = 60 * 60 * 1000;
-/** An unknown key ID refetches the keys (Access rotates them), but no more often than this. */
+/** Hard ceiling: never trust cached keys older than a day if refetching keeps failing. */
+const SIGNING_KEYS_MAX_STALE_MS = 24 * 60 * 60 * 1000;
+/** An unknown key ID or failed refetch retries no more often than this. */
 const UNKNOWN_KEY_REFETCH_INTERVAL_MS = 60 * 1000;
+const JWKS_FETCH_TIMEOUT_MS = 5000;
+const BASE64_URL_SEGMENT = /^[A-Za-z0-9_-]+$/;
 const RS256 = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } as const;
 
 interface SigningKeys {
   byKeyId: Map<string, CryptoKey>;
   fetchedAt: number;
+  lastAttemptedAt: number;
 }
 
 const signingKeysByTeam = new Map<string, SigningKeys>();
@@ -34,45 +39,66 @@ interface PublishedKey extends JsonWebKey {
   kid?: string;
 }
 
-async function fetchSigningKeys(teamDomain: string): Promise<SigningKeys> {
-  const response = await fetch(`https://${teamDomain}/cdn-cgi/access/certs`);
-  if (!response.ok) throw new Error(`Access signing keys: HTTP ${response.status}`);
-  const { keys } = await response.json<{ keys?: PublishedKey[] }>();
-  const rsaKeys = (keys ?? []).filter((key): key is PublishedKey & { kid: string } => key.kty === "RSA" && !!key.kid);
-  const imported = await Promise.all(
-    rsaKeys.map(async (key) => [key.kid, await crypto.subtle.importKey("jwk", key, RS256, false, ["verify"])] as const),
+function isUsableRsaSigningKey(key: PublishedKey): key is PublishedKey & { kid: string } {
+  return (
+    key.kty === "RSA" &&
+    typeof key.kid === "string" &&
+    key.kid !== "" &&
+    (key.use === undefined || key.use === "sig") &&
+    (key.alg === undefined || key.alg === "RS256")
   );
-  const byKeyId = new Map(imported);
-  return { byKeyId, fetchedAt: Date.now() };
 }
 
-function shouldRefetch(keys: SigningKeys, keyId: string): boolean {
-  const age = Date.now() - keys.fetchedAt;
-  return age > SIGNING_KEYS_TTL_MS || (!keys.byKeyId.has(keyId) && age > UNKNOWN_KEY_REFETCH_INTERVAL_MS);
+async function fetchSigningKeys(teamDomain: string): Promise<SigningKeys> {
+  const response = await fetch(`https://${teamDomain}/cdn-cgi/access/certs`, {
+    signal: AbortSignal.timeout(JWKS_FETCH_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`Access signing keys: HTTP ${response.status}`);
+  const { keys } = await response.json<{ keys?: PublishedKey[] }>();
+  const rsaKeys = (keys ?? []).filter(isUsableRsaSigningKey);
+  const results = await Promise.allSettled(
+    rsaKeys.map(async (key) => [key.kid, await crypto.subtle.importKey("jwk", key, RS256, false, ["verify"])] as const),
+  );
+  const byKeyId = new Map<string, CryptoKey>();
+  for (const result of results) {
+    if (result.status === "fulfilled") byKeyId.set(result.value[0], result.value[1]);
+    else console.warn("Skipping unusable Access signing key", result.reason);
+  }
+  const now = Date.now();
+  return { byKeyId, fetchedAt: now, lastAttemptedAt: now };
+}
+
+function shouldRefetch(keys: SigningKeys, keyId: string, now: number): boolean {
+  if (now - keys.lastAttemptedAt < UNKNOWN_KEY_REFETCH_INTERVAL_MS) return false;
+  return now - keys.fetchedAt > SIGNING_KEYS_TTL_MS || !keys.byKeyId.has(keyId);
 }
 
 /** The team's key with this ID, from the keys this isolate has, or freshly fetched ones if those are too old. */
 async function signingKey(teamDomain: string, keyId: string): Promise<CryptoKey | undefined> {
+  const now = Date.now();
   let keys = signingKeysByTeam.get(teamDomain);
-  if (!keys || shouldRefetch(keys, keyId)) {
+  if (!keys || shouldRefetch(keys, keyId, now)) {
     try {
       keys = await fetchSigningKeys(teamDomain);
       signingKeysByTeam.set(teamDomain, keys);
     } catch (error) {
+      if (keys) keys.lastAttemptedAt = now;
       console.warn("Couldn't fetch the Access signing keys", error);
     }
   }
-  return keys?.byKeyId.get(keyId);
+  if (!keys || Date.now() - keys.fetchedAt > SIGNING_KEYS_MAX_STALE_MS) return undefined;
+  return keys.byKeyId.get(keyId);
 }
 
 function base64UrlBytes(segment: string): Uint8Array<ArrayBuffer> {
+  if (!BASE64_URL_SEGMENT.test(segment)) throw new Error("Not valid base64url");
   const base64 = segment.replace(/-/g, "+").replace(/_/g, "/");
   return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
 }
 
 function base64UrlJson(segment: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(new TextDecoder().decode(base64UrlBytes(segment)));
-  if (typeof parsed !== "object" || parsed === null) throw new Error("Not a JSON object");
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("Not a JSON object");
   return parsed as Record<string, unknown>;
 }
 
@@ -92,6 +118,7 @@ function identityFromClaims(
   application: AccessApplication,
   nowSeconds: number,
 ): AccessIdentity | null {
+  if (claims.type !== "app") return null;
   if (claims.iss !== `https://${application.teamDomain}`) return null;
   if (!hasAudience(claims, application.audience)) return null;
   if (!isCurrent(claims, nowSeconds)) return null;

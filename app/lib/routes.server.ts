@@ -92,10 +92,21 @@ export const ROUTE_SUMMARY_COLUMNS = [
   .map((column) => `routes.${column}`)
   .join(", ");
 
+const MAX_NAME_QUERY_LENGTH = 200;
+const MAX_NAME_QUERY_TOKENS = 10;
+
 /** Turns what someone typed into an FTS5 query that matches each word as a prefix, or null if there are no words. */
 function nameSearchExpression(nameQuery: string): string | null {
-  const words = nameQuery.toLowerCase().match(/[\p{L}\p{N}]+/gu);
-  return words ? words.map((word) => `"${word}"*`).join(" ") : null;
+  const words = nameQuery
+    .slice(0, MAX_NAME_QUERY_LENGTH)
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu);
+  return words
+    ? words
+        .slice(0, MAX_NAME_QUERY_TOKENS)
+        .map((word) => `"${word}"*`)
+        .join(" ")
+    : null;
 }
 
 function routeListQuery(filters: RouteFilters): { sql: string; values: (string | number)[] } {
@@ -178,10 +189,17 @@ function routeSummaryFrom(row: RouteSummaryRow, walkingTime: OverviewWalkingTime
   };
 }
 
+/** Summaries of these routes using walking times already loaded by the caller. */
+export function routeSummariesWithWalkingTimes(
+  rows: RouteSummaryRow[],
+  walkingTimes: Map<string, OverviewWalkingTime> | null,
+): RouteSummary[] {
+  return rows.map((row) => routeSummaryFrom(row, walkingTimes?.get(row.id) ?? null));
+}
+
 /** Summaries of these routes, with their walking times looked up together. */
 export async function routeSummariesFrom(rows: RouteSummaryRow[]): Promise<RouteSummary[]> {
-  const walkingTimes = await overviewWalkingTimes();
-  return rows.map((row) => routeSummaryFrom(row, walkingTimes?.get(row.id) ?? null));
+  return routeSummariesWithWalkingTimes(rows, await overviewWalkingTimes());
 }
 
 export async function listRoutes(filters: RouteFilters = {}): Promise<RouteSummary[]> {
@@ -193,18 +211,16 @@ export async function listRoutes(filters: RouteFilters = {}): Promise<RouteSumma
 }
 
 async function findRouteRow(column: "slug" | "id", value: string): Promise<RouteDetailRow | null> {
-  return env.CORE_DB.prepare(`SELECT * FROM routes WHERE ${column} = ?`).bind(value).first<RouteDetailRow>();
+  const sql =
+    column === "id"
+      ? "SELECT * FROM routes WHERE id = coalesce((SELECT new_id FROM route_aliases WHERE old_id = ?1), ?1)"
+      : "SELECT * FROM routes WHERE slug = ?";
+  return env.CORE_DB.prepare(sql).bind(value).first<RouteDetailRow>();
 }
 
-async function findParentLink(parentId: string | null): Promise<ParentLink | null> {
-  if (!parentId) return null;
-  const row = await env.CORE_DB.prepare(
-    `SELECT parent.slug, parent.name, grandparent.slug AS grandparent_slug, grandparent.name AS grandparent_name
-     FROM routes AS parent LEFT JOIN routes AS grandparent ON grandparent.id = parent.parent_id
-     WHERE parent.id = ?`,
-  )
-    .bind(parentId)
-    .first<RouteLink & { grandparent_slug: string | null; grandparent_name: string | null }>();
+type ParentLinkRow = RouteLink & { grandparent_slug: string | null; grandparent_name: string | null };
+
+function parentLinkFrom(row: ParentLinkRow | undefined): ParentLink | null {
   if (!row) return null;
   const grandparent =
     row.grandparent_slug !== null && row.grandparent_name !== null
@@ -213,33 +229,11 @@ async function findParentLink(parentId: string | null): Promise<ParentLink | nul
   return { slug: row.slug, name: row.name, parent: grandparent };
 }
 
-/** A route's stages (in walking order) and then its variants. */
-async function listChildRouteRows(parentId: string): Promise<RouteSummaryRow[]> {
-  const { results } = await env.CORE_DB.prepare(
-    `SELECT ${ROUTE_SUMMARY_COLUMNS} FROM routes WHERE parent_id = ? ORDER BY kind = 'variant', position, name`,
-  )
-    .bind(parentId)
-    .all<RouteSummaryRow>();
-  return results;
-}
-
-/** The sections inside a route's stages (stages of its stages), in walking order. */
-async function listSectionRows(routeId: string): Promise<(RouteSummaryRow & { parent_id: string })[]> {
-  const { results } = await env.CORE_DB.prepare(
-    `SELECT ${ROUTE_SUMMARY_COLUMNS}, routes.parent_id FROM routes
-     WHERE routes.parent_id IN (SELECT id FROM routes WHERE parent_id = ? AND kind = 'stage') AND routes.kind = 'stage'
-     ORDER BY routes.parent_id, routes.position, routes.name`,
-  )
-    .bind(routeId)
-    .all<RouteSummaryRow & { parent_id: string }>();
-  return results;
-}
-
 export function findRouteBySlug(slug: string): Promise<RouteDetail | null> {
   return findRouteBy("slug", slug);
 }
 
-/** A route by its ID, which saved plans keep because slugs can change. */
+/** A route by its ID, which saved plans keep because slugs can change. Follows `route_aliases`. */
 export function findRouteById(id: string): Promise<RouteDetail | null> {
   return findRouteBy("id", id);
 }
@@ -247,11 +241,29 @@ export function findRouteById(id: string): Promise<RouteDetail | null> {
 async function findRouteBy(column: "slug" | "id", value: string): Promise<RouteDetail | null> {
   const row = await findRouteRow(column, value);
   if (!row) return null;
-  const [parent, childRows, sectionRows] = await Promise.all([
-    findParentLink(row.parent_id),
-    listChildRouteRows(row.id),
-    listSectionRows(row.id),
-  ]);
+  const statements = [
+    env.CORE_DB.prepare(
+      `SELECT ${ROUTE_SUMMARY_COLUMNS} FROM routes WHERE parent_id = ? ORDER BY kind = 'variant', position, name`,
+    ).bind(row.id),
+    env.CORE_DB.prepare(
+      `SELECT ${ROUTE_SUMMARY_COLUMNS}, routes.parent_id FROM routes
+       WHERE routes.parent_id IN (SELECT id FROM routes WHERE parent_id = ? AND kind = 'stage') AND routes.kind = 'stage'
+       ORDER BY routes.parent_id, routes.position, routes.name`,
+    ).bind(row.id),
+    ...(row.parent_id
+      ? [
+          env.CORE_DB.prepare(
+            `SELECT parent.slug, parent.name, grandparent.slug AS grandparent_slug, grandparent.name AS grandparent_name
+             FROM routes AS parent LEFT JOIN routes AS grandparent ON grandparent.id = parent.parent_id
+             WHERE parent.id = ?`,
+          ).bind(row.parent_id),
+        ]
+      : []),
+  ];
+  const [childResult, sectionResult, parentResult] = await env.CORE_DB.batch(statements);
+  const childRows = childResult.results as RouteSummaryRow[];
+  const sectionRows = sectionResult.results as (RouteSummaryRow & { parent_id: string })[];
+  const parent = parentLinkFrom((parentResult?.results as ParentLinkRow[] | undefined)?.[0]);
   const [summary, ...summaries] = await routeSummariesFrom([row, ...childRows, ...sectionRows]);
   const children = summaries.slice(0, childRows.length);
   const sections = summaries.slice(childRows.length);
@@ -296,12 +308,14 @@ export interface RouteFiles {
   profileKey: string;
   /** Walking distance in metres. */
   distanceM: number;
+  importedAt: string;
 }
 
 /** Where a route's geometry and elevation profile are stored in R2, and which countries it passes through. */
 export async function findRouteFiles(slug: string): Promise<RouteFiles | null> {
   const row = await env.CORE_DB.prepare(
-    `SELECT id, slug, name, countries, geometry_key AS geometryKey, profile_key AS profileKey, distance_m AS distanceM
+    `SELECT id, slug, name, countries, geometry_key AS geometryKey, profile_key AS profileKey,
+       distance_m AS distanceM, imported_at AS importedAt
      FROM routes WHERE slug = ?`,
   )
     .bind(slug)

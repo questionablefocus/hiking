@@ -116,9 +116,16 @@ describe("saving a plan", () => {
   it.each<[string, (request: SavePlanRequest) => unknown]>([
     ["not JSON", () => "{"],
     ["no inputs", ({ inputs: _inputs, ...request }) => request],
+    ["an empty Turnstile token", (request) => ({ ...request, turnstileToken: "" })],
+    ["a whitespace Turnstile token", (request) => ({ ...request, turnstileToken: "   " })],
+    ["an empty route ID", (request) => ({ ...request, routeId: "" })],
     [
       "a stretch that ends before it starts",
       (request) => ({ ...request, inputs: { ...request.inputs, fromKm: 50, toKm: 10 } }),
+    ],
+    [
+      "a stretch shorter than 0.5 km",
+      (request) => ({ ...request, inputs: { direction: "forward", fromKm: 10, toKm: 10.2, days: [{ endKm: 10.2 }] } }),
     ],
     ["an unknown direction", (request) => ({ ...request, inputs: { ...request.inputs, direction: "sideways" } })],
     [
@@ -182,10 +189,31 @@ describe("saving a plan", () => {
     expect(response.status).toBe(400);
   });
 
-  it("refuses anything far bigger than a plan", async () => {
+  it("refuses anything far bigger than a plan, counting UTF-8 bytes as it streams", async () => {
     const response = await postPlan({ ...requestToSave, padding: "x".repeat(600 * 1024) });
-
     expect(response.status).toBe(413);
+
+    // 200k three-byte characters fit in 512k UTF-16 code units, but exceed 512 KiB in UTF-8 bytes.
+    const multiByteBody = JSON.stringify({ ...requestToSave, padding: "€".repeat(200 * 1024) });
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(multiByteBody));
+        controller.close();
+      },
+    });
+    const streamed = await exports.default.fetch("https://hiking.test/api/plans", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": nextAddress() },
+      body: stream,
+    });
+    expect(streamed.status).toBe(413);
+  });
+
+  it("answers 405 with Allow: POST for other write methods", async () => {
+    const response = await exports.default.fetch("https://hiking.test/api/plans", { method: "PUT" });
+
+    expect(response.status).toBe(405);
+    expect(response.headers.get("Allow")).toBe("POST");
   });
 
   it("allows only a few saves a minute from one address", async () => {
@@ -267,6 +295,35 @@ describe("a saved plan's page", () => {
 
     expect((await fetchPage(`/plans/${id}`)).response.status).toBe(404);
     expect((await fetchPage(`/routes/south-downs-way/plan?from=${id}`)).response.status).toBe(200);
+  });
+
+  it("still opens a saved plan after its route was recreated under a new OSM ID via route_aliases", async () => {
+    const oldRouteId = "osm:relation:999888";
+    await env.CORE_DB.prepare(
+      "INSERT OR REPLACE INTO route_aliases (old_id, new_id, created_at) VALUES (?, ?, '2026-12-30T00:00:00Z')",
+    )
+      .bind(oldRouteId, southDownsWay.id)
+      .run();
+
+    const planId = "AliasedRoutePlanId1234";
+    const storedPlan = {
+      version: 2,
+      route: { id: oldRouteId, slug: "south-downs-way", name: "South Downs Way" },
+      inputs: requestToSave.inputs,
+      starred: requestToSave.starred,
+      createdAt: "2026-12-30T00:00:00Z",
+      updatedAt: "2026-12-30T00:00:00Z",
+    };
+    await env.CORE_DB.prepare(
+      `INSERT INTO plans (id, route_id, route_slug, version, plan, created_at, updated_at)
+       VALUES (?, ?, 'south-downs-way', 2, ?, '2026-12-30T00:00:00Z', '2026-12-30T00:00:00Z')`,
+    )
+      .bind(planId, oldRouteId, JSON.stringify(storedPlan))
+      .run();
+
+    const { response, html } = await fetchPage(`/plans/${planId}`);
+    expect(response.status).toBe(200);
+    expect(html).toContain("South Downs Way");
   });
 
   it("is not found for an unknown or malformed ID", async () => {
