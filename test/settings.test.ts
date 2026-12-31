@@ -2,23 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { CookieJar, fetchAs, signIn } from "./support/accounts";
 import { textOf, textsOf } from "./support/html";
-import { SITE } from "./support/site";
+import { keepSettings } from "./support/settings";
 
-/** Keeps settings for whoever this browser is, as /settings does, from hiking's own page. */
-function keepSettings(jar: CookieJar, settings: unknown, origin = SITE): Promise<Response> {
-  return fetchAs(jar, "/api/preferences/settings", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Origin: origin },
-    body: JSON.stringify({ settings }),
-  });
-}
-
-function rememberPlaceCategories(jar: CookieJar, placeCategories: unknown): Promise<Response> {
-  return fetchAs(jar, "/api/preferences/place-categories", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Origin: SITE },
-    body: JSON.stringify({ placeCategories }),
-  });
+/** What a route page says about the places it shows, as the server renders it. */
+async function placesShownFor(jar: CookieJar, slug = "south-downs-way"): Promise<string> {
+  const html = await (await fetchAs(jar, `/routes/${slug}`)).text();
+  const [shown] = await textsOf(html, '[aria-label="Places along the route"] p');
+  return shown;
 }
 
 /** The distance units checked on a server-rendered /settings page. */
@@ -73,15 +63,24 @@ describe("settings", () => {
     expect(await distanceShownFor(ada.jar)).toBe("163.6 km");
   });
 
-  it("keeps settings and remembered kinds of place apart, each without losing the other", async () => {
-    const ada = await signIn({ email: "ada.both@example.com" });
+  it("opens every route with the places a signed-in person chose, leaving out kinds that don't exist", async () => {
+    const ada = await signIn({ email: "ada.places@example.com" });
 
-    await rememberPlaceCategories(ada.jar, ["campsite"]);
+    await keepSettings(ada.jar, { placeCategories: ["campsite", "unicorn-stable", "water"], placesRadiusM: 5000 });
+
+    expect(await placesShownFor(ada.jar)).toBe("Campsites, Water · within 5 km");
+    expect(await placesShownFor(ada.jar, "west-highland-way")).toBe("Campsites, Water · within 5 km");
+    expect(await placesShownFor(new CookieJar())).toBe("No places shown. Choose places to stay and stops in settings");
+  });
+
+  it("keeps each setting apart, so changing one leaves the others", async () => {
+    const ada = await signIn({ email: "ada.apart@example.com" });
+
+    await keepSettings(ada.jar, { placeCategories: ["hostel"] });
     await keepSettings(ada.jar, { distanceUnits: "mi" });
-    await rememberPlaceCategories(ada.jar, ["campsite", "water"]);
+    await keepSettings(ada.jar, { placesRadiusM: 7000 });
 
-    const html = await (await fetchAs(ada.jar, "/routes/south-downs-way")).text();
-    expect(await textsOf(html, 'button[aria-pressed="true"]')).toEqual(["Campsites", "Water"]);
+    expect(await placesShownFor(ada.jar)).toBe("Hostels and albergues · within 1.2 mi");
     expect(await distanceShownFor(ada.jar)).toBe("101.6 mi");
   });
 

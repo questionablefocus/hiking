@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { openPlannerSignedIn } from "./support/accounts.ts";
+import { haveChosenPlaces } from "./support/places.ts";
 
 /** A published book of three seed routes, loaded locally by `pnpm db:seed:local`. */
 const TEST_BOOK_PATH = "/books/test-three-national-trails";
@@ -196,14 +197,12 @@ test.describe("on a phone", () => {
   });
 
   test("picking places along a route keeps the page in place", async ({ page }) => {
+    await haveChosenPlaces(page, ["campsite"]);
     await page.goto("/routes/south-downs-way");
     const places = page.getByRole("region", { name: "Places along the route" });
 
-    const wider = places.getByText("2 km", { exact: true });
-    await wider.tap();
-    await expectPageToStayPut(page, wider);
-
-    await places.getByRole("button", { name: "Campsites" }).tap();
+    const showAll = places.getByRole("button", { name: /^Show all/ });
+    await showAll.tap();
     const lastPlace = places.getByRole("list", { name: "Places along the route" }).getByRole("button").last();
     await lastPlace.tap();
     await expect(lastPlace).toHaveAttribute("aria-pressed", "true");

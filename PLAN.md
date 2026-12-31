@@ -505,7 +505,7 @@ Plans become something you make signed in, keep editing at one link, and can wor
 **A11. Settings and a calmer route page** *(the user's brief, 2026-12-31)*
 - [ ] **A11a Settings page** (`/settings`): km or miles (moved out of the header), the place types shown along routes (A9c's remembered types; the chips leave the route page), planner defaults (distance a day, places near each night) and which route page sections show. Stored on the account when signed in, otherwise on the device, without breaking the page cache.
   - [x] The page, linked by a gear icon in the header, with km or miles moved out of the header. Signed-in settings live in `account_preferences.settings` (migration 0012) and come back with the row the root loader already reads. *(PR #188)*
-  - [ ] The place types shown along routes, and how far from the route; on the route page, a line saying what's on, with a link to change it.
+  - [x] The place types shown along routes, and how far from the route; on the route page, a line saying what's on, with a link to change it, and the first 10 places with "Show all". A9c's remembered place types became this setting (one endpoint, one column; migration 0013 drops `place_categories`). *(PR #PR2)*
   - [ ] Planner defaults: usual distance a day, and the kinds of place near each night.
   - [ ] Which route page sections show (show or hide switches).
 - [ ] **A11b Calmer route page, mobile first:** one clear next step ("Plan a trip"), less scrolling and fewer elements, with details folded away or moved to settings. A mobile audit with before and after screenshots, agreed before building.

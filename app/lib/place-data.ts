@@ -106,6 +106,14 @@ export const PLACE_CATEGORY_COLOURS: Record<PlaceCategory, string> = {
 
 export const DEFAULT_PLACES_RADIUS_M = 2000;
 
+/** How far from a route someone can choose to see places, in metres. */
+export const PLACES_RADIUS_CHOICES_M = [1000, DEFAULT_PLACES_RADIUS_M, 5000] as const;
+export type PlacesRadiusM = (typeof PLACES_RADIUS_CHOICES_M)[number];
+
+export function isPlacesRadiusM(value: unknown): value is PlacesRadiusM {
+  return PLACES_RADIUS_CHOICES_M.some((choiceM) => choiceM === value);
+}
+
 /** Places near a point on the route (a night's stop) are looked for this far either way along it. */
 export const NEAR_POINT_WINDOW_M = 3000;
 export const MAX_PLACES_RADIUS_M = 5000;

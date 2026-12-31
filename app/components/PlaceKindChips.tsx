@@ -1,9 +1,16 @@
 import type { DistanceUnits } from "~/lib/distance-unit-definitions";
 import { formatRoundDistance } from "~/lib/format";
-import { PLACE_CATEGORY_COLOURS, type PlaceCategory, PLACES_TO_STAY, USEFUL_STOPS } from "~/lib/place-data";
-import { PLACES_RADIUS_CHOICES_M } from "~/lib/use-places-along-route";
+import {
+  PLACE_CATEGORY_COLOURS,
+  type PlaceCategory,
+  PLACES_RADIUS_CHOICES_M,
+  type PlacesRadiusM,
+  PLACES_TO_STAY,
+  USEFUL_STOPS,
+} from "~/lib/place-data";
 
-const CHIP_LABELS: Record<PlaceCategory, string> = {
+/** Each kind of place, plural, as a chip or a list names it. */
+export const PLACE_KIND_PLURALS: Record<PlaceCategory, string> = {
   campsite: "Campsites",
   bothy: "Bothies and shelters",
   hut: "Mountain huts",
@@ -29,15 +36,23 @@ const PLACE_KIND_GROUPS: PlaceKindGroup[] = [
   { legend: "Useful stops", categories: USEFUL_STOPS },
 ];
 
-/** Along the US long trails, shelters are places to stay too, and post offices useful stops (US_TRAIL_PLACES). */
-const US_TRAIL_PLACE_KIND_GROUPS: PlaceKindGroup[] = [
+/**
+ * Along the US long trails, shelters are places to stay too, and post offices useful stops (US_TRAIL_PLACES): every
+ * kind of place there is.
+ */
+export const ALL_PLACE_KIND_GROUPS: PlaceKindGroup[] = [
   { legend: "Places to stay", categories: [...PLACES_TO_STAY, "shelter"] },
   { legend: "Useful stops", categories: [...USEFUL_STOPS, "post_office"] },
 ];
 
 /** The kinds of place a route can have, by the countries it passes through. */
+export function placeCategoriesFor(countries: readonly string[]): PlaceCategory[] {
+  return placeKindGroupsFor(countries).flatMap((group) => group.categories);
+}
+
+/** The kinds of place a route can have, grouped, by the countries it passes through. */
 export function placeKindGroupsFor(countries: readonly string[]): PlaceKindGroup[] {
-  return countries.includes("us") ? US_TRAIL_PLACE_KIND_GROUPS : PLACE_KIND_GROUPS;
+  return countries.includes("us") ? ALL_PLACE_KIND_GROUPS : PLACE_KIND_GROUPS;
 }
 
 const chipClassName =
@@ -68,7 +83,7 @@ export function PlaceKindChips({
   shownCategories: ReadonlySet<PlaceCategory>;
   onToggle: (category: PlaceCategory) => void;
   radiusM: number;
-  onRadiusChange: (radiusM: number) => void;
+  onRadiusChange: (radiusM: PlacesRadiusM) => void;
   units: DistanceUnits;
   /** Which kinds of place to offer, grouped (placeKindGroupsFor): the UK and Europe's unless given. */
   groups?: readonly PlaceKindGroup[];
@@ -88,7 +103,7 @@ export function PlaceKindChips({
                 className={chipClassName}
               >
                 <CategoryDot colour={PLACE_CATEGORY_COLOURS[category]} />
-                {CHIP_LABELS[category]}
+                {PLACE_KIND_PLURALS[category]}
               </button>
             ))}
           </div>

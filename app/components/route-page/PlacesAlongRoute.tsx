@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 
 import { type DistanceUnits, DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
 import { distanceInUnits, formatRoundDistance, formatShortDistance } from "~/lib/format";
@@ -14,30 +15,27 @@ import type { PlacesStretch } from "~/lib/places-stretches";
 import type { PlacesAlongRoute as PlacesState } from "~/lib/use-places-along-route";
 import { isWebLink } from "~/lib/web-links";
 
-import { CategoryDot, PlaceKindChips, placeKindGroupsFor } from "../PlaceKindChips";
+import { CategoryDot, PLACE_KIND_PLURALS } from "../PlaceKindChips";
+import { TextLink } from "../TextLink";
 
-const PLACES_SHOWN_AT_FIRST = 100;
-const MORE_PLACES_PER_PRESS = 100;
+/** The map shows every place; the list starts short, so the page doesn't grow long. */
+const PLACES_SHOWN_AT_FIRST = 10;
 
-function PlaceFilters({
-  state,
-  units,
-  countries,
-}: {
-  state: PlacesState;
-  units: DistanceUnits;
-  countries: readonly string[];
-}) {
-  return (
-    <PlaceKindChips
-      shownCategories={state.shownCategories}
-      onToggle={state.toggleCategory}
-      radiusM={state.radiusM}
-      onRadiusChange={state.setRadiusM}
-      units={units}
-      groups={placeKindGroupsFor(countries)}
-    />
-  );
+/**
+ * What's shown, as chosen in settings, and a link there to change it: "Campsites, Water · within 2 km", or a way to
+ * choose some when none are.
+ */
+function ChosenPlaces({ state, units }: { state: PlacesState; units: DistanceUnits }) {
+  if (state.shownCategories.size === 0) {
+    return (
+      <p className="text-sm text-stone-700">
+        {"No places shown. "}
+        <TextLink href="/settings">Choose places to stay and stops in settings</TextLink>
+      </p>
+    );
+  }
+  const kinds = [...state.shownCategories].map((category) => PLACE_KIND_PLURALS[category]).join(", ");
+  return <p className="text-sm text-stone-800">{`${kinds} · within ${formatRoundDistance(state.radiusM, units)}`}</p>;
 }
 
 function kmMark(place: PlaceAlongRoute, units: DistanceUnits): string {
@@ -108,10 +106,10 @@ function PlacesList({
   selectedPlaceId: string | null;
   onSelectPlace: (placeId: string) => void;
 }) {
-  const [shownCount, setShownCount] = useState(PLACES_SHOWN_AT_FIRST);
+  const [isShowingAll, setIsShowingAll] = useState(false);
   // A place picked on the map is always in the list, however far down it is.
   const selectedIndex = places.findIndex((place) => place.id === selectedPlaceId);
-  const visibleCount = Math.max(shownCount, selectedIndex + 1);
+  const visibleCount = isShowingAll ? places.length : Math.max(PLACES_SHOWN_AT_FIRST, selectedIndex + 1);
 
   return (
     <>
@@ -129,10 +127,10 @@ function PlacesList({
       {places.length > visibleCount && (
         <button
           type="button"
-          onClick={() => setShownCount(visibleCount + MORE_PLACES_PER_PRESS)}
+          onClick={() => setIsShowingAll(true)}
           className="min-h-11 w-full rounded-lg border border-stone-300 text-sm font-semibold text-stone-800 hover:bg-stone-100"
         >
-          {`Show more (${places.length - visibleCount} not shown)`}
+          {`Show all (${places.length})`}
         </button>
       )}
     </>
@@ -155,7 +153,7 @@ function countOf(count: number, noun: string): string {
 
 function placesSummary(state: PlacesState, units: DistanceUnits, stretch: PlacesStretch | null): string {
   const along = stretch ? `along ${stretch.label}` : "along the route";
-  if (state.places === null) return `Choose the kinds of place you'd like to see ${along}.`;
+  if (state.places === null) return "";
   if (state.isLoading && state.places.length === 0) return `Finding places ${along}…`;
   const where = `of the route${stretch ? ` ${along}` : ""}`;
   const within = `within ${formatRoundDistance(state.radiusM, units)} ${where}`;
@@ -173,10 +171,6 @@ function placesSummary(state: PlacesState, units: DistanceUnits, stretch: Places
   return parts.filter((part) => part !== null).join("; ");
 }
 
-/**
- * Places near the route, of the kinds someone switches on (none to start with, so opening a route looks nothing up),
- * listed by how far along the route they are. Picking one in the list marks it on the map, and the other way round.
- */
 /**
  * Which stretch of a very long route to see places along (placesStretchesOf): the US long trails are only looked up
  * a stretch at a time. Km marks in the list are along the chosen stage.
@@ -234,9 +228,12 @@ function PlacesLists({
   );
 }
 
+/**
+ * Places near the route, of the kinds chosen in settings (none to start with, so opening a route looks nothing up),
+ * listed by how far along the route they are. Picking one in the list marks it on the map, and the other way round.
+ */
 export function PlacesAlongRouteSection({
   state,
-  countries,
   stretches,
   stretch,
   onStretchChange,
@@ -244,8 +241,6 @@ export function PlacesAlongRouteSection({
   onSelectPlace,
 }: {
   state: PlacesState;
-  /** The route's countries, which decide the kinds of place it can have. */
-  countries: readonly string[];
   /** For a route too long to look up whole, its stretches and the one chosen; otherwise null. */
   stretches: readonly PlacesStretch[] | null;
   stretch: PlacesStretch | null;
@@ -257,9 +252,22 @@ export function PlacesAlongRouteSection({
 
   return (
     <section aria-label="Places along the route" className="space-y-3">
-      <h3 className="font-semibold text-stone-900">Places along the route</h3>
-      {stretches && stretch && <StretchChoice stretches={stretches} stretch={stretch} onChange={onStretchChange} />}
-      <PlaceFilters state={state} units={units} countries={countries} />
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-semibold text-stone-900">Places along the route</h3>
+        {state.shownCategories.size > 0 && (
+          <Link
+            to="/settings"
+            aria-label="Change the places shown"
+            className="flex min-h-11 items-center text-sm font-semibold text-accent-700 underline underline-offset-2 hover:text-accent-800"
+          >
+            Change
+          </Link>
+        )}
+      </div>
+      <ChosenPlaces state={state} units={units} />
+      {stretches && stretch && state.places !== null && (
+        <StretchChoice stretches={stretches} stretch={stretch} onChange={onStretchChange} />
+      )}
       <output aria-live="polite" className={`block text-sm text-stone-700 ${state.isLoading ? "opacity-60" : ""}`}>
         {placesSummary(state, units, stretch)}
       </output>

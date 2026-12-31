@@ -1,20 +1,16 @@
 import { useMemo, useState } from "react";
 
-import { DEFAULT_PLACES_RADIUS_M, lookupRadiusM, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
+import { lookupRadiusM, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 import type { PlacesStretch } from "./places-stretches";
-import { useRememberedPlaceCategories } from "./remembered-place-categories";
 import { usePlacesLookups } from "./use-places-lookups";
-
-/** The radius choices offered for places, in metres. */
-export const PLACES_RADIUS_CHOICES_M = [1000, DEFAULT_PLACES_RADIUS_M, 5000] as const;
+import { useSettings } from "./use-settings";
 
 export interface PlacesAlongRoute {
+  /** How far from the route places are shown (settings). */
   radiusM: number;
-  setRadiusM: (radiusM: number) => void;
-  /** The kinds of place switched on. None to start with: a route opens with just the route (PLAN A3.1). */
+  /** The kinds of place shown (settings): none until chosen, so a route opens with just the route (PLAN A3.1). */
   shownCategories: ReadonlySet<PlaceCategory>;
-  toggleCategory: (category: PlaceCategory) => void;
-  /** Places of the kinds switched on, in the order you reach them. Null while nothing is switched on. */
+  /** Places of the kinds shown, in the order you reach them. Null while none are chosen. */
   places: PlaceAlongRoute[] | null;
   isLoading: boolean;
 }
@@ -36,31 +32,36 @@ function stretchPlacesPath({ slug, stretchKm }: PlacesStretch, radiusM: number, 
 }
 
 /**
- * Switching kinds of place on and off, shared by the route page and the planner. Signed in, it starts with the kinds
- * the person last had on, and remembers each change for their account.
+ * Switching kinds of place on and off in the planner, starting with the kinds chosen in settings. A change here is for
+ * this plan alone.
  */
 export function useShownCategories() {
-  const remembered = useRememberedPlaceCategories();
-  const [shownCategories, setShownCategories] = useState<ReadonlySet<PlaceCategory>>(
-    () => new Set(remembered.categories),
-  );
+  const [{ placeCategories }] = useSettings();
+  const [shownCategories, setShownCategories] = useState<ReadonlySet<PlaceCategory>>(() => new Set(placeCategories));
   function toggleCategory(category: PlaceCategory) {
     const next = new Set(shownCategories);
     if (next.has(category)) next.delete(category);
     else next.add(category);
     setShownCategories(next);
-    remembered.remember([...next]);
   }
   return { shownCategories, toggleCategory };
 }
 
 /**
- * The places along a route, fetched on demand: one request per kind of place switched on (PLAN 1.14). Along a route
- * too long to look up whole, only along the chosen `stretch`.
+ * The places along a route of the kinds chosen in settings, fetched on demand: one request per kind (PLAN 1.14), of
+ * those `offeredCategories` the route can have. Along a route too long to look up whole, only along `stretch`.
  */
-export function usePlacesAlongRoute(slug: string, stretch: PlacesStretch | null = null): PlacesAlongRoute {
-  const [radiusM, setRadiusM] = useState<number>(DEFAULT_PLACES_RADIUS_M);
-  const { shownCategories, toggleCategory } = useShownCategories();
+export function usePlacesAlongRoute(
+  slug: string,
+  stretch: PlacesStretch | null,
+  offeredCategories: readonly PlaceCategory[],
+): PlacesAlongRoute {
+  const [{ placeCategories, placesRadiusM: radiusM }] = useSettings();
+  // Kinds of place the route can't have (shelters off the US trails) aren't looked up.
+  const shownCategories = useMemo(
+    () => new Set(placeCategories.filter((category) => offeredCategories.includes(category))),
+    [placeCategories, offeredCategories],
+  );
   const paths = useMemo(
     () =>
       [...shownCategories].map((category) =>
@@ -78,5 +79,5 @@ export function usePlacesAlongRoute(slug: string, stretch: PlacesStretch | null 
     [paths, placesFor],
   );
 
-  return { radiusM, setRadiusM, shownCategories, toggleCategory, places, isLoading };
+  return { radiusM, shownCategories, places, isLoading };
 }

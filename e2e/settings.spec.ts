@@ -88,3 +88,20 @@ test("what a device had chosen goes with the account when someone signs in, and 
   await signInAs(page, email);
   await expect(stats).toContainText("101.6 mi");
 });
+
+test("places chosen in settings are shown along every route, with a link back to change them", async ({ page }) => {
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Campsites", exact: true }).click();
+  await page.getByRole("button", { name: "Water", exact: true }).click();
+  await page.getByRole("group", { name: "Within" }).getByText("5 km", { exact: true }).click();
+
+  await page.goto("/routes/south-downs-way");
+  const places = page.getByRole("region", { name: "Places along the route" });
+  await expect(places).toContainText("Campsites, Water · within 5 km");
+  await expect(places.getByRole("list", { name: "Places along the route" })).toBeVisible({ timeout: 20_000 });
+  await page.goto("/routes/west-highland-way");
+  await expect(places).toContainText("Campsites, Water · within 5 km");
+
+  await places.getByRole("link", { name: "Change the places shown" }).click();
+  await expect(page.getByRole("button", { name: "Campsites", exact: true })).toHaveAttribute("aria-pressed", "true");
+});

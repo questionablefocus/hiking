@@ -1,16 +1,26 @@
 import { exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { textOf } from "./support/html";
+import { type CookieJar, fetchAs } from "./support/accounts";
+import { textOf, textsOf } from "./support/html";
 import { insertLongTrail, TRAIL_LON } from "./support/long-trail";
 import { fixturePlace, insertPlaces } from "./support/places";
+import { signedInHaving } from "./support/settings";
 
 /** Along the US long trails, shelters (the Appalachian Trail's lean-tos) and post offices are places too. */
 const TRAIL = { id: "osm:relation:990301", slug: "test-shelter-trail", name: "Test Shelter Trail" };
 
-async function placeKindsOn(slug: string): Promise<string> {
-  const html = await (await exports.default.fetch(`https://hiking.test/routes/${slug}`)).text();
-  return textOf(html, '[aria-label="Places along the route"] fieldset');
+/** The kinds of place the settings page offers. */
+async function placeKindsOffered(): Promise<string> {
+  const html = await (await exports.default.fetch("https://hiking.test/settings")).text();
+  return textOf(html, '[aria-labelledby="places-setting"] fieldset');
+}
+
+/** What a route page says about the places it shows. */
+async function placesShownOn(jar: CookieJar, slug: string): Promise<string> {
+  const html = await (await fetchAs(jar, `/routes/${slug}`)).text();
+  const [shown] = await textsOf(html, '[aria-label="Places along the route"] p');
+  return shown;
 }
 
 beforeAll(async () => {
@@ -28,8 +38,8 @@ beforeAll(async () => {
 });
 
 describe("kinds of place along a US trail", () => {
-  it("include shelters and post offices", async () => {
-    const kinds = await placeKindsOn(TRAIL.slug);
+  it("include shelters and post offices, which settings offer", async () => {
+    const kinds = await placeKindsOffered();
 
     expect(kinds).toContain("Shelters");
     expect(kinds).toContain("Post offices");
@@ -44,11 +54,10 @@ describe("kinds of place along a US trail", () => {
     expect(places.map((place) => place.name)).toEqual(["Springer Mountain Shelter"]);
   });
 
-  it("aren't offered on routes elsewhere", async () => {
-    const kinds = await placeKindsOn("south-downs-way");
+  it("are shown along the US trails, and not along routes elsewhere", async () => {
+    const jar = await signedInHaving("ada.shelters@example.com", { placeCategories: ["shelter", "campsite"] });
 
-    expect(kinds).toContain("Campsites");
-    expect(kinds).not.toContain("Shelters");
-    expect(kinds).not.toContain("Post offices");
+    expect(await placesShownOn(jar, TRAIL.slug)).toBe("Campsites, Shelters · within 2 km");
+    expect(await placesShownOn(jar, "south-downs-way")).toBe("Campsites · within 2 km");
   });
 });
