@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { evenDays } from "~/lib/trip-plan";
 
-import seedRoutes from "../fixtures/seed/routes/routes.json";
 import { CookieJar, fetchAs, signIn, type SignedIn } from "./support/accounts";
 import { textOf, textsOf } from "./support/html";
+import { seedRoute } from "./support/routes";
 import { SITE, withSettings } from "./support/site";
 
 const TOKEN_THAT_PASSES = "a-human";
-const southDownsWay = seedRoutes.find((route) => route.slug === "south-downs-way")!;
+const southDownsWay = seedRoute("south-downs-way");
 const ANONYMOUS = new CookieJar();
 
 /** A different made-up address per save, so the rate limit on saving never bites. */

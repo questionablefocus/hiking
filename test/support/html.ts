@@ -4,6 +4,7 @@ function readable(text: string): string {
   return text
     .replaceAll("<!-- -->", "")
     .replaceAll("&#x27;", "'")
+    .replaceAll("&apos;", "'")
     .replaceAll("&quot;", '"')
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
@@ -51,4 +52,9 @@ export async function attributesOf(html: string, selector: string, attribute: st
     .transform(new Response(html))
     .text();
   return values;
+}
+
+/** The `attribute` of the first element matching `selector`, or null if none matches. */
+export async function attributeOf(html: string, selector: string, attribute: string): Promise<string | null> {
+  return (await attributesOf(html, selector, attribute))[0] ?? null;
 }

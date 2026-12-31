@@ -1,8 +1,8 @@
-import { exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { insertLongTrail, metresAlongTrailAt, TRAIL_LON } from "./support/long-trail";
 import { fixturePlace, insertPlaces } from "./support/places";
+import { fetchFromSite } from "./support/site";
 
 /**
  * A lookup near one night's stop on a 4,000 km trail mustn't parse the trail's whole line and profile: that alone
@@ -17,7 +17,7 @@ interface PlacesAnswer {
 }
 
 async function placesOf(slug: string, query: string): Promise<{ status: number; body: PlacesAnswer }> {
-  const response = await exports.default.fetch(`https://hiking.test/api/routes/${slug}/places?${query}`);
+  const response = await fetchFromSite(`/api/routes/${slug}/places?${query}`);
   return { status: response.status, body: (await response.json()) as PlacesAnswer };
 }
 

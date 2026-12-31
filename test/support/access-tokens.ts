@@ -13,6 +13,8 @@ export interface TokenOptions {
   claims?: Record<string, unknown>;
   /** Signs with this key instead of the team's (a forgery), under the team's key ID. */
   signingKey?: CryptoKey;
+  /** Overrides the JWT header `kid` (e.g., to test an unknown signing key ID). */
+  kid?: string;
 }
 
 function base64Url(bytes: Uint8Array): string {
@@ -22,7 +24,7 @@ function base64Url(bytes: Uint8Array): string {
     .replace(/=+$/, "");
 }
 
-function base64UrlJson(value: unknown): string {
+export function base64UrlJson(value: unknown): string {
   return base64Url(new TextEncoder().encode(JSON.stringify(value)));
 }
 
@@ -45,8 +47,8 @@ export function nowInSeconds(): number {
 }
 
 /** A token as Access issues it for the test application: signed in as the admin for the next hour. */
-export async function accessToken({ claims = {}, signingKey }: TokenOptions = {}): Promise<string> {
-  const header = { alg: "RS256", kid: env.TEST_ACCESS_SIGNING_KEY_ID, typ: "JWT" };
+export async function accessToken({ claims = {}, signingKey, kid }: TokenOptions = {}): Promise<string> {
+  const header = { alg: "RS256", kid: kid ?? env.TEST_ACCESS_SIGNING_KEY_ID, typ: "JWT" };
   const payload = {
     aud: [env.ACCESS_AUD],
     iss: `https://${env.ACCESS_TEAM_DOMAIN}`,

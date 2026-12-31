@@ -1,104 +1,145 @@
-import { env, exports } from "cloudflare:workers";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
 
-import { DATA_VERSION_CACHE_KEY } from "~/lib/data-version.server";
-import { forgetCached } from "~/lib/edge-cache.server";
+import { CURRENT_BASEMAP_BUILD_KEY } from "~/lib/basemap-build";
 
 import { CookieJar, fetchAs, signIn } from "./support/accounts";
 import { submitAdminForm } from "./support/admin";
+import { expireDataVersionCache } from "./support/cache";
 import { attributesOf, textOf } from "./support/html";
+import { recordImportRun } from "./support/import-runs";
 import { insertBook } from "./support/route-books";
+import { fetchPage, settingsForEveryTest } from "./support/site";
 
-beforeAll(() => {
-  // The Worker tests run with the page cache off (vitest.config.ts); these are the cache's own.
-  Object.assign(env, { PAGE_CACHE: "on" });
-});
+// The Worker tests run with the page cache off (vitest.config.ts); these are the cache's own.
+settingsForEveryTest({ PAGE_CACHE: "on" });
 
-afterAll(() => {
-  Object.assign(env, { PAGE_CACHE: "off" });
-});
-
-async function fetchPage(path: string) {
-  const response = await exports.default.fetch(`https://hiking.test${path}`);
-  return { response, body: await response.text(), cache: response.headers.get("X-Page-Cache") };
-}
-
-/** What a data centre sees once its minute-long hold on the data version runs out. */
-async function afterTheDataVersionIsReadAgain() {
-  await forgetCached(DATA_VERSION_CACHE_KEY);
+async function fetchCachedPage(path: string) {
+  const { response, html } = await fetchPage(path);
+  return { response, body: html, cache: response.headers.get("X-Page-Cache") };
 }
 
 describe("pages served from the edge cache", () => {
-  it("renders a page once, then serves the same page from the cache, with its own Cache-Control", async () => {
-    const first = await fetchPage("/routes/south-downs-way");
-    const second = await fetchPage("/routes/south-downs-way");
+  it("renders a page once, then serves the same page from the cache, with its own Cache-Control and no internal headers", async () => {
+    const first = await fetchCachedPage("/routes/south-downs-way");
+    const second = await fetchCachedPage("/routes/south-downs-way");
 
     expect(first.cache).toBe("miss");
     expect(second.cache).toBe("hit");
     expect(second.body).toBe(first.body);
     expect(second.response.headers.get("Cache-Control")).toBe(first.response.headers.get("Cache-Control"));
+    expect(first.response.headers.get("X-Page-Cache-Control")).toBeNull();
+    expect(second.response.headers.get("X-Page-Cache-Control")).toBeNull();
   });
 
   it("keeps allowlisted query parameters apart while ignoring tracking parameters and parameter order", async () => {
-    await fetchPage("/?q=south&network=national");
+    await fetchCachedPage("/?q=south&network=national");
 
-    expect((await fetchPage("/?q=great")).cache).toBe("miss");
-    expect((await fetchPage("/?network=national&q=south&utm_source=newsletter")).cache).toBe("hit");
+    expect((await fetchCachedPage("/?q=great")).cache).toBe("miss");
+    expect((await fetchCachedPage("/?network=national&q=south&utm_source=newsletter")).cache).toBe("hit");
 
-    await fetchPage("/routes/west-highland-way");
-    expect((await fetchPage("/routes/west-highland-way?utm_medium=share&fbclid=abc")).cache).toBe("hit");
-    expect((await fetchPage("/routes/west-highland-way?basemap=protomaps")).cache).toBe("miss");
+    await fetchCachedPage("/routes/west-highland-way");
+    expect((await fetchCachedPage("/routes/west-highland-way?utm_medium=share&fbclid=abc")).cache).toBe("hit");
+    expect((await fetchCachedPage("/routes/west-highland-way?basemap=protomaps")).cache).toBe("miss");
   });
 
-  it("renders afresh once a new import has run", async () => {
-    await fetchPage("/data");
-    expect((await fetchPage("/data")).cache).toBe("hit");
+  it("renders afresh once a new routes or places import has run", async () => {
+    await fetchCachedPage("/data");
+    expect((await fetchCachedPage("/data")).cache).toBe("hit");
 
-    await env.CORE_DB.prepare(
-      `INSERT INTO import_runs (dataset, source, source_timestamp, started_at, finished_at, row_count, status)
-       VALUES ('routes', 'test', NULL, '2027-01-04T05:00:00Z', '2027-01-04T05:10:00Z', 1, 'succeeded')`,
-    ).run();
-    await afterTheDataVersionIsReadAgain();
+    await recordImportRun(env.CORE_DB, {
+      dataset: "routes",
+      source: "test",
+      startedAt: "2027-01-04T05:00:00Z",
+      finishedAt: "2027-01-04T05:10:00Z",
+      rowCount: 1,
+    });
+    await expireDataVersionCache();
 
-    expect((await fetchPage("/data")).cache).toBe("miss");
+    expect((await fetchCachedPage("/data")).cache).toBe("miss");
+    expect((await fetchCachedPage("/data")).cache).toBe("hit");
+
+    await recordImportRun(env.PLACES_GB_DB, {
+      dataset: "places",
+      source: "test",
+      startedAt: "2027-01-05T05:00:00Z",
+      finishedAt: "2027-01-05T05:10:00Z",
+      rowCount: 1,
+    });
+    await expireDataVersionCache();
+
+    expect((await fetchCachedPage("/data")).cache).toBe("miss");
   });
 
   it("renders afresh once the browsing overview has been replaced", async () => {
-    await fetchPage("/?q=pennine");
-    expect((await fetchPage("/?q=pennine")).cache).toBe("hit");
+    const originalPointer = await (await env.ASSETS_BUCKET.get("overview/current.json"))!.text();
+    try {
+      await fetchCachedPage("/?q=pennine");
+      expect((await fetchCachedPage("/?q=pennine")).cache).toBe("hit");
 
-    const pointer = await (await env.ASSETS_BUCKET.get("overview/current.json"))!.text();
-    await env.ASSETS_BUCKET.put("overview/current.json", pointer.replace("}", ',"replacedBy":"a test"}'));
-    await afterTheDataVersionIsReadAgain();
+      const parsed = JSON.parse(originalPointer) as Record<string, unknown>;
+      await env.ASSETS_BUCKET.put("overview/current.json", JSON.stringify({ ...parsed, replacedBy: "a test" }));
+      await expireDataVersionCache();
 
-    expect((await fetchPage("/?q=pennine")).cache).toBe("miss");
+      expect((await fetchCachedPage("/?q=pennine")).cache).toBe("miss");
+    } finally {
+      await env.ASSETS_BUCKET.put("overview/current.json", originalPointer);
+      await expireDataVersionCache();
+    }
+  });
+
+  it("renders afresh once the published basemap build changes", async () => {
+    const originalBasemap = await env.ASSETS_BUCKET.get(CURRENT_BASEMAP_BUILD_KEY);
+    const originalBasemapText = originalBasemap ? await originalBasemap.text() : null;
+    try {
+      await fetchCachedPage("/data?basemap=protomaps");
+      expect((await fetchCachedPage("/data?basemap=protomaps")).cache).toBe("hit");
+
+      await env.ASSETS_BUCKET.put(
+        CURRENT_BASEMAP_BUILD_KEY,
+        JSON.stringify({
+          build: "20270106",
+          archiveKey: "basemap/uk-20270106.pmtiles",
+          archiveBytes: 1,
+          assetsCommit: "abc",
+        }),
+      );
+      await expireDataVersionCache();
+
+      expect((await fetchCachedPage("/data?basemap=protomaps")).cache).toBe("miss");
+    } finally {
+      if (originalBasemapText === null) await env.ASSETS_BUCKET.delete(CURRENT_BASEMAP_BUILD_KEY);
+      else await env.ASSETS_BUCKET.put(CURRENT_BASEMAP_BUILD_KEY, originalBasemapText);
+      await expireDataVersionCache();
+    }
   });
 
   it("renders a route book afresh once any book has been edited, and drops a deleted book's page", async () => {
     const bookId = await insertBook({ slug: "cached-book", title: "Before the edit" });
-    await fetchPage("/books/cached-book");
-    expect((await fetchPage("/books/cached-book")).cache).toBe("hit");
+    await expireDataVersionCache();
+    await fetchCachedPage("/books/cached-book");
+    expect((await fetchCachedPage("/books/cached-book")).cache).toBe("hit");
 
     await env.CORE_DB.prepare("UPDATE route_books SET title = 'After the edit', updated_at = ? WHERE id = ?")
       .bind("2026-12-30T18:00:00.000Z", bookId)
       .run();
-    await afterTheDataVersionIsReadAgain();
-    const edited = await fetchPage("/books/cached-book");
+    await expireDataVersionCache();
+    const edited = await fetchCachedPage("/books/cached-book");
 
     expect(edited.cache).toBe("miss");
     expect(edited.body).toContain("After the edit");
 
     await env.CORE_DB.prepare("DELETE FROM route_books WHERE id = ?").bind(bookId).run();
-    await afterTheDataVersionIsReadAgain();
+    await expireDataVersionCache();
 
-    expect((await fetchPage("/books/cached-book")).response.status).toBe(404);
+    expect((await fetchCachedPage("/books/cached-book")).response.status).toBe(404);
   });
 
   it("shows a book published in the admin on /books straight away, in the admin's own data centre", async () => {
     const bookId = await insertBook({ slug: "just-published", title: "Just published", status: "draft" });
-    await afterTheDataVersionIsReadAgain();
-    await fetchPage("/books");
-    expect((await fetchPage("/books")).cache).toBe("hit");
+    await expireDataVersionCache();
+    await fetchCachedPage("/books");
+    expect((await fetchCachedPage("/books")).cache).toBe("hit");
 
     await submitAdminForm(`/admin/books/${bookId}`, {
       intent: "save",
@@ -106,15 +147,15 @@ describe("pages served from the edge cache", () => {
       slug: "just-published",
       status: "published",
     });
-    const books = await fetchPage("/books");
+    const books = await fetchCachedPage("/books");
 
     expect(books.cache).toBe("miss");
     expect(books.body).toContain("Just published");
   });
 
   it("never sends a visitor's sign-in back to the address of whoever filled the cache", async () => {
-    const firstVisit = await fetchPage("/routes/pennine-way?utm_source=someone-else");
-    const nextVisit = await fetchPage("/routes/pennine-way");
+    const firstVisit = await fetchCachedPage("/routes/pennine-way?utm_source=someone-else");
+    const nextVisit = await fetchCachedPage("/routes/pennine-way");
 
     expect(firstVisit.cache).toBe("miss");
     expect(nextVisit.cache).toBe("hit");
@@ -123,12 +164,30 @@ describe("pages served from the edge cache", () => {
     ]);
   });
 
-  it("never caches the API (regardless of case), or a page that isn't found", async () => {
-    expect((await fetchPage("/api/routes")).cache).toBeNull();
-    expect((await fetchPage("/API/routes")).cache).toBeNull();
-    await fetchPage("/routes/no-such-route");
+  it("never caches the API (regardless of case), client .data requests, /tiles/*, no-store pages, or 404s", async () => {
+    expect((await fetchCachedPage("/api/routes")).cache).toBeNull();
+    expect((await fetchCachedPage("/API/routes")).cache).toBeNull();
+    expect((await fetchCachedPage("/books.data")).cache).toBeNull();
+    expect((await fetchCachedPage("/tiles/basemap.json")).cache).toBeNull();
 
-    const notFound = await fetchPage("/routes/no-such-route");
+    // A 200 HTML page with Cache-Control: no-store (such as the home page when the overview is absent) is never cached.
+    const originalPointer = await (await env.ASSETS_BUCKET.get("overview/current.json"))!.text();
+    try {
+      await env.ASSETS_BUCKET.delete("overview/current.json");
+      await expireDataVersionCache();
+      const firstNoStore = await fetchCachedPage("/");
+      const secondNoStore = await fetchCachedPage("/");
+      expect(firstNoStore.response.status).toBe(200);
+      expect(firstNoStore.response.headers.get("Cache-Control")).toBe("no-store");
+      expect(firstNoStore.cache).toBeNull();
+      expect(secondNoStore.cache).toBeNull();
+    } finally {
+      await env.ASSETS_BUCKET.put("overview/current.json", originalPointer);
+      await expireDataVersionCache();
+    }
+
+    await fetchCachedPage("/routes/no-such-route");
+    const notFound = await fetchCachedPage("/routes/no-such-route");
     expect(notFound.response.status).toBe(404);
     expect(notFound.cache).toBeNull();
   });
@@ -138,8 +197,8 @@ describe("pages for signed-in people", () => {
   const ANONYMOUS = new CookieJar();
 
   it("never serves a signed-in person a signed-out page kept in the cache", async () => {
-    await fetchPage("/books?for=everyone");
-    expect((await fetchPage("/books?for=everyone")).cache).toBe("hit");
+    await fetchCachedPage("/books?for=everyone");
+    expect((await fetchCachedPage("/books?for=everyone")).cache).toBe("hit");
     const { jar } = await signIn();
 
     const signedInPage = await fetchAs(jar, "/books?for=everyone");
@@ -150,7 +209,7 @@ describe("pages for signed-in people", () => {
 
   it("never keeps a signed-in person's page for anyone else, nor lets browsers keep it", async () => {
     await insertBook({ slug: "signed-in-uncached-book", title: "Signed-in uncached book" });
-    await afterTheDataVersionIsReadAgain();
+    await expireDataVersionCache();
     const { jar } = await signIn();
     const signedInPage = await fetchAs(jar, "/books/signed-in-uncached-book");
     await signedInPage.text();

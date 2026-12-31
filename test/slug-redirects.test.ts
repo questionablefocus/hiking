@@ -1,7 +1,8 @@
-import { env, exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { seedRoute } from "./support/routes";
+import { seedRouteId } from "./support/routes";
+import { fetchWithoutFollowing, SITE } from "./support/site";
 
 async function recordOldSlug(oldSlug: string, routeId: string) {
   await env.CORE_DB.prepare(
@@ -11,39 +12,42 @@ async function recordOldSlug(oldSlug: string, routeId: string) {
     .run();
 }
 
-function fetchWithoutFollowing(path: string) {
-  return exports.default.fetch(`https://hiking.test${path}`, { redirect: "manual" });
-}
+afterEach(async () => {
+  await env.CORE_DB.exec("DELETE FROM route_slug_aliases");
+});
 
 describe("a route renamed in OpenStreetMap", () => {
-  it("redirects its old page address permanently to the new one, keeping the query string", async () => {
-    await recordOldSlug("west-highland-way-old-name", seedRoute("west-highland-way").id);
+  it("redirects its old page and planner addresses permanently to the new one, keeping the query string", async () => {
+    await recordOldSlug("west-highland-way-old-name", seedRouteId("west-highland-way"));
 
-    const response = await fetchWithoutFollowing("/routes/west-highland-way-old-name?from=share");
+    const page = await fetchWithoutFollowing("/routes/west-highland-way-old-name?from=share");
+    expect(page.status).toBe(301);
+    expect(page.headers.get("location")).toBe(`${SITE}/routes/west-highland-way?from=share`);
 
-    expect(response.status).toBe(301);
-    expect(response.headers.get("location")).toBe("https://hiking.test/routes/west-highland-way?from=share");
+    const planner = await fetchWithoutFollowing("/routes/west-highland-way-old-name/plan?from=abc");
+    expect(planner.status).toBe(301);
+    expect(planner.headers.get("location")).toBe(`${SITE}/routes/west-highland-way/plan?from=abc`);
   });
 
-  it.each(["", "/geometry", "/profile", "/gpx"])(
+  it.each(["", "/geometry", "/profile", "/gpx", "/places?radius=2000&categories=campsite"])(
     "redirects the API at the old slug (%s) to the same resource under the new slug",
     async (resource) => {
-      await recordOldSlug("south-downs-way-old-name", seedRoute("south-downs-way").id);
+      await recordOldSlug("south-downs-way-old-name", seedRouteId("south-downs-way"));
 
       const response = await fetchWithoutFollowing(`/api/routes/south-downs-way-old-name${resource}`);
 
       expect(response.status).toBe(301);
-      expect(response.headers.get("location")).toBe(`https://hiking.test/api/routes/south-downs-way${resource}`);
+      expect(response.headers.get("location")).toBe(`${SITE}/api/routes/south-downs-way${resource}`);
     },
   );
 
   it("redirects case-insensitive /Routes/ addresses permanently to the new slug", async () => {
-    await recordOldSlug("west-highland-way-old-name", seedRoute("west-highland-way").id);
+    await recordOldSlug("west-highland-way-old-name", seedRouteId("west-highland-way"));
 
     const response = await fetchWithoutFollowing("/Routes/west-highland-way-old-name?from=share");
 
     expect(response.status).toBe(301);
-    expect(response.headers.get("location")).toBe("https://hiking.test/Routes/west-highland-way?from=share");
+    expect(response.headers.get("location")).toBe(`${SITE}/Routes/west-highland-way?from=share`);
   });
 
   it("is not found once the route it pointed at has left the import, with no-store on API 404s", async () => {

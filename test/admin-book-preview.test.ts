@@ -1,10 +1,10 @@
-import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { adminPage } from "./support/admin";
 import { textOf, textsOf } from "./support/html";
 import { insertBook } from "./support/route-books";
-import { seedRoute } from "./support/routes";
+import { seedRouteId } from "./support/routes";
+import { fetchFromSite } from "./support/site";
 
 describe("previewing a route book in the admin", () => {
   it("shows a draft as its public page would, saying how many routes are left out", async () => {
@@ -14,7 +14,7 @@ describe("previewing a route book in the admin", () => {
       area: "England",
       status: "draft",
       intro: "Coming soon.",
-      routes: [{ id: seedRoute("cotswold-way").id, note: "Honey-coloured villages." }, { id: "osm:relation:1" }],
+      routes: [{ id: seedRouteId("cotswold-way"), note: "Honey-coloured villages." }, { id: "osm:relation:1" }],
     });
 
     const { response, html } = await adminPage(`/admin/books/${bookId}/preview`);
@@ -29,14 +29,14 @@ describe("previewing a route book in the admin", () => {
     expect(await textsOf(html, '[aria-label="Routes in this book"] > li')).toEqual([
       expect.stringMatching(/^Cotswold Way .* Honey-coloured villages\.$/),
     ]);
-    expect((await exports.default.fetch("https://hiking.test/books/draft-preview")).status).toBe(404);
+    expect((await fetchFromSite("/books/draft-preview")).status).toBe(404);
   });
 
   it("is linked from the book's editor, and refused without Cloudflare Access's sign-in", async () => {
     const bookId = await insertBook({ slug: "linked-preview", title: "Linked preview", status: "draft" });
 
     const editor = await adminPage(`/admin/books/${bookId}`);
-    const signedOut = await exports.default.fetch(`https://hiking.test/admin/books/${bookId}/preview`);
+    const signedOut = await fetchFromSite(`/admin/books/${bookId}/preview`);
 
     expect(editor.html).toContain(`href="/admin/books/${bookId}/preview"`);
     expect(signedOut.status).toBe(403);

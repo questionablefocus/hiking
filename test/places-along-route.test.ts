@@ -1,11 +1,13 @@
-import { env, exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { IMPORT_VERSION_CACHE_KEY } from "~/lib/data-version.server";
-import { forgetCached } from "~/lib/edge-cache.server";
 import type { PlaceAlongRoute } from "~/lib/place-data";
 
+import { expireImportVersionCache } from "./support/cache";
+import { recordImportRun } from "./support/import-runs";
 import { fixturePlace, insertPlaces } from "./support/places";
+import { insertRoutes, seedRoute } from "./support/routes";
+import { fetchFromSite } from "./support/site";
 
 const YHA_TRULEIGH_HILL = "osm:way:365077500";
 /** About 3 km north of the South Downs Way at Truleigh Hill. */
@@ -16,26 +18,53 @@ const THREE_KM_OFF_THE_DOWNS = fixturePlace({
   lon: -0.2666,
 });
 
+const FIXTURE_PLACE_IDS = [
+  THREE_KM_OFF_THE_DOWNS.id,
+  "osm:node:900002",
+  "osm:node:900011",
+  "osm:node:900012",
+  "osm:node:900013",
+  "osm:node:900014",
+];
+
 /** A campsite for one test, where THREE_KM_OFF_THE_DOWNS is. */
 function campsiteOffTheDowns(id: string, fields: Record<string, string | null>) {
   return fixturePlace({ ...THREE_KM_OFF_THE_DOWNS, id, ...fields });
 }
 
+interface PlacesApiResponse {
+  places: PlaceAlongRoute[];
+  radiusM: number;
+  nearKm: number | null;
+  stretchKm: [number, number] | null;
+  error?: string;
+}
+
 async function placesAlong(slug: string, query = "") {
-  const response = await exports.default.fetch(`https://hiking.test/api/routes/${slug}/places?${query}`);
-  const body = await response.json<{ places: PlaceAlongRoute[]; radiusM: number; error?: string }>();
+  const response = await fetchFromSite(`/api/routes/${slug}/places?${query}`);
+  const body = await response.json<PlacesApiResponse>();
   return { response, body, places: body.places };
 }
 
-async function recordPlacesImport(finishedAt: string) {
-  await env.PLACES_GB_DB.prepare(
-    `INSERT INTO import_runs (dataset, source, source_timestamp, started_at, finished_at, row_count, status)
-     VALUES ('places', 'geofabrik:europe/united-kingdom', NULL, ?, ?, 1, 'succeeded')`,
-  )
-    .bind(finishedAt, finishedAt)
-    .run();
-  await forgetCached(IMPORT_VERSION_CACHE_KEY);
+let importCounter = 0;
+
+async function recordPlacesImport(finishedAt?: string) {
+  importCounter += 1;
+  const timestamp = finishedAt ?? `2026-12-29T06:00:${String(importCounter).padStart(2, "0")}Z`;
+  await recordImportRun(env.PLACES_GB_DB, { dataset: "places", finishedAt: timestamp, rowCount: 1 });
+  await expireImportVersionCache();
 }
+
+beforeEach(async () => {
+  await recordPlacesImport();
+});
+
+afterEach(async () => {
+  await insertRoutes([seedRoute("south-downs-way")]);
+  await env.PLACES_GB_DB.prepare(`DELETE FROM places WHERE id IN (${FIXTURE_PLACE_IDS.map(() => "?").join(", ")})`)
+    .bind(...FIXTURE_PLACE_IDS)
+    .run();
+});
 
 describe("GET /api/routes/:slug/places", () => {
   it("lists the places to stay near the South Downs Way in the order you reach them, including YHA Truleigh Hill", async () => {
@@ -70,7 +99,7 @@ describe("GET /api/routes/:slug/places", () => {
     await env.CORE_DB.prepare(
       `UPDATE routes SET countries = '["gb","es","fr","de"]' WHERE slug = 'south-downs-way'`,
     ).run();
-    await recordPlacesImport("2026-12-29T04:00:00Z");
+    await recordPlacesImport();
 
     const crossBorder = (await placesAlong("south-downs-way", "categories=hostel&radius=1000")).places;
 
@@ -121,7 +150,6 @@ describe("GET /api/routes/:slug/places", () => {
       }),
     ]);
 
-    await recordPlacesImport("2026-12-29T04:30:00Z");
     const { places } = await placesAlong("south-downs-way", "categories=campsite&radius=5000");
     const labelOf = (id: string) => places.find((place) => place.id === id)?.unnamedLabel;
 
@@ -135,7 +163,7 @@ describe("GET /api/routes/:slug/places", () => {
     const before = (await placesAlong("south-downs-way", "categories=bothy&radius=5000")).places;
     await insertPlaces([{ ...THREE_KM_OFF_THE_DOWNS, id: "osm:node:900002", category: "bothy" }]);
     const cached = (await placesAlong("south-downs-way", "categories=bothy&radius=5000")).places;
-    await recordPlacesImport("2026-12-29T05:00:00Z");
+    await recordPlacesImport();
     const afterImport = (await placesAlong("south-downs-way", "categories=bothy&radius=5000")).places;
 
     expect(cached).toEqual(before);
@@ -145,7 +173,7 @@ describe("GET /api/routes/:slug/places", () => {
   it("can look only around one point on the route, such as a night's stop", async () => {
     const { body, places } = await placesAlong("south-downs-way", "categories=hostel,campsite&near=101.8");
 
-    expect((body as unknown as { nearKm: number }).nearKm).toBe(102);
+    expect(body.nearKm).toBe(102);
     expect(places.map((place) => place.id)).toContain(YHA_TRULEIGH_HILL);
     expect(places.length).toBeGreaterThan(0);
     for (const place of places) {
@@ -157,7 +185,7 @@ describe("GET /api/routes/:slug/places", () => {
   it("clamps an out-of-range near km mark to the end of the route and handles out-of-range stretches cleanly", async () => {
     const nearPastEnd = await placesAlong("south-downs-way", "categories=hostel&near=500");
     expect(nearPastEnd.response.status).toBe(200);
-    expect((nearPastEnd.body as unknown as { nearKm: number }).nearKm).toBe(163.5);
+    expect(nearPastEnd.body.nearKm).toBe(163.5);
 
     const stretchPastEnd = await placesAlong("south-downs-way", "categories=hostel&from=500&to=600");
     expect(stretchPastEnd.response.status).toBe(200);
@@ -168,7 +196,7 @@ describe("GET /api/routes/:slug/places", () => {
     const { response, body } = await placesAlong("south-downs-way", "categories=hostel&near=%20");
 
     expect(response.status).toBe(200);
-    expect((body as unknown as { nearKm: number | null }).nearKm).toBeNull();
+    expect(body.nearKm).toBeNull();
   });
 
   it.each([
@@ -198,17 +226,13 @@ describe("GET /api/routes/:slug/places", () => {
 
 describe("resupply further off the route", () => {
   it("shops and post offices can be looked up as far as 20 km away", async () => {
-    const response = await exports.default.fetch(
-      "https://hiking.test/api/routes/south-downs-way/places?radius=20000&categories=shop,post_office",
-    );
+    const response = await fetchFromSite("/api/routes/south-downs-way/places?radius=20000&categories=shop,post_office");
 
     expect(response.status).toBe(200);
   });
 
   it("other kinds of place only as far as 5 km", async () => {
-    const response = await exports.default.fetch(
-      "https://hiking.test/api/routes/south-downs-way/places?radius=20000&categories=shop,campsite",
-    );
+    const response = await fetchFromSite("/api/routes/south-downs-way/places?radius=20000&categories=shop,campsite");
 
     expect(response.status).toBe(400);
   });
