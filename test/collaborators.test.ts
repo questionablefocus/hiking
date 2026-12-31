@@ -170,14 +170,12 @@ describe("inviting people to edit a plan", () => {
     const id = await savePlanAs(owner);
     await joinBy(friend, await makeInviteLink(owner, id));
 
-    for (const jar of [friend.jar, stranger.jar]) {
-      // oxlint-disable-next-line no-await-in-loop -- each person in turn
-      expect((await postTo(jar, `/plans/${id}`, { intent: "invite-on" })).status).toBe(403);
-      // oxlint-disable-next-line no-await-in-loop -- each person in turn
-      expect(
-        (await postTo(jar, `/plans/${id}`, { intent: "remove", person: "1", joined: new Date().toISOString() })).status,
-      ).toBe(403);
-    }
+    const attempts = [friend.jar, stranger.jar].flatMap((jar) => [
+      postTo(jar, `/plans/${id}`, { intent: "invite-on" }),
+      postTo(jar, `/plans/${id}`, { intent: "remove", person: "1", joined: new Date().toISOString() }),
+    ]);
+
+    expect((await Promise.all(attempts)).map((response) => response.status)).toEqual([403, 403, 403, 403]);
     expect((await page(friend.jar, `/plans/${id}`)).text).not.toContain("Invite people to edit");
   });
 });
