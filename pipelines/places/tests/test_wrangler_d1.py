@@ -58,6 +58,43 @@ def test_a_query_returns_its_rows(wrangler_prints):
     ]
 
 
+def test_a_read_only_query_retries_transient_wrangler_failures_with_backoff(monkeypatch):
+    waits: list[float] = []
+    attempts = 0
+
+    def flaky_run(command, **options):
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            return subprocess.CompletedProcess(command, returncode=1, stdout="", stderr="network error")
+        stdout = '[{"results": [{"id": "osm:node:1"}], "success": true}]'
+        return subprocess.CompletedProcess(command, returncode=0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(subprocess, "run", flaky_run)
+    monkeypatch.setattr("hiking_places.http_fetch.time.sleep", waits.append)
+
+    rows = WranglerD1("hiking-places-gb", remote=True).query("SELECT id FROM places")
+
+    assert rows == [{"id": "osm:node:1"}]
+    assert attempts == 3
+    assert waits == [5, 10]
+
+
+def test_a_file_write_is_not_retried_on_failure(monkeypatch, tmp_path):
+    attempts = 0
+
+    def failing_run(command, **options):
+        nonlocal attempts
+        attempts += 1
+        return subprocess.CompletedProcess(command, returncode=1, stdout="", stderr="write failed")
+
+    monkeypatch.setattr(subprocess, "run", failing_run)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        WranglerD1("hiking-places-gb", remote=True).execute_file(tmp_path / "changes-001.sql")
+    assert attempts == 1
+
+
 def test_the_uk_extract_is_downloaded_from_its_region_folder():
     assert extract_url("europe/united-kingdom") == (
         "https://download.geofabrik.de/europe/united-kingdom/united-kingdom-latest.osm.pbf"

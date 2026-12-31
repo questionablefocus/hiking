@@ -43,6 +43,11 @@ def main() -> None:
     parser.add_argument(
         "--dry-run", action="store_true", help="read the live data and report the changes, write nothing"
     )
+    parser.add_argument(
+        "--allow-shrink",
+        action="store_true",
+        help="load a run even if it deletes over 20%% of a country's live routes",
+    )
     arguments = parser.parse_args()
 
     discover = not (arguments.configured_only or arguments.target == "seed")
@@ -59,7 +64,12 @@ def main() -> None:
         output.rows, output.objects, files.objects_root, output.provenance, config.countries, output.merged_into
     )
     batch = publish(
-        TARGETS[arguments.target], run, work_dir, max_rows_written=arguments.max_rows_written, dry_run=arguments.dry_run
+        TARGETS[arguments.target],
+        run,
+        work_dir,
+        max_rows_written=arguments.max_rows_written,
+        allow_shrink=arguments.allow_shrink,
+        dry_run=arguments.dry_run,
     )
     outcome = "Dry run, nothing written" if arguments.dry_run else f"Import {batch.status}"
     print(f"{outcome}: {len(output.rows)} rows in the run ({arguments.target})")

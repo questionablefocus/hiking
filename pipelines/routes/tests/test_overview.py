@@ -3,30 +3,24 @@
 import json
 from dataclasses import replace
 
+from hiking_routes import publish as publishing
 from hiking_routes.overview import (
+    CURRENT_OVERVIEW_KEY,
     ROUTE_BROWSING_CONFIG,
     OverviewEntries,
-    OverviewKeys,
-    OverviewPointer,
     build_overview,
-    next_pointer,
-    part_name,
-    walking_seconds,
 )
+from hiking_routes.publish import RunToPublish
 
+from .dem_fixtures import write_dem
+from .run_fixtures import build_test_run, osm_for_test_way, rename_relation
 from .seed_data import SEED_ROWS, seed_object, seed_objects
-
-
-def test_walking_time_is_worked_out_as_the_app_does_it():
-    south_downs_way = next(row for row in SEED_ROWS if row.slug == "south-downs-way")
-
-    seconds = walking_seconds(json.loads(seed_object(south_downs_way.profile_key)))
-
-    assert round(seconds / 3600, 1) == 35.8  # as test/routes-api.test.ts expects of the app
+from .test_publish import FakeCloudflare
 
 
 def test_the_overview_lists_each_main_route_with_what_the_home_page_filters_by():
-    summaries = json.loads(build_overview(SEED_ROWS, seed_objects()).routes.body)
+    overview = build_overview(SEED_ROWS, seed_objects())
+    summaries = json.loads(overview.routes.body)
 
     assert len(summaries) == 9
     south_downs_way = next(summary for summary in summaries if summary["slug"] == "south-downs-way")
@@ -35,11 +29,12 @@ def test_the_overview_lists_each_main_route_with_what_the_home_page_filters_by()
     assert south_downs_way["countries"] == ["gb"]
     assert south_downs_way["roundtrip"] is False
     assert len(south_downs_way["bbox"]) == 4
+    # Walking time matches app/lib/walking-time.ts (test/routes-api.test.ts).
     assert round(south_downs_way["walkingSeconds"] / 3600, 1) == 35.8
 
 
 def test_main_routes_shorter_than_8_km_are_not_browsed():
-    config = json.loads((ROUTE_BROWSING_CONFIG).read_text())
+    config = json.loads(ROUTE_BROWSING_CONFIG.read_text())
 
     assert config["shortestListedMainRouteKm"] == 8
 
@@ -88,7 +83,7 @@ def test_another_runs_short_routes_are_left_out_of_the_overview_too(shortest_len
     assert "short-camino-link" not in slugs and "short-camino-link" not in line_slugs
 
 
-def test_each_main_route_lists_the_names_of_its_parts_so_a_search_for_a_section_finds_it():
+def test_each_main_route_lists_its_parts_without_repeating_the_main_routes_name():
     overview = build_overview(SEED_ROWS, seed_objects())
     summaries = {summary["slug"]: summary for summary in json.loads(overview.routes.body)}
 
@@ -97,11 +92,21 @@ def test_each_main_route_lists_the_names_of_its_parts_so_a_search_for_a_section_
     assert "High Route to Fort William" in west_highland_way  # then variants
     assert summaries["hadrians-wall-path"]["partNames"] == []
 
-
-def test_a_part_is_named_without_its_main_routes_name_in_front():
-    assert part_name("Capital Ring (Section 03)", "Capital Ring") == "Section 03"
-    assert part_name("1066 Country Walk - Hastings Link", "1066 Country Walk") == "Hastings Link"
-    assert part_name("Pembrokeshire Coast Path", "Wales Coast Path") == "Pembrokeshire Coast Path"
+    # Part names prefixed by dash or distinct from the main route name are stripped or kept cleanly.
+    whw_main = next(row for row in SEED_ROWS if row.slug == "west-highland-way")
+    whw_stages = [row for row in SEED_ROWS if row.parent_id == whw_main.id and row.kind == "stage"]
+    renamed = [
+        replace(row, name="West Highland Way - First Leg")
+        if row is whw_stages[0]
+        else replace(row, name="Independent Section Name")
+        if row is whw_stages[1]
+        else row
+        for row in SEED_ROWS
+    ]
+    renamed_summaries = {
+        summary["slug"]: summary for summary in json.loads(build_overview(renamed, seed_objects()).routes.body)
+    }
+    assert renamed_summaries["west-highland-way"]["partNames"][:2] == ["First Leg", "Independent Section Name"]
 
 
 def test_each_line_is_simplified_to_about_50_m_and_rounded_to_4_decimal_places():
@@ -120,38 +125,11 @@ def test_the_same_routes_make_the_same_overview_keys():
     first = build_overview(SEED_ROWS, seed_objects())
     second = build_overview(list(reversed(SEED_ROWS)), seed_objects())
 
-    assert (first.routes.key, first.lines.key) == (second.routes.key, second.lines.key)
-
-
-def test_an_overview_that_is_current_already_writes_no_pointer_and_deletes_nothing():
-    current = OverviewPointer(OverviewKeys("r1", "l1"), OverviewKeys("r0", "l0"))
-
-    assert next_pointer(current, OverviewKeys("r1", "l1")) == (None, set())
-
-
-def test_a_new_overview_keeps_the_one_it_replaces_and_deletes_only_files_neither_uses():
-    first, _ = next_pointer(None, OverviewKeys("r0", "l0"))
-    renamed, deleted_after_rename = next_pointer(first, OverviewKeys("r1", "l0"))  # only the summaries changed
-    redrawn, deleted_after_redraw = next_pointer(renamed, OverviewKeys("r2", "l1"))  # then the lines changed
-
-    assert deleted_after_rename == set()
-    assert redrawn == OverviewPointer(OverviewKeys("r2", "l1"), previous=OverviewKeys("r1", "l0"))
-    assert deleted_after_redraw == {"r0"}  # l0 is still the previous pair's lines
-
-
-def test_a_change_to_the_lines_alone_still_keeps_the_pair_it_replaces():
-    current = OverviewPointer(OverviewKeys("r1", "l1"), OverviewKeys("r0", "l0"))
-
-    pointer, deleted = next_pointer(current, OverviewKeys("r1", "l2"))
-
-    assert pointer == OverviewPointer(OverviewKeys("r1", "l2"), previous=OverviewKeys("r1", "l1"))
-    assert deleted == {"r0", "l0"}
-
-
-def test_the_pointer_reads_back_as_it_was_written():
-    pointer = OverviewPointer(OverviewKeys("r1", "l1"), OverviewKeys("r0", "l0"))
-
-    assert OverviewPointer.from_json(json.loads(pointer.to_object().body)) == pointer
+    assert (first.routes.key, first.lines.key, first.walking_times.key) == (
+        second.routes.key,
+        second.lines.key,
+        second.walking_times.key,
+    )
 
 
 def test_the_walking_times_cover_every_row_stages_and_variants_too_as_the_app_works_them_out():
@@ -163,33 +141,36 @@ def test_the_walking_times_cover_every_row_stages_and_variants_too_as_the_app_wo
     assert round(seconds / 3600, 1) == 35.8
 
 
-def test_a_run_over_some_countries_keeps_the_other_countries_walking_times():
-    entries = OverviewEntries(
-        [],
-        [],
-        [
-            {"id": "osm:relation:1", "countries": ["gb"], "walkingSeconds": 3600},
-            {"id": "osm:relation:2", "countries": ["es", "fr"], "walkingSeconds": 7200},
-        ],
-    )
+def test_a_legacy_overview_pointer_without_walking_times_is_upgraded_on_publish(tmp_path, monkeypatch):
+    cloudflare = FakeCloudflare()
+    monkeypatch.setattr(publishing, "_wrangler", cloudflare.wrangler)
 
-    assert [entry["id"] for entry in entries.outside(["gb"]).walking_times] == ["osm:relation:2"]
+    with write_dem(tmp_path / "dem.tif", lambda lons: 100 + 10_000 * lons) as sampler:
+        (tmp_path / "first").mkdir()
+        output, files = build_test_run(osm_for_test_way(), tmp_path / "first", sampler)
+        run = RunToPublish(output.rows, output.objects, files.objects_root, output.provenance, ("gb",))
+        publishing.publish(publishing.TARGETS["preview"], run, tmp_path / "work1", max_rows_written=20_000)
 
+        # Simulate a legacy overview/current.json written before walkingTimes existed.
+        pointer = json.loads(cloudflare.bucket[CURRENT_OVERVIEW_KEY])
+        legacy_pointer = {"routes": pointer["routes"], "lines": pointer["lines"]}
+        cloudflare.bucket[CURRENT_OVERVIEW_KEY] = json.dumps(legacy_pointer).encode()
+        cloudflare.events.clear()
 
-def test_a_pointer_from_before_walking_times_reads_and_is_replaced():
-    old = OverviewPointer.from_json({"routes": "r1", "lines": "l1"})
+        (tmp_path / "second").mkdir()
+        output2, files2 = build_test_run(
+            rename_relation(osm_for_test_way(), 1, "Test Way Updated"),
+            tmp_path / "second",
+            sampler,
+            imported_at="2027-01-04T12:00:00Z",
+        )
+        run2 = RunToPublish(output2.rows, output2.objects, files2.objects_root, output2.provenance, ("gb",))
+        publishing.publish(publishing.TARGETS["preview"], run2, tmp_path / "work2", max_rows_written=20_000)
 
-    pointer, deleted = next_pointer(old, OverviewKeys("r1", "l1", "w1"))
-
-    assert old.current == OverviewKeys("r1", "l1")
-    assert pointer == OverviewPointer(OverviewKeys("r1", "l1", "w1"), previous=OverviewKeys("r1", "l1"))
-    assert deleted == set()
-    assert json.loads(pointer.to_object().body) == {
-        "routes": "r1",
-        "lines": "l1",
-        "walkingTimes": "w1",
-        "previous": {"routes": "r1", "lines": "l1"},
-    }
+    upgraded = json.loads(cloudflare.bucket[CURRENT_OVERVIEW_KEY])
+    assert "walkingTimes" in upgraded
+    assert upgraded["previous"] == legacy_pointer
+    assert upgraded["walkingTimes"] in cloudflare.bucket
 
 
 def test_a_route_whose_change_waits_for_a_later_load_keeps_its_current_walking_time():

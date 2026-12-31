@@ -4,6 +4,7 @@ Values are inlined as SQL literals (no bound parameters), so the D1 limit that m
 """
 
 import json
+import math
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
@@ -101,7 +102,7 @@ def _delete_statements(ids: list[str]) -> Iterator[str]:
 def _upsert_statements(places: list[Place], imported_at: str) -> Iterator[str]:
     prefix = f"INSERT INTO places ({', '.join(PLACE_COLUMNS)}) VALUES\n"
     updates = ", ".join(f"{column} = excluded.{column}" for column in PLACE_COLUMNS if column != "id")
-    suffix = f"\nON CONFLICT (id) DO UPDATE SET {updates};"
+    suffix = f"\nON CONFLICT (id) DO UPDATE SET {updates} WHERE places.country = excluded.country;"
     rows = (_rowsql_literal(stored_values(place) | {"imported_at": imported_at}) for place in places)
     room = MAX_STATEMENT_BYTES - _utf8_length(prefix + suffix)
     for batch in _batches_by_size(rows, room, separator_bytes=2):
@@ -119,16 +120,20 @@ def _record_run_statement(run: ImportRun, outcome: RunOutcome) -> str:
 
 
 def _batches_by_size(items: Iterable[str], max_bytes: int, separator_bytes: int) -> Iterator[list[str]]:
-    """Consecutive runs of items whose UTF-8 size, plus a separator after each, stays within max_bytes."""
+    """Consecutive runs of items whose UTF-8 size, plus separators between them, stays within max_bytes."""
     batch: list[str] = []
     batch_bytes = 0
     for item in items:
-        item_bytes = _utf8_length(item) + separator_bytes
-        if batch and batch_bytes + item_bytes > max_bytes:
+        item_bytes = _utf8_length(item)
+        if item_bytes > max_bytes:
+            raise ValueError(f"A single SQL item is {item_bytes} bytes, over the {max_bytes}-byte limit")
+        added_bytes = item_bytes + (separator_bytes if batch else 0)
+        if batch and batch_bytes + added_bytes > max_bytes:
             yield batch
             batch, batch_bytes = [], 0
+            added_bytes = item_bytes
         batch.append(item)
-        batch_bytes += item_bytes
+        batch_bytes += added_bytes
     if batch:
         yield batch
 
@@ -146,6 +151,8 @@ def sql_literal(value: SqlValue) -> str:
     if value is None:
         return "NULL"
     if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"Can't store {value} in D1")
         return repr(value)
     return "'" + _storable(value).replace("'", "''") + "'"
 

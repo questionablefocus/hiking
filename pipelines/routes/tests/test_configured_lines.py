@@ -209,3 +209,39 @@ def test_a_configured_official_distance_is_shown_for_the_route_and_wins_over_its
 
     assert rows["test-way"].distance_official_m == 4_264_762
     assert all(row.distance_official_m is None for row in rows.values() if row.kind != "route")
+
+
+def test_cut_at_ends_raises_a_clear_error_when_start_and_end_collapse_to_no_pieces(tmp_path, sampler):
+    # Both official start and official end snap to the very last vertex of the route, leaving 0 pieces.
+    route = replace(
+        configured_route(),
+        start=NamedPoint("Past east end", 0.05, LAT),
+        end=NamedPoint("Also past east end", 0.06, LAT),
+        cut_at_ends=True,
+    )
+
+    with pytest.raises(ValueError, match="test-way"):
+        rows_by_slug(osm_for_test_way(), tmp_path, sampler, [route])
+
+
+def test_continued_along_keeps_the_join_vertex_when_routes_meet_more_than_a_metre_apart(tmp_path, sampler):
+    osm = osm_for_test_way()
+    # Feeder ends ~20 m south of Test Way's join point (0.005, LAT), within the 50 m continuation join tolerance.
+    osm.node(300, 0.000, LAT - 0.00018)
+    osm.node(301, 0.005, LAT - 0.00018)
+    osm.way(30, [300, 301])
+    osm.relation(20, [("w", 30, "")], type="route", route="hiking", network="nwn", name="Offset Feeder")
+    feeder = replace(
+        configured_route(relation_id=20, slug="offset-feeder"),
+        end=NamedPoint("Test Way's end", 0.01, LAT),
+        continues_along="test-way",
+    )
+
+    output, files = build_test_run(osm, tmp_path, sampler, routes=[configured_route(), feeder])
+
+    feeder_row = next(row for row in output.rows if row.slug == "offset-feeder")
+    geometry = json.loads((files.objects_root / feeder_row.geometry_key).read_text())
+    coords = geometry["geometry"]["coordinates"][0]
+    # Both the feeder's end and Test Way's join vertex (0.005, 51.0) are preserved (not skipped across 20 m).
+    assert any(lon == pytest.approx(0.005) and lat == pytest.approx(LAT) for lon, lat in coords)
+    assert feeder_row.piece_count == 1

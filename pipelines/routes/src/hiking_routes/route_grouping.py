@@ -180,9 +180,14 @@ class _RowTree:
         self.by_id = {row.id: row for row in rows}
         self.overlap = overlap
         self.main_routes = [row for row in rows if row.kind == "route"]
+        self._children_by_parent: dict[str, list[RouteRow]] = {}
+        for row in rows:
+            if row.parent_id is not None:
+                self._children_by_parent.setdefault(row.parent_id, []).append(row)
 
     def children(self, parent_id: str, kind: Kind | None = None) -> list[RouteRow]:
-        return [row for row in self.rows if row.parent_id == parent_id and kind in (None, row.kind)]
+        children = self._children_by_parent.get(parent_id, ())
+        return list(children) if kind is None else [row for row in children if row.kind == kind]
 
     def main_route_of(self, row: RouteRow) -> RouteRow:
         while row.parent_id is not None:
@@ -238,9 +243,20 @@ def _claim_one(
         reason = f"kept on its own by the config: {override.reason}"
         return NameMatchLeftAlone(row, name_matches[0], reason, None) if name_matches else None
     if override and override.parent_relation_id is not None:
-        main = tree.by_id.get(route_id(override.parent_relation_id))
+        parent_id = route_id(override.parent_relation_id)
+        if parent_id == row.id:
+            raise ValueError(f"group_overrides: relation {override.relation_id} can't be its own parent")
+        main = tree.by_id.get(parent_id)
         if main is None:
             raise ValueError(f"group_overrides: relation {override.parent_relation_id} isn't a row of this run")
+        if main.kind != "route":
+            raise ValueError(
+                f"group_overrides: parent relation {override.parent_relation_id} is a {main.kind}, not a route"
+            )
+        if main.id in claims:
+            raise ValueError(
+                f"group_overrides: parent relation {override.parent_relation_id} is itself grouped under another route"
+            )
         return _Claim(main, f"parent set by the config: {override.reason}", tree.overlap.match(row.id, main.id))
     for main in name_matches:
         line_match = tree.overlap.match(row.id, main.id)

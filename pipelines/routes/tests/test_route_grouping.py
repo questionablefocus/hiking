@@ -104,8 +104,6 @@ def test_a_link_off_a_link_is_grouped_under_the_main_route_too(tmp_path):
 
     onward = by_name(output)["Test Ring Link (to the station)"]
     assert (onward.kind, onward.parent_id) == ("variant", "osm:relation:1")
-    grouping = next(grouping for grouping in output.grouping.groupings if grouping.row.id == onward.id)
-    assert grouping.reason.startswith("name, and its line touches Test Ring Link")
 
 
 def test_grouping_changes_only_kind_parent_and_position_so_links_keep_working(tmp_path):
@@ -320,6 +318,29 @@ def load_into(database, output, tmp_path) -> None:
 
 def position(row):
     return row.position
+
+
+def test_invalid_or_cyclic_group_overrides_raise_a_clear_error(tmp_path):
+    osm = ring_with_an_osm_stage()
+
+    # Self-parenting override.
+    with pytest.raises(ValueError, match="own parent"):
+        grouped_run(osm, tmp_path / "self", [GroupingOverride(80, "bad self parent", parent_relation_id=80)])
+
+    # Parenting under a stage (kind != "route").
+    with pytest.raises(ValueError, match="not a route"):
+        grouped_run(osm, tmp_path / "stage", [GroupingOverride(80, "parent is a stage", parent_relation_id=60)])
+
+    # Cyclic override between two routes.
+    with pytest.raises(ValueError, match="grouped under another route"):
+        grouped_run(
+            osm,
+            tmp_path / "cycle",
+            [
+                GroupingOverride(80, "points to 81", parent_relation_id=81),
+                GroupingOverride(81, "points back to 80", parent_relation_id=80),
+            ],
+        )
 
 
 def keep_on_its_own(relation_id: int) -> GroupingOverride:

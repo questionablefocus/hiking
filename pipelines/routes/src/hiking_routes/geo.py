@@ -30,7 +30,7 @@ def haversine_m(origin: LonLat, points: np.ndarray) -> np.ndarray:
     lon1, lat1 = np.radians(origin)
     lon2, lat2 = np.radians(points[..., 0]), np.radians(points[..., 1])
     a = np.sin((lat2 - lat1) / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2
-    return 2 * EARTH_RADIUS_M * np.arcsin(np.sqrt(a))
+    return 2 * EARTH_RADIUS_M * np.arcsin(np.sqrt(np.minimum(a, 1.0)))
 
 
 @dataclass(frozen=True)

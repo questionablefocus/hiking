@@ -6,6 +6,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
+from .http_fetch import with_retries
+
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
 
@@ -35,7 +37,10 @@ class WranglerD1:
         return _rows_written_reported(self._wrangler("--file", str(path.resolve()), "--json"))
 
     def query(self, sql: str) -> list[dict]:
-        return _wrangler_json(self._wrangler("--command", sql, "--json"))[0]["results"]
+        return with_retries(
+            lambda: _wrangler_json(self._wrangler("--command", sql, "--json"))[0]["results"],
+            f"wrangler d1 query on {self}",
+        )
 
     def _wrangler(self, *arguments: str) -> str:
         """Run `wrangler d1 execute`, returning its output. Wrangler is only shown if it fails: on success its output

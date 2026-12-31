@@ -66,9 +66,18 @@ def extract_relations(source_pbf: Path, relation_ids: Iterable[int], target: Pat
     target.parent.mkdir(parents=True, exist_ok=True)
     id_file = target.with_suffix(".ids.txt")
     id_file.write_text("".join(f"r{relation_id}\n" for relation_id in sorted(set(relation_ids))))
-    command = ["osmium", "getid", *(["--add-referenced"] if referenced else []), "--overwrite", "-o", str(target)]
-    command += [str(source_pbf), "-i"]
-    result = subprocess.run([*command, str(id_file)], check=False)
+    command = [
+        "osmium",
+        "getid",
+        *(["--add-referenced"] if referenced else []),
+        "--overwrite",
+        "-o",
+        str(target),
+        str(source_pbf),
+        "-i",
+        str(id_file),
+    ]
+    result = subprocess.run(command, check=False)
     if result.returncode == OSMIUM_GETID_SOME_MISSING:
         print("  some referenced objects are outside the extract (expected for routes that cross its edge)")
     elif result.returncode != 0:
@@ -77,10 +86,11 @@ def extract_relations(source_pbf: Path, relation_ids: Iterable[int], target: Pat
 
 
 def extract_route_relations(source_pbf: Path, target: Path) -> Path:
-    """Every hiking or foot route relation, without its members: enough to plan the run (a couple of seconds)."""
+    """Every route or superroute relation, without its members: enough to plan the run (including untagged stage
+    sub-relations whose nested variants discovery needs to walk)."""
     target.parent.mkdir(parents=True, exist_ok=True)
     command = ["osmium", "tags-filter", "--omit-referenced", "--overwrite", "-o", str(target), str(source_pbf)]
-    subprocess.run([*command, "r/route=hiking,foot"], check=True)
+    subprocess.run([*command, "r/type=route,superroute"], check=True)
     return target
 
 

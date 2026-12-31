@@ -2,7 +2,7 @@
 
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .countries import COUNTRIES
@@ -28,6 +28,8 @@ class LoadReport:
     diff: PlacesDiff  # every change the run found
     applied: PlacesDiff  # the changes that fit the budget: written, or on a dry run the ones that would be
     dry_run: bool
+    live_by_country: Counter = field(default_factory=Counter)
+    deleted_by_country: Counter = field(default_factory=Counter)
 
     @property
     def live_rows(self) -> int:
@@ -48,8 +50,17 @@ class LoadReport:
         return RunOutcome(status=self.status, row_count=rows_after, pending_changes=self.pending_changes)
 
     @property
+    def shrinking_countries(self) -> list[tuple[str, int, int]]:
+        """(country, deleted, live) for each country deleting over MAX_SHARE_OF_LIVE_ROWS_DELETED of its live rows."""
+        return [
+            (country, deleted, live)
+            for country, live in sorted(self.live_by_country.items())
+            if (deleted := self.deleted_by_country[country]) > MAX_SHARE_OF_LIVE_ROWS_DELETED * live
+        ]
+
+    @property
     def deletes_too_many_live_places(self) -> bool:
-        return len(self.diff.deletes) > MAX_SHARE_OF_LIVE_ROWS_DELETED * self.live_rows
+        return bool(self.shrinking_countries)
 
 
 def load_places(
@@ -73,12 +84,17 @@ def load_places(
         diff=diff,
         applied=within_budget(diff, max_rows_written),
         dry_run=dry_run,
+        live_by_country=Counter(row["country"] for row in live_rows.values()),
+        deleted_by_country=Counter(live_rows[place_id]["country"] for place_id in diff.deletes),
     )
     if dry_run:
         return report
     if report.deletes_too_many_live_places and not allow_shrink:
+        details = ", ".join(
+            f"{country} ({deleted:,} of {live:,})" for country, deleted, live in report.shrinking_countries
+        )
         raise LoadRefusedError(
-            f"This run would delete {len(diff.deletes):,} of the {report.live_rows:,} live places. "
+            f"This run would delete over {MAX_SHARE_OF_LIVE_ROWS_DELETED:.0%} of live places in {details}. "
             "Not loading it; rerun with --allow-shrink if the drop is expected."
         )
     applied = report.applied

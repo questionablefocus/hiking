@@ -45,7 +45,8 @@ class _PlacesAndBoundaryHandler(osmium.SimpleHandler):
 
     def area(self, area):
         if self._is_country_boundary(area.tags):
-            self.result.boundary = _area_geometry(area)
+            if (geometry := _area_geometry(area)) is not None:
+                self.result.boundary = geometry
             return
         category = categorise(area.tags)
         geometry = _area_geometry(area) if category is not None else None

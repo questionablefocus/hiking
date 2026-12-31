@@ -77,12 +77,27 @@ def _download(url: str, target: Path, expected_md5: str) -> None:
     partial = target.with_suffix(target.suffix + ".part")
     partial.unlink(missing_ok=True)
     subprocess.run(
-        ["curl", "--fail", "--location", "--retry", "3", "--silent", "--show-error", "-o", str(partial), url],
+        [
+            "curl",
+            "--fail",
+            "--location",
+            "--connect-timeout",
+            "30",
+            "--retry",
+            "3",
+            "--retry-all-errors",
+            "--silent",
+            "--show-error",
+            "-o",
+            str(partial),
+            url,
+        ],
         check=True,
     )
     if _md5(partial) != expected_md5:
+        partial.unlink(missing_ok=True)
         raise RuntimeError(f"{url} doesn't match its published MD5 (Geofabrik may have updated it mid-download)")
-    partial.rename(target)
+    partial.replace(target)
 
 
 def _md5(path: Path) -> str:

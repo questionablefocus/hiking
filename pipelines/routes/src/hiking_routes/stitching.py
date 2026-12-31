@@ -10,7 +10,7 @@ Two ways of building pieces are compared, and the one with fewer holes wins:
 
 Pieces are then put in walking order from the official start, always joining the nearest free piece
 end and recording the gap jumped at each join. Finally the line is cut wherever it rides a ferry way,
-so pieces are walkable and ferries become typed gaps. Evidence for all of this: data-spike/FINDINGS.md §2.
+so pieces are walkable and ferries become typed gaps. Evidence: docs/research/phase-0-spike-findings.md §2.
 """
 
 import heapq
@@ -60,8 +60,10 @@ class Piece:
         return Piece(self.node_ids[::-1], self.coords[::-1])
 
     def joined(self, other: "Piece") -> "Piece":
-        """This piece followed by one that starts where it ends (the shared first point is dropped)."""
-        return Piece(self.node_ids + other.node_ids[1:], self.coords + other.coords[1:])
+        """This piece followed by one that starts where it ends (drop the shared node only when both share it)."""
+        if self.node_ids[-1] == other.node_ids[0]:
+            return Piece(self.node_ids + other.node_ids[1:], self.coords + other.coords[1:])
+        return Piece(self.node_ids + other.node_ids, self.coords + other.coords)
 
     @property
     def length_m(self) -> float:
@@ -112,10 +114,18 @@ def stitch_ways(ways: list[OsmWay], start: LonLat) -> StitchedLine:
 
 
 def choose_stitched_line(attempts: list[StitchedLine]) -> StitchedLine:
-    """Prefer the fewest missing-data gaps, then the least gap distance; on a tie keep member order (it keeps loops)."""
+    """Prefer lines that keep at least half the longest attempt's walked length, then the fewest missing-data gaps,
+    then the least gap distance, then the most walked length; on a tie keep member order (it keeps loops)."""
+    max_length = max((line.length_m for line in attempts), default=0.0)
     return min(
         attempts,
-        key=lambda line: (len(line.missing_gaps), round(line.total_gap_m), line.strategy != "member-order"),
+        key=lambda line: (
+            line.length_m == 0 or line.length_m < 0.5 * max_length,
+            len(line.missing_gaps),
+            round(line.total_gap_m),
+            -round(line.length_m),
+            line.strategy != "member-order",
+        ),
     )
 
 
@@ -204,6 +214,11 @@ def stitch_by_graph(ways: list[OsmWay]) -> list[Piece]:
         other_end = max(distances, key=distances.get)
         if other_end != far_end:
             pieces.append(_piece_from_path(far_end, other_end, previous_edge, edges))
+        else:
+            loop_edges = [edges[i] for i in dict.fromkeys(adjacency[far_end]) if len(edges[i].node_ids) >= 2]
+            if loop_edges:
+                longest = max(loop_edges, key=lambda edge: edge.length_m)
+                pieces.append(Piece(list(longest.node_ids), list(longest.coords)))
     return pieces
 
 

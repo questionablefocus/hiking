@@ -2,9 +2,9 @@
 
 A lookup near one night's stop needs only a few kilometres of the line, but reading the whole line and profile of a
 4,000 km trail costs more CPU than a Worker on the free plan gets (about 8 ms just to parse the PCT's;
-data-spike/d6/FINDINGS.md §5.4). Rows longer than LONG_ROUTE_M also get these sections, so such a lookup reads one or
-two small files. Section n covers from n * SECTION_LENGTH_M to (n + 1) * SECTION_LENGTH_M along the route, plus the
-segments crossing its ends. The format is in docs/schema.md.
+docs/research/d6-spike-findings.md §5.4). Rows longer than LONG_ROUTE_M also get these sections, so such a lookup
+reads one or two small files. Section n covers from n * SECTION_LENGTH_M to (n + 1) * SECTION_LENGTH_M along the route,
+plus the segments crossing its ends. The format is in docs/schema.md.
 """
 
 import bisect
@@ -80,4 +80,4 @@ def along_route_of_points(pieces: Sequence[Sequence[Sequence[float]]], profile: 
 def _metres_between(a: Sequence[float], b: Sequence[float]) -> float:
     lon1, lat1, lon2, lat2 = map(math.radians, (a[0], a[1], b[0], b[1]))
     h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
-    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(h))
+    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(min(1.0, h)))

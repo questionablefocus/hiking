@@ -5,12 +5,13 @@ from dataclasses import replace
 
 import pytest
 
-from hiking_routes.discovery import RoutePlan
+from hiking_routes.d1_import import Provenance
+from hiking_routes.discovery import plan_run
+from hiking_routes.importer import measure_families, stitch_families
 from hiking_routes.osm_model import load_route_data
-from hiking_routes.route_family import stitch_route_family
-from hiking_routes.slugs import CONFIGURED_TIER, SlugRequest, assign_slugs
 
-from .osm_fixtures import LAT, ROUTE_ID, OsmFixture, configured_route, stitch_configured_family
+from .dem_fixtures import write_dem
+from .osm_fixtures import LAT, ROUTE_ID, OsmFixture, configured_route, run_config, stitch_configured_family
 
 
 def test_stages_are_numbered_in_walking_order_whatever_order_the_route_lists_them(tmp_path):
@@ -65,35 +66,65 @@ def test_a_variant_missing_from_the_extract_is_skipped(tmp_path):
     assert family.variants == []
 
 
-def test_stages_and_variants_get_slugs_from_their_names_and_clashes_get_the_relation_id():
-    slugs = assign_slugs(
+def test_stages_and_variants_get_slugs_from_their_names_and_clashes_get_the_relation_id(tmp_path):
+    osm = OsmFixture()
+    for index, (rid, name) in enumerate(
         [
-            SlugRequest(1, "Pennine Way", CONFIGURED_TIER, configured_slug="pennine-way"),
-            SlugRequest(2, "Pennine Way (Edale to Crowden)", CONFIGURED_TIER, parent_id=1),
-            SlugRequest(3, "Pennine Way", CONFIGURED_TIER, parent_id=1),
-            SlugRequest(4, "Bowes Loop", CONFIGURED_TIER, parent_id=1),
-            SlugRequest(5, "High Route", CONFIGURED_TIER, parent_id=1),
-            SlugRequest(6, "High Route", CONFIGURED_TIER, parent_id=1),
+            (2, "Pennine Way (Edale to Crowden)"),
+            (3, "Pennine Way"),
+            (4, "Bowes Loop"),
+            (5, "High Route"),
+            (6, "High Route"),
         ]
+    ):
+        lon = 0.001 * index
+        osm.path_along(10 + index, 100 * (index + 1), [lon, lon + 0.001])
+        osm.relation(rid, [("w", 10 + index, "")], type="route", route="hiking", name=name)
+    osm.relation(
+        1,
+        [("r", 2, ""), ("r", 3, ""), ("r", 4, "alternative"), ("r", 5, "alternative"), ("r", 6, "alternative")],
+        type="superroute",
+        route="hiking",
+        network="nwn",
+        name="Pennine Way",
     )
 
-    assert slugs == {
-        1: "pennine-way",
-        2: "pennine-way-edale-to-crowden",
-        3: "pennine-way-3",
-        4: "pennine-way-bowes-loop",
-        5: "pennine-way-high-route-5",
-        6: "pennine-way-high-route-6",
+    data = load_route_data(osm.write(tmp_path / "pennine.osm"))
+    config = run_config([configured_route(relation_id=1, slug="pennine-way")])
+    families, _ = stitch_families(plan_run(config, data.relations, discover=False), data)
+    with write_dem(tmp_path / "dem.tif", lambda lons: 100 + 0 * lons) as sampler:
+        output = measure_families(
+            families, sampler, dict.fromkeys(data.ways, ("gb",)), Provenance("test", None, "2026-12-30T12:00:00Z")
+        )
+
+    assert {row.id: row.slug for row in output.rows} == {
+        "osm:relation:1": "pennine-way",
+        "osm:relation:2": "pennine-way-edale-to-crowden",
+        "osm:relation:3": "pennine-way-3",
+        "osm:relation:4": "pennine-way-bowes-loop",
+        "osm:relation:5": "pennine-way-high-route-5",
+        "osm:relation:6": "pennine-way-high-route-6",
     }
 
 
-def test_two_configured_routes_cannot_share_a_slug():
-    with pytest.raises(ValueError, match="test-way"):
-        assign_slugs(
-            [
-                SlugRequest(1, "A", CONFIGURED_TIER, configured_slug="test-way"),
-                SlugRequest(2, "B", CONFIGURED_TIER, configured_slug="test-way"),
-            ]
+def test_two_configured_routes_cannot_share_a_slug(tmp_path):
+    osm = OsmFixture()
+    osm.path_along(10, 100, [0.000, 0.005])
+    osm.path_along(11, 200, [0.005, 0.010])
+    osm.relation(1, [("w", 10, "")], type="route", route="hiking", name="A")
+    osm.relation(2, [("w", 11, "")], type="route", route="hiking", name="B")
+
+    data = load_route_data(osm.write(tmp_path / "clash.osm"))
+    config = run_config(
+        [configured_route(relation_id=1, slug="test-way"), configured_route(relation_id=2, slug="test-way")]
+    )
+    families, _ = stitch_families(plan_run(config, data.relations, discover=False), data)
+    with (
+        write_dem(tmp_path / "dem.tif", lambda lons: 100 + 0 * lons) as sampler,
+        pytest.raises(ValueError, match="test-way"),
+    ):
+        measure_families(
+            families, sampler, dict.fromkeys(data.ways, ("gb",)), Provenance("test", None, "2026-12-30T12:00:00Z")
         )
 
 
@@ -109,10 +140,18 @@ def test_a_loops_stages_are_numbered_from_its_first_listed_stage_wherever_its_li
     osm.relation(33, [("w", 14, ""), ("w", 15, "")], type="route", name="Test Ring (Section 03)")
     ways_from_section_03 = [("w", way, "") for way in (14, 15, 10, 11, 12, 13)]  # so the line starts in section 03
     stages = [("r", 31, ""), ("r", 32, ""), ("r", 33, "")]
-    osm.relation(ROUTE_ID, ways_from_section_03 + stages, type="route", route="hiking", roundtrip="yes", name="Ring")
+    osm.relation(
+        ROUTE_ID,
+        ways_from_section_03 + stages,
+        type="route",
+        route="hiking",
+        network="rwn",
+        roundtrip="yes",
+        name="Ring",
+    )
     data = load_route_data(osm.write(tmp_path / "ring.osm"))
 
-    family = stitch_route_family(RoutePlan(ROUTE_ID, [31, 32, 33], []), data)
+    [family], _ = stitch_families(plan_run(run_config(), data.relations), data)
 
     assert family.route.line.pieces[0].coords[0] == pytest.approx(data.ways[14].coords[0])
     assert [(stage.relation.id, stage.position) for stage in family.stages] == [(31, 0), (32, 1), (33, 2)]

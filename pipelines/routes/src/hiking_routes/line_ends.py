@@ -16,7 +16,7 @@ import numpy as np
 from .config import ConfiguredRoute
 from .geo import haversine_m
 from .osm_model import LonLat
-from .stitching import Gap, Piece, StitchedLine
+from .stitching import ENDPOINT_MATCH_TOLERANCE_M, Gap, Piece, StitchedLine
 
 CUT_NEAR_M = 500.0  # a stage or variant is cut at a route's configured end only if it passes this close to it
 LOOP_CLOSURE_M = 100.0  # a single piece whose ends are this close is a loop
@@ -26,7 +26,7 @@ CONTINUATION_JOIN_M = 50.0  # closer than this, the continuation joins the line;
 def configured_line(line: StitchedLine, configured: ConfiguredRoute) -> StitchedLine:
     """A configured route's line, cut at its ends if the config asks, and a loop started at its start."""
     if configured.cut_at_ends:
-        line = cut_at_ends(line, configured.start.lonlat, configured.end.lonlat)
+        line = cut_at_ends(line, configured.start.lonlat, configured.end.lonlat, label=configured.slug)
     return start_loop_at(line, configured.start.lonlat)
 
 
@@ -49,12 +49,16 @@ def _distance_m(a: LonLat, b: LonLat) -> float:
     return float(haversine_m(a, np.array([b]))[0])
 
 
-def cut_at_ends(line: StitchedLine, start: LonLat, end: LonLat) -> StitchedLine:
+def cut_at_ends(line: StitchedLine, start: LonLat, end: LonLat, *, label: str | None = None) -> StitchedLine:
     """The line from its point nearest start to its point after that nearest end."""
     vertices = _vertices(line)
     first = _nearest(vertices, start)
     last = first + _nearest(vertices[first:], end)
-    return _between(line, vertices[first], vertices[last])
+    cut = _between(line, vertices[first], vertices[last])
+    if not cut.pieces:
+        target = f" for {label}" if label else ""
+        raise ValueError(f"cut_at_ends left no pieces{target} between start {start} and end {end}")
+    return cut
 
 
 def start_loop_at(line: StitchedLine, start: LonLat) -> StitchedLine:
@@ -83,7 +87,17 @@ def continued_along(line: StitchedLine, other: StitchedLine) -> StitchedLine:
     segments: list[Piece | Gap] = list(line.segments)
     distance_m = float(haversine_m(end, np.array([tail[0].coords[0]]))[0])
     if distance_m <= CONTINUATION_JOIN_M:
-        segments[-1] = segments[-1].joined(tail[0])
+        first_tail = tail[0]
+        if distance_m <= ENDPOINT_MATCH_TOLERANCE_M:
+            segments[-1] = Piece(
+                segments[-1].node_ids + first_tail.node_ids[1:],
+                segments[-1].coords + first_tail.coords[1:],
+            )
+        else:
+            segments[-1] = Piece(
+                segments[-1].node_ids + first_tail.node_ids,
+                segments[-1].coords + first_tail.coords,
+            )
         segments += tail[1:]
     else:
         segments += [Gap(end, tail[0].coords[0], distance_m), *tail]

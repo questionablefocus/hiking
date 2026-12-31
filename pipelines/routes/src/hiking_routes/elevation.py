@@ -1,8 +1,8 @@
 """Elevation profiles: heights every 25 m along a route's pieces, and climb totals with the 3 m rule.
 
 The profile is stored unsmoothed. Climb counts a rise or fall only once the height has moved CLIMB_THRESHOLD_M
-from the last high or low point, which absorbs DEM noise (data-spike/FINDINGS.md §3). The app applies the same
-rule to stretches of the stored profile, so stage totals add up to the route's.
+from the last high or low point, which absorbs DEM noise (docs/research/phase-0-spike-findings.md §3). The app applies
+the same rule to stretches of the stored profile, so stage totals add up to the route's.
 """
 
 from collections.abc import Sequence
