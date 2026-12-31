@@ -22,6 +22,7 @@ import { difficultyLabel, surfaceLabel } from "~/lib/osm-tag-labels";
 import { placesStretchesOf } from "~/lib/places-stretches";
 import type { ParentLink, RouteDetail } from "~/lib/route-data";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
+import { routeSectionAttribute } from "~/lib/route-sections";
 import { findRouteBySlug } from "~/lib/routes.server";
 import { usePlacesAlongRoute } from "~/lib/use-places-along-route";
 import { useRouteLines } from "~/lib/use-route-lines";
@@ -139,7 +140,7 @@ function ElevationProfileSection({
   onHighlight: (distanceM: number | null) => void;
 }) {
   return (
-    <section aria-label="Elevation profile" className="space-y-2">
+    <section aria-label="Elevation profile" {...routeSectionAttribute("elevationProfile")} className="space-y-2">
       <h3 className="font-semibold text-stone-900">Elevation profile</h3>
       {routeProfile ? (
         <ElevationProfileChart
@@ -199,7 +200,7 @@ export default function RoutePage() {
                 <RouteMoreFacts route={route} />
               </FoldedRouteSection>
               {hasTerrainBreakdown(route) && (
-                <FoldedRouteSection title="Difficulty and surface">
+                <FoldedRouteSection title="Difficulty and surface" section="terrain">
                   <div className="space-y-4">
                     <LengthShareBreakdown title="Difficulty" shares={route.sacScaleShare} labelFor={difficultyLabel} />
                     <LengthShareBreakdown title="Surface" shares={route.surfaceShare} labelFor={surfaceLabel} />
@@ -207,12 +208,12 @@ export default function RoutePage() {
                 </FoldedRouteSection>
               )}
               {route.stages.length > 0 && (
-                <FoldedRouteSection title={stagesTitle} count={route.stages.length}>
+                <FoldedRouteSection title={stagesTitle} count={route.stages.length} section="stages">
                   <StageList title={stagesTitle} stages={route.stages} />
                 </FoldedRouteSection>
               )}
               {route.variants.length > 0 && (
-                <FoldedRouteSection title="Alternatives and links" count={route.variants.length}>
+                <FoldedRouteSection title="Alternatives and links" count={route.variants.length} section="alternatives">
                   <div className="-mx-4">
                     <RouteList routes={route.variants} label="Alternatives and links" walkingEstimate="days-or-hours" />
                   </div>
@@ -227,7 +228,7 @@ export default function RoutePage() {
               selectedPlaceId={selectedPlaceId}
               onSelectPlace={setSelectedPlaceId}
             />
-            <FoldedRouteSection title="Links and data">
+            <FoldedRouteSection title="Links and data" section="linksAndData">
               <RouteLinks route={route} />
               <DataFreshness route={route} routesImport={routesImport} />
             </FoldedRouteSection>

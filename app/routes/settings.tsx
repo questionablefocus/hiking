@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { DistanceUnitsSetting } from "~/components/settings/DistanceUnitsSetting";
 import { PlacesSetting } from "~/components/settings/PlacesSetting";
 import { PlannerDefaultsSetting } from "~/components/settings/PlannerDefaultsSetting";
+import { RouteSectionsSetting } from "~/components/settings/RouteSectionsSetting";
 import { TextLink } from "~/components/TextLink";
 import { TextPage } from "~/components/TextPage";
 import { signInPath, useAccount } from "~/lib/account";
@@ -15,7 +16,8 @@ export function meta(): Route.MetaDescriptors {
     { title: "Settings · Hiking" },
     {
       name: "description",
-      content: "Choose kilometres or miles, the places shown along routes, and how new plans start.",
+      content:
+        "Choose kilometres or miles, the places shown along routes, how new plans start, and what route pages show.",
     },
   ];
 }
@@ -89,6 +91,7 @@ function AllSettings() {
       <DistanceUnitsSetting />
       <PlacesSetting />
       <PlannerDefaultsSetting />
+      <RouteSectionsSetting />
     </fieldset>
   );
 }

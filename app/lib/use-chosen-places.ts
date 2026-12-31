@@ -12,12 +12,14 @@ export interface ChosenPlaces {
   radiusM: PlacesRadiusM;
 }
 
-/** The places chosen in settings, for a route through `countries`. */
+/** The places chosen in settings, for a route through `countries`: none if its page's places are switched off. */
 export function useChosenPlaces(countries: readonly string[]): ChosenPlaces {
-  const [{ placeCategories, placesRadiusM }] = useSettings();
+  const [{ placeCategories, placesRadiusM, hiddenRouteSections }] = useSettings();
+  // The route page's places switched off (settings) means none: not listed, not looked up, not on the map.
+  const isSwitchedOff = hiddenRouteSections.includes("places");
   const shownCategories = useMemo(
-    () => new Set(placeCategoriesAlong(countries, placeCategories)),
-    [countries, placeCategories],
+    () => new Set(isSwitchedOff ? [] : placeCategoriesAlong(countries, placeCategories)),
+    [countries, placeCategories, isSwitchedOff],
   );
   return { chosenCategories: placeCategories, shownCategories, radiusM: placesRadiusM };
 }

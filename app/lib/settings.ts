@@ -6,6 +6,7 @@ import {
   placeCategoriesIn,
   type PlacesRadiusM,
 } from "./place-data";
+import { type RouteSection, routeSectionsIn } from "./route-sections";
 
 /** What someone chooses on /settings (PLAN A11). */
 export interface Settings {
@@ -20,6 +21,8 @@ export interface Settings {
   usualDayDistanceM: number;
   /** The kinds of place the planner shows near each night to start with. */
   nightPlaceCategories: readonly PlaceCategory[];
+  /** The route page's sections someone has hidden (route-sections.ts): none until they hide some. */
+  hiddenRouteSections: readonly RouteSection[];
 }
 
 export const NEW_PLAN_DAYS = ["recommended", "usualDistance"] as const;
@@ -42,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   newPlanDays: "recommended",
   usualDayDistanceM: USUAL_DAY_DISTANCE_M.first,
   nightPlaceCategories: [],
+  hiddenRouteSections: [],
 };
 
 /**
@@ -59,6 +63,7 @@ const READERS: { [Name in keyof Settings]: (value: unknown) => Settings[Name] | 
   newPlanDays: (value) => NEW_PLAN_DAYS.find((choice) => choice === value),
   usualDayDistanceM: usualDayDistanceIn,
   nightPlaceCategories: (value) => placeCategoriesIn(value) ?? undefined,
+  hiddenRouteSections: (value) => routeSectionsIn(value) ?? undefined,
 };
 
 function isSettingName(name: string): name is keyof Settings {

@@ -195,3 +195,74 @@ test("new plans keep to the route's recommended days once chosen, even where ano
   const days = page.getByRole("region", { name: "Trip settings" }).getByRole("spinbutton", { name: "Days" });
   await expect(days).toHaveValue("7", { timeout: 20_000 });
 });
+
+test("route page sections switched off in settings are gone from every route page, and come back when switched on", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  const sections = page.getByRole("region", { name: "Route pages show" });
+  const terrain = sections.getByRole("switch", { name: "Difficulty and surface" });
+  await expect(terrain).toBeChecked();
+  await sections.getByText("Difficulty and surface").click();
+  await expect(terrain).not.toBeChecked();
+  await sections.getByRole("switch", { name: "Links and data" }).focus();
+  await page.keyboard.press("Space");
+  await expect(sections.getByRole("switch", { name: "Links and data" })).not.toBeChecked();
+
+  await page.goto("/routes/west-highland-way");
+  const summaries = page.locator("summary");
+  await expect(summaries.filter({ hasText: /^Stages/ })).toBeVisible();
+  await expect(summaries.filter({ hasText: /^Difficulty and surface/ })).toBeHidden();
+  await expect(summaries.filter({ hasText: /^Links and data/ })).toBeHidden();
+
+  await page.getByRole("banner").getByRole("link", { name: "Settings" }).click();
+  await sections.getByText("Difficulty and surface").click();
+  await expect(terrain).toBeChecked();
+  await page.getByRole("link", { name: "← Back" }).click();
+  await expect(summaries.filter({ hasText: /^Difficulty and surface/ })).toBeVisible();
+});
+
+test("sections hidden on this device are hidden before the page is drawn, not after it loads", async ({ page }) => {
+  await haveChosenSettings(page, { hiddenRouteSections: ["elevationProfile", "stages"] });
+  // Nothing from the app's JavaScript: the head script alone must hide them.
+  await page.route("**/assets/**/*.js", (route) => route.abort());
+
+  await page.goto("/routes/west-highland-way");
+
+  await expect(page.getByRole("region", { name: "Elevation profile" })).toBeHidden();
+  await expect(page.locator("summary").filter({ hasText: /^Stages/ })).toBeHidden();
+  await expect(page.locator("summary").filter({ hasText: /^More about the route/ })).toBeVisible();
+});
+
+test("switching off a route page's places means none: not listed, not looked up and not on the map", async ({
+  page,
+}) => {
+  const placesRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/places?")) placesRequests.push(request.url());
+  });
+  await haveChosenSettings(page, { placeCategories: ["campsite"], hiddenRouteSections: ["places"] });
+
+  await page.goto("/routes/south-downs-way");
+
+  await expect(page.getByTestId("map")).toHaveAttribute("data-route-lines", "1", { timeout: 20_000 });
+  await expect(page.getByRole("region", { name: "Places along the route" })).toBeHidden();
+  await expect(page.getByTestId("map")).toHaveAttribute("data-places", "0");
+  expect(placesRequests).toEqual([]);
+});
+
+test("a signed-in person's account wins over what this device hid", async ({ page }) => {
+  // This device keeps the stages hidden on every load, as another device of theirs might.
+  await haveChosenSettings(page, { hiddenRouteSections: ["stages"] });
+  const keptWithAccount = page.waitForResponse("**/api/preferences/settings");
+  await signInAsNewAccount(page);
+  await page.goto("/settings");
+  await keptWithAccount;
+
+  const savedShown = page.waitForResponse("**/api/preferences/settings");
+  await page.getByRole("region", { name: "Route pages show" }).getByText("Stages").click();
+  await savedShown;
+  await page.goto("/routes/west-highland-way");
+
+  await expect(page.locator("summary").filter({ hasText: /^Stages/ })).toBeVisible();
+});

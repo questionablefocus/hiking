@@ -1,7 +1,21 @@
 import { addSessionCookies } from "@questionablefocus/auth-client/cookies";
-import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData } from "react-router";
+import {
+  isRouteErrorResponse,
+  Links,
+  Meta,
+  Outlet,
+  Scripts,
+  ScrollRestoration,
+  useLoaderData,
+  useRouteLoaderData,
+} from "react-router";
 
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
+import {
+  HiddenRouteSectionsHead,
+  hiddenRouteSectionsAttribute,
+  HiddenRouteSectionsKeptUpToDate,
+} from "~/components/HiddenRouteSections";
 import { accountOf } from "~/lib/account";
 import { settingsFor } from "~/lib/account-preferences.server";
 import { authClient } from "~/lib/auth.server";
@@ -54,10 +68,14 @@ export function shouldRevalidate() {
 }
 
 export function Layout({ children }: { children: React.ReactNode }) {
+  // Error pages render without the root loader's data.
+  const settings = useRouteLoaderData<typeof loader>("root")?.settings;
   return (
-    <html lang="en-GB">
+    // The head script may set the hidden sections before hydration: that's expected, not a mismatch.
+    <html lang="en-GB" suppressHydrationWarning {...hiddenRouteSectionsAttribute(settings)}>
       <head>
         <meta charSet="utf-8" />
+        <HiddenRouteSectionsHead />
         {/* On Android the on-screen keyboard shrinks the page, and so the screen-high map page and its sheet, instead of
             covering it, so the field being typed in stays in view above the keyboard. */}
         <meta
@@ -81,6 +99,7 @@ export default function App() {
   const { settings } = useLoaderData<typeof loader>();
   return (
     <SettingsProvider fromServer={settings}>
+      <HiddenRouteSectionsKeptUpToDate />
       <Outlet />
     </SettingsProvider>
   );
