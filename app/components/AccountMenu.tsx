@@ -1,6 +1,7 @@
 import { useLocation } from "react-router";
 
 import { type SignedInPerson, signInPath, useAccount } from "~/lib/account";
+import { useIsHydrated } from "~/lib/use-is-hydrated";
 
 const MENU_ITEM_CLASS_NAME =
   "flex min-h-11 w-full items-center px-4 text-left text-sm font-semibold text-stone-800 hover:bg-stone-100";
@@ -8,10 +9,17 @@ const MENU_ITEM_CLASS_NAME =
 /**
  * The page to come back to after signing in or out: this one, unless it's part of signing in (a sign-in that didn't
  * finish), which would only fail again.
+ *
+ * The server's HTML names the page by its path alone. The page cache keeps a signed-out page for everyone whose
+ * address differs only in a query it ignores (`?utm_source=…`), so a query in the kept HTML would be the first
+ * visitor's, sending everyone else back to their address. Once the page has hydrated, the browser adds this visitor's
+ * own query.
  */
 function useReturnPath(): string {
   const { pathname, search } = useLocation();
-  return pathname.startsWith("/auth/") ? "/" : `${pathname}${search}`;
+  const isHydrated = useIsHydrated();
+  if (pathname.startsWith("/auth/")) return "/";
+  return isHydrated ? `${pathname}${search}` : pathname;
 }
 
 function Avatar({ person }: { person: SignedInPerson }) {

@@ -523,6 +523,11 @@ Plans become something you make signed in, keep editing at one link, and can wor
     - [x] Trips over 14 days grouped into closed blocks of ten days ("Days 11 to 20 · 284.3 km · ★ 3 starred"), which open to their rows. *(PR #207)*
   - [ ] Delete the `a11-screenshots` and `a11c-screenshots` branches once their PR images aren't needed (kept for now, as asked).
 
+**A12. Header polish** *(the user's brief, 2026-12-31)*
+- [x] **Sign-in return address:** a kept page's "Sign in" no longer sends people back to the address of whoever filled the cache (`?return_to=%2F%3Fcb%3D5112` on the home page). The server's HTML names the page by its path; the browser adds the visitor's own query once hydrated. *(PR #211)*
+- [ ] **One set of header controls:** "Sign in", the settings icon, "Route books" and the signed-in avatar the same height (44 px), spacing, hover, rounding and keyboard focus ring.
+- [ ] **A Route books icon:** a book icon in the header, with its name as a label and tooltip.
+
 ### Later
 - **Places filtering:** richer filters (price, facilities, opening times).
 - **A start date for a plan**, so its days read as dates (A11c audit: not asked for yet).
@@ -651,3 +656,4 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | **Planner defaults are their own settings**: the days a new plan starts with (each route's recommended days, or a usual distance a day, 5 to 60 km) and the places near each night, apart from the places along routes (none until chosen). They use the places' distance. A saved plan keeps its own. | 2026-12-31 |
 | — | **The planner's layout** (A11c audit): one next step at a time. The pace (days and km a day) first, with the stretch and direction and the places near each night folded behind what's chosen; then the days as short rows that open; and saving, or the editor's status and "Done", in a bar kept at the panel's foot. The places distance stays in the places fold, per plan. Places are looked up only for opened days. No start date. | 2026-12-31 |
 | — | **No units switch in the planner**: units live in settings. Leaving the planner unsaved loses the plan today (as "Route books" did); A10 keeps an unsaved draft per route. | 2026-12-31 |
+| — | **Cached pages carry no visitor's query** (A12): the header's "Sign in" comes back to the page's path in the server's HTML, and the browser adds the visitor's own query once hydrated, rather than leaving queries out or making pages uncacheable. Without JavaScript, signing in comes back to the page without its query. | 2026-12-31 |
