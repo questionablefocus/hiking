@@ -11,15 +11,17 @@ import { PlanLabel } from "~/components/plans/PlanLabel";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
 import { TextLink } from "~/components/TextLink";
 import { TextPage } from "~/components/TextPage";
+import { isSignInOn } from "~/lib/auth.server";
 import { SAVED_PLAN_CACHE_CONTROL } from "~/lib/cache-control";
 import { useDistanceUnits } from "~/lib/distance-units";
 import { formatDate, formatDistance } from "~/lib/format";
 import { placeName } from "~/lib/place-data";
 import { isWithinPlanCreationLimit } from "~/lib/plan-creation-limit.server";
+import { isWithinPlanEditLimit } from "~/lib/plan-edit-limit.server";
 import { planExists, showsPlan } from "~/lib/plan-pages.server";
-import { planPersonOf } from "~/lib/plan-people";
-import { leavePlan, planSharingFor, removeCollaborator, setInviteLink } from "~/lib/plan-sharing.server";
-import { viewerOf } from "~/lib/plan-viewer";
+import { type PlanSharing, planPersonOf } from "~/lib/plan-people";
+import { collaboratorsOn, leavePlan, removeCollaborator, setInviteLink } from "~/lib/plan-sharing.server";
+import { planLabel, viewerOf } from "~/lib/plan-viewer";
 import { copyPlanTo, deleteOwnedPlan, findStoredPlan, renderSavedPlan } from "~/lib/saved-plans.server";
 import { sessionContext } from "~/lib/session-context";
 import { requireSignedInPostFromThisSite } from "~/lib/signed-in-post.server";
@@ -48,13 +50,14 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
   const rendered = stored ? await renderSavedPlan(stored.plan) : null;
   if (!stored || !rendered) throw data(null, { status: 404 });
   const viewer = viewerOf(stored, session?.accountId);
-  const sharing = viewer === "owner" && session ? await planSharingFor(params.id, session.accountId) : null;
+  const sharing: PlanSharing | null =
+    viewer === "owner" ? { inviteToken: stored.inviteToken, collaborators: await collaboratorsOn(params.id) } : null;
   return data(
     {
       id: params.id,
       saved: stored.plan,
       viewer,
-      people: { ownerName: stored.ownerName, copiedFrom: stored.copiedFrom },
+      label: planLabel(viewer, stored, await isSignInOn()),
       sharing,
       route: rendered.route,
       days: rendered.days,
@@ -69,16 +72,23 @@ export function headers({ loaderHeaders }: Route.HeadersArgs): Headers {
   return loaderHeaders;
 }
 
+function requireConfirmed(form: FormData, change: string): void {
+  if (form.get("confirm") !== "yes") throw data(`Tick the box to confirm you want to ${change}.`, { status: 400 });
+}
+
+/** Changes to who's on a plan write rows like edits do, so they share the edits' rate limit. */
+async function requireWithinEditLimit(accountId: string): Promise<void> {
+  if (!(await isWithinPlanEditLimit(accountId))) {
+    throw data("Too many changes just now. Try again in a minute.", { status: 429 });
+  }
+}
+
 /** "Delete plan": the owner's own plan, once confirmed, so its link stops working for everyone. */
 async function deletePlan(planId: string, accountId: string, form: FormData): Promise<Response> {
   requireConfirmed(form, "delete the plan");
   if (await deleteOwnedPlan(planId, accountId)) return redirect("/my-plans");
   if (await planExists(planId)) throw data("Only the plan's owner can delete it.", { status: 403 });
   throw data(null, { status: 404 });
-}
-
-function requireConfirmed(form: FormData, change: string): void {
-  if (form.get("confirm") !== "yes") throw data(`Tick the box to confirm you want to ${change}.`, { status: 400 });
 }
 
 /** "Save a copy to My plans": copies the plan, as it is, to the person's account and opens the copy for editing. */
@@ -91,20 +101,37 @@ async function saveACopy(planId: string, session: Session): Promise<Response> {
   return redirect(`/plans/${copyId}/edit`);
 }
 
-/** The owner's changes to who the plan is shared with: the invite link on (or a new one), off, or someone removed. */
-async function changeSharing(planId: string, accountId: string, form: FormData): Promise<Response> {
-  const intent = form.get("intent");
-  const isChanged =
-    intent === "remove"
-      ? await removeCollaborator(planId, accountId, Number(form.get("person")))
-      : await setInviteLink(planId, accountId, intent === "invite-on");
-  if (!isChanged) throw data("Only the plan's owner can change who it's shared with.", { status: 403 });
+/** The owner's invite link: on (a new one, which stops any old one working) or off. */
+async function setInvite(planId: string, accountId: string, on: boolean): Promise<Response> {
+  await requireWithinEditLimit(accountId);
+  if (!(await setInviteLink(planId, accountId, on))) {
+    throw data("Only the plan's owner can invite people to edit it.", { status: 403 });
+  }
+  return redirect(`/plans/${planId}`);
+}
+
+/** The owner takes someone off the plan (named by the form's handle and when they joined). */
+async function removePerson(planId: string, accountId: string, form: FormData): Promise<Response> {
+  const handle = Number(form.get("person"));
+  const joinedAt = form.get("joined");
+  if (!Number.isSafeInteger(handle) || typeof joinedAt !== "string") {
+    throw data("That isn't someone on this plan.", { status: 400 });
+  }
+  await requireWithinEditLimit(accountId);
+  if (await removeCollaborator(planId, accountId, { handle, joinedAt })) return redirect(`/plans/${planId}`);
+  if (
+    viewerOf((await findStoredPlan(planId)) ?? { ownerAccountId: null, isCollaborator: false }, accountId) !== "owner"
+  ) {
+    throw data("Only the plan's owner can remove people from it.", { status: 403 });
+  }
+  // They'd gone already (left, or removed from another tab).
   return redirect(`/plans/${planId}`);
 }
 
 /** "Leave this plan": a collaborator's, once confirmed. */
 async function leave(planId: string, accountId: string, form: FormData): Promise<Response> {
   requireConfirmed(form, "leave the plan");
+  await requireWithinEditLimit(accountId);
   if (!(await leavePlan(planId, accountId))) throw data("You aren't on this plan.", { status: 400 });
   return redirect("/my-plans");
 }
@@ -122,9 +149,11 @@ export async function action({ params, request, context }: Route.ActionArgs) {
     case "save-copy":
       return saveACopy(params.id, session);
     case "invite-on":
+      return setInvite(params.id, session.accountId, true);
     case "invite-off":
+      return setInvite(params.id, session.accountId, false);
     case "remove":
-      return changeSharing(params.id, session.accountId, form);
+      return removePerson(params.id, session.accountId, form);
     case "leave":
       return leave(params.id, session.accountId, form);
     default:
@@ -167,7 +196,7 @@ export default function SavedPlan() {
     id,
     saved,
     viewer,
-    people,
+    label,
     sharing,
     route,
     days: outlines,
@@ -200,7 +229,7 @@ export default function SavedPlan() {
       route={route}
       heading={
         <>
-          <PlanLabel viewer={viewer} people={people} />
+          <PlanLabel label={label} viewer={viewer} />
           <h2 className="text-2xl font-bold text-stone-900">{title}</h2>
           <p className="text-sm text-stone-700">{formatTripSummary(days, units)}</p>
           <p className="text-sm text-stone-700">{`Saved ${formatDate(saved.updatedAt)}`}</p>

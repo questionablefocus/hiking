@@ -1,9 +1,7 @@
-import { useAccount } from "~/lib/account";
-import { type PlanPeople, planLabel, type Viewer } from "~/lib/plan-viewer";
+import type { Viewer } from "~/lib/plan-viewer";
 
-/** Says whose plan this is, and whether others see your changes (`planLabel`). Nothing where signing in is off. */
-export function PlanLabel({ viewer, people }: { viewer: Viewer; people: PlanPeople }) {
-  const label = planLabel(viewer, people, useAccount().canSignIn);
+/** Says whose plan this is, and whether others see your changes (`planLabel`), highlighted when they do. */
+export function PlanLabel({ label, viewer }: { label: string | null; viewer: Viewer }) {
   if (!label) return null;
   const isShared = viewer === "collaborator";
   return (

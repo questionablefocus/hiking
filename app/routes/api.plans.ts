@@ -1,6 +1,6 @@
 import { mustSignInToPlan } from "~/lib/auth.server";
 import { isWithinPlanCreationLimit, type PlanCreator } from "~/lib/plan-creation-limit.server";
-import { planPersonOf } from "~/lib/plan-people";
+import { type PlanPerson, planPersonOf } from "~/lib/plan-people";
 import { goesBeyondRoute, planError as error, readPlanRequest } from "~/lib/plan-request.server";
 import { findRouteById } from "~/lib/routes.server";
 import { parseSavePlanRequest, type SavePlanRequest } from "~/lib/saved-plan";
@@ -15,7 +15,10 @@ import type { Route } from "./+types/api.plans";
  * Who's saving, or why they can't: a signed-in person, from hiking's own pages; or, only where signing in is off
  * (production until go-live), someone signed out, who must pass a Turnstile check.
  */
-async function creatorOf(request: Request, context: Route.ActionArgs["context"]): Promise<PlanCreator | Response> {
+async function creatorOf(
+  request: Request,
+  context: Route.ActionArgs["context"],
+): Promise<(PlanCreator & PlanPerson) | { ip: string | null } | Response> {
   const session = context.get(sessionContext);
   if (await mustSignInToPlan(session)) return error(401, "Sign in to save a plan");
   if (!session) return { ip: request.headers.get("CF-Connecting-IP") };

@@ -1,13 +1,13 @@
 import { data, Form, redirect, useLoaderData } from "react-router";
 
+import { PRIMARY_BUTTON_CLASS_NAME, SECONDARY_BUTTON_CLASS_NAME } from "~/components/button-styles";
 import { TextLink } from "~/components/TextLink";
 import { TextPage } from "~/components/TextPage";
+import { isWithinPlanEditLimit } from "~/lib/plan-edit-limit.server";
 import { displayName, MOST_COLLABORATORS, planPersonOf } from "~/lib/plan-people";
 import { checkInvite, joinPlan } from "~/lib/plan-sharing.server";
-import { findStoredPlan } from "~/lib/saved-plans.server";
 import { requireSignInToPlan } from "~/lib/sign-in-to-plan.server";
 import { requireSignedInPostFromThisSite } from "~/lib/signed-in-post.server";
-import { tripTitleOf } from "~/lib/trip-summary";
 
 import type { Route } from "./+types/plan-join";
 
@@ -28,9 +28,7 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
   if (!session) throw data(null, { status: 404 });
   const invite = await checkInvite(params.id, params.token, session.accountId);
   if (invite.outcome === "already-on-it") throw redirect(`/plans/${params.id}/edit`, { headers: PERSONAL });
-  const stored = invite.outcome === "not-valid" ? null : await findStoredPlan(params.id);
-  const title = stored && tripTitleOf(stored.plan.inputs.days.length, stored.plan.route.name);
-  return data({ id: params.id, invite, title }, { headers: PERSONAL });
+  return data({ id: params.id, invite }, { headers: PERSONAL });
 }
 
 export function headers({ loaderHeaders }: Route.HeadersArgs): Headers {
@@ -40,20 +38,18 @@ export function headers({ loaderHeaders }: Route.HeadersArgs): Headers {
 /** "Join and edit": joins the plan, if the link still invites them, and opens its editor. */
 export async function action({ params, request, context }: Route.ActionArgs) {
   const session = requireSignedInPostFromThisSite(request, context);
+  if (!(await isWithinPlanEditLimit(session.accountId))) {
+    throw data("Too many changes just now. Try again in a minute.", { status: 429 });
+  }
   if (!(await joinPlan(params.id, params.token, planPersonOf(session)))) {
     throw redirect(`/plans/${params.id}/join/${params.token}`);
   }
   return redirect(`/plans/${params.id}/edit`);
 }
 
-const PRIMARY_BUTTON_CLASS_NAME =
-  "flex min-h-11 w-full items-center justify-center rounded-lg bg-accent-700 px-4 font-semibold text-white hover:bg-accent-800";
-const SECONDARY_BUTTON_CLASS_NAME =
-  "flex min-h-11 w-full items-center justify-center rounded-lg border border-stone-300 px-4 font-semibold text-stone-800 hover:bg-stone-100";
-
 export default function JoinPlan() {
-  const { id, invite, title } = useLoaderData<typeof loader>();
-  if (invite.outcome === "not-valid" || !title) {
+  const { id, invite } = useLoaderData<typeof loader>();
+  if (invite.outcome === "not-valid") {
     return (
       <TextPage>
         <h2 className="text-2xl font-bold text-stone-900">This invite link doesn&apos;t work any more</h2>
@@ -79,20 +75,20 @@ export default function JoinPlan() {
   return (
     <TextPage>
       <h2 className="text-2xl font-bold text-stone-900">{`${owner} invited you to plan with them`}</h2>
-      <p className="font-semibold text-stone-900">{title}</p>
+      <p className="font-semibold text-stone-900">{invite.title}</p>
       <p>
         Join to edit the plan together: everyone on it sees each other&apos;s changes, and it&apos;s listed under Shared
         with me in your My plans.
       </p>
       <Form method="post">
-        <button type="submit" className={PRIMARY_BUTTON_CLASS_NAME}>
+        <button type="submit" className={`${PRIMARY_BUTTON_CLASS_NAME} w-full`}>
           Join and edit
         </button>
       </Form>
       <p>Or make a copy of your own, which only you change:</p>
       <Form method="post" action={`/plans/${id}`}>
         <input type="hidden" name="intent" value="save-copy" />
-        <button type="submit" className={SECONDARY_BUTTON_CLASS_NAME}>
+        <button type="submit" className={`${SECONDARY_BUTTON_CLASS_NAME} w-full`}>
           Save a copy to My plans instead
         </button>
       </Form>

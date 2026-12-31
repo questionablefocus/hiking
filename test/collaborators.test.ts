@@ -174,25 +174,37 @@ describe("inviting people to edit a plan", () => {
       // oxlint-disable-next-line no-await-in-loop -- each person in turn
       expect((await postTo(jar, `/plans/${id}`, { intent: "invite-on" })).status).toBe(403);
       // oxlint-disable-next-line no-await-in-loop -- each person in turn
-      expect((await postTo(jar, `/plans/${id}`, { intent: "remove", person: "1" })).status).toBe(403);
+      expect(
+        (await postTo(jar, `/plans/${id}`, { intent: "remove", person: "1", joined: new Date().toISOString() })).status,
+      ).toBe(403);
     }
     expect((await page(friend.jar, `/plans/${id}`)).text).not.toContain("Invite people to edit");
   });
 });
 
 describe("leaving a plan, or being removed from it", () => {
-  it("lets the owner remove someone, who can then no longer edit it", async () => {
+  it("lets the owner remove someone, who can then no longer edit it, nor join again with the old link", async () => {
     const owner = await signIn({ email: "owner.removing@example.com" });
     const friend = await signIn({ email: "friend.removed@example.com" });
     const id = await savePlanAs(owner);
-    await joinBy(friend, await makeInviteLink(owner, id));
-    const handle = (await page(owner.jar, `/plans/${id}`)).html.match(/name="person" value="(\d+)"/)![1];
+    const invitePath = await makeInviteLink(owner, id);
+    await joinBy(friend, invitePath);
+    const ownersPage = (await page(owner.jar, `/plans/${id}`)).html;
+    const removeForm = {
+      intent: "remove",
+      person: ownersPage.match(/name="person" value="(\d+)"/)![1],
+      joined: ownersPage.match(/name="joined" value="([^"]+)"/)![1],
+    };
 
-    expect((await postTo(owner.jar, `/plans/${id}`, { intent: "remove", person: handle })).status).toBe(302);
+    expect((await postTo(owner.jar, `/plans/${id}`, removeForm)).status).toBe(302);
 
     expect((await saveChanges(friend.jar, id, 6)).status).toBe(403);
     expect(await sharedWithMe(friend)).toEqual([]);
     expect((await page(friend.jar, `/plans/${id}`)).text).toContain("Save a copy to My plans");
+    expect((await page(friend.jar, invitePath)).text).toContain("This invite link doesn't work any more");
+    await joinBy(friend, invitePath);
+    expect((await saveChanges(friend.jar, id, 6)).status).toBe(403);
+    expect((await postTo(owner.jar, `/plans/${id}`, removeForm)).status).toBe(302);
   });
 
   it("lets someone leave a plan shared with them, once confirmed", async () => {

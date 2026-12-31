@@ -17,7 +17,7 @@ export function viewerOf(
 }
 
 /** Whose plan it is, as its pages say. */
-export interface PlanPeople {
+interface PlanPeople {
   ownerName: string | null;
   /** For a copy: whose plan it was copied from. */
   copiedFrom: { name: string | null } | null;
@@ -26,6 +26,7 @@ export interface PlanPeople {
 /**
  * What every page of a plan says it is, plainly, so it's obvious whether you're working on your own plan, with others
  * on theirs, or looking at someone else's. Where signing in is off, plans have no owners, and pages say nothing.
+ * Worked out on the server, so a page carries only what its viewer is shown (not, say, whose plan a copy came from).
  */
 export function planLabel(viewer: Viewer, { ownerName, copiedFrom }: PlanPeople, canSignIn: boolean): string | null {
   if (!canSignIn) return null;

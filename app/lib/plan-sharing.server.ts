@@ -1,9 +1,10 @@
 import { env } from "cloudflare:workers";
 
 import { PLAN_ID } from "./plan-pages.server";
-import { type Collaborator, MOST_COLLABORATORS, type PlanPerson, type PlanSharing } from "./plan-people";
+import { type Collaborator, MOST_COLLABORATORS, type PlanPerson } from "./plan-people";
 import { PLAN_VERSION } from "./saved-plan";
 import { newPlanId, type OwnedPlan } from "./saved-plans.server";
+import { tripTitleOf } from "./trip-summary";
 
 /**
  * Plans with others (PLAN A10c): the owner's "invite to edit" link, the people who joined by it (collaborators, who
@@ -11,22 +12,14 @@ import { newPlanId, type OwnedPlan } from "./saved-plans.server";
  * removes people; a collaborator can leave. Names are display names (`plan-people.ts`), never emails.
  */
 
-/** The owner's view of who the plan is shared with, or null if it isn't theirs. Two reads: the plan, and its people. */
-export async function planSharingFor(id: string, ownerAccountId: string): Promise<PlanSharing | null> {
-  if (!PLAN_ID.test(id)) return null;
-  const [plan, people] = await env.CORE_DB.batch([
-    env.CORE_DB.prepare("SELECT invite_token FROM plans WHERE id = ? AND owner_account_id = ?").bind(
-      id,
-      ownerAccountId,
-    ),
-    env.CORE_DB.prepare(
-      `SELECT rowid AS handle, name, joined_at AS joinedAt FROM plan_collaborators
-       WHERE plan_id = ? AND EXISTS (SELECT 1 FROM plans WHERE id = ? AND owner_account_id = ?)
-       ORDER BY joined_at`,
-    ).bind(id, id, ownerAccountId),
-  ]);
-  const row = (plan.results as { invite_token: string | null }[])[0];
-  return row ? { inviteToken: row.invite_token, collaborators: people.results as Collaborator[] } : null;
+/** The people the owner invited onto the plan, in the order they joined. One read (of up to 50 rows). */
+export async function collaboratorsOn(id: string): Promise<Collaborator[]> {
+  const { results } = await env.CORE_DB.prepare(
+    "SELECT rowid AS handle, name, joined_at AS joinedAt FROM plan_collaborators WHERE plan_id = ? ORDER BY joined_at",
+  )
+    .bind(id)
+    .all<Collaborator>();
+  return results;
 }
 
 /**
@@ -40,11 +33,11 @@ export async function setInviteLink(id: string, ownerAccountId: string, on: bool
   return meta.changes === 1;
 }
 
-/** What opening an invite link comes to for the person signed in. */
+/** What opening an invite link comes to for the person signed in, with the plan's title to show them. */
 export type InviteCheck =
-  | { outcome: "can-join"; ownerName: string | null }
+  | { outcome: "can-join"; ownerName: string | null; title: string }
   | { outcome: "already-on-it" }
-  | { outcome: "full"; ownerName: string | null }
+  | { outcome: "full"; ownerName: string | null; title: string }
   | { outcome: "not-valid" };
 
 /** Whether `token` invites this person to the plan now: the link may have been turned off or replaced. One read. */
@@ -52,16 +45,35 @@ export async function checkInvite(id: string, token: string, accountId: string):
   if (!PLAN_ID.test(id) || !PLAN_ID.test(token)) return { outcome: "not-valid" };
   const row = await env.CORE_DB.prepare(
     `SELECT owner_name AS ownerName, owner_account_id = ? AS isOwner,
+       json_extract(plan, '$.route.name') AS routeName, json_array_length(plan, '$.inputs.days') AS dayCount,
        EXISTS (SELECT 1 FROM plan_collaborators WHERE plan_id = plans.id AND account_id = ?) AS isCollaborator,
        (SELECT COUNT(*) FROM plan_collaborators WHERE plan_id = plans.id) AS collaboratorCount
      FROM plans WHERE id = ? AND version = ? AND invite_token = ?`,
   )
     .bind(accountId, accountId, id, PLAN_VERSION, token)
-    .first<{ ownerName: string | null; isOwner: number; isCollaborator: number; collaboratorCount: number }>();
+    .first<{
+      ownerName: string | null;
+      isOwner: number;
+      routeName: string;
+      dayCount: number;
+      isCollaborator: number;
+      collaboratorCount: number;
+    }>();
   if (!row) return { outcome: "not-valid" };
   if (row.isOwner === 1 || row.isCollaborator === 1) return { outcome: "already-on-it" };
-  if (row.collaboratorCount >= MOST_COLLABORATORS) return { outcome: "full", ownerName: row.ownerName };
-  return { outcome: "can-join", ownerName: row.ownerName };
+  const title = tripTitleOf(row.dayCount, row.routeName);
+  if (row.collaboratorCount >= MOST_COLLABORATORS) return { outcome: "full", ownerName: row.ownerName, title };
+  return { outcome: "can-join", ownerName: row.ownerName, title };
+}
+
+/** Whether this account collaborates on the plan. One read. */
+async function isCollaboratorOn(id: string, accountId: string): Promise<boolean> {
+  const row = await env.CORE_DB.prepare(
+    "SELECT 1 AS found FROM plan_collaborators WHERE plan_id = ? AND account_id = ?",
+  )
+    .bind(id, accountId)
+    .first();
+  return row !== null;
 }
 
 /**
@@ -70,7 +82,7 @@ export async function checkInvite(id: string, token: string, accountId: string):
  */
 export async function joinPlan(id: string, token: string, person: PlanPerson): Promise<boolean> {
   if (!PLAN_ID.test(id) || !PLAN_ID.test(token)) return false;
-  await env.CORE_DB.prepare(
+  const { meta } = await env.CORE_DB.prepare(
     `INSERT INTO plan_collaborators (plan_id, account_id, name, joined_at)
      SELECT id, ?, ?, ? FROM plans
      WHERE id = ? AND version = ? AND invite_token = ? AND owner_account_id != ?
@@ -88,18 +100,30 @@ export async function joinPlan(id: string, token: string, person: PlanPerson): P
       MOST_COLLABORATORS,
     )
     .run();
-  return (await checkInvite(id, token, person.accountId)).outcome === "already-on-it";
+  return meta.changes === 1 || (await isCollaboratorOn(id, person.accountId));
 }
 
-/** Takes someone off the owner's plan. True if they were on it. */
-export async function removeCollaborator(id: string, ownerAccountId: string, handle: number): Promise<boolean> {
-  const { meta } = await env.CORE_DB.prepare(
-    `DELETE FROM plan_collaborators
-     WHERE plan_id = ? AND rowid = ? AND EXISTS (SELECT 1 FROM plans WHERE id = ? AND owner_account_id = ?)`,
-  )
-    .bind(id, handle, id, ownerAccountId)
-    .run();
-  return meta.changes === 1;
+/** Who the owner's "Remove" form names: the row, and when they joined, so a reused row number can't name someone else. */
+export interface CollaboratorRef {
+  handle: number;
+  joinedAt: string;
+}
+
+/**
+ * Takes someone off the owner's plan. If the invite link is on, it's replaced too, or they could join again with it.
+ * True if they were on it. Two rows written (and the removed row's index entry).
+ */
+export async function removeCollaborator(id: string, ownerAccountId: string, { handle, joinedAt }: CollaboratorRef) {
+  const [removal] = await env.CORE_DB.batch([
+    env.CORE_DB.prepare(
+      `DELETE FROM plan_collaborators WHERE plan_id = ? AND rowid = ? AND joined_at = ?
+         AND EXISTS (SELECT 1 FROM plans WHERE id = ? AND owner_account_id = ?)`,
+    ).bind(id, handle, joinedAt, id, ownerAccountId),
+    env.CORE_DB.prepare(
+      "UPDATE plans SET invite_token = ? WHERE id = ? AND owner_account_id = ? AND invite_token IS NOT NULL",
+    ).bind(newPlanId(), id, ownerAccountId),
+  ]);
+  return removal.meta.changes === 1;
 }
 
 /** Leaves a plan someone collaborates on. True if they were on it. */

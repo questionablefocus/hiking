@@ -14,7 +14,7 @@ const REFUSALS = {
   "not-editor": [403, "Only the plan's owner, and the people they've invited, can change it"],
   "changed-elsewhere": [
     409,
-    "This plan was changed somewhere else. Reload to see the latest; your last changes here aren't saved.",
+    "Someone changed this plan meanwhile (or you did, in another tab). Reload to see the latest; your last changes here aren't saved.",
   ],
   "beyond-route": [400, "That plan goes beyond the end of the route"],
 } as const;

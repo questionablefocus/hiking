@@ -1,19 +1,17 @@
 import { useState } from "react";
 import { Form, Link } from "react-router";
 
+import {
+  DANGER_BUTTON_CLASS_NAME,
+  PRIMARY_BUTTON_CLASS_NAME,
+  SECONDARY_BUTTON_CLASS_NAME,
+} from "~/components/button-styles";
 import { TextLink } from "~/components/TextLink";
 import { signInPath, useAccount } from "~/lib/account";
 import { type Collaborator, displayName, type PlanSharing } from "~/lib/plan-people";
 import type { Viewer } from "~/lib/plan-viewer";
 
 /** What a plan's page offers each person (PLAN A10b, A10c): edit, copy, share, leave or delete. Posted to the page. */
-
-const PRIMARY_BUTTON_CLASS_NAME =
-  "flex min-h-11 flex-1 items-center justify-center rounded-lg bg-accent-700 px-3 font-semibold text-white hover:bg-accent-800";
-const SECONDARY_BUTTON_CLASS_NAME =
-  "flex min-h-11 flex-1 items-center justify-center rounded-lg border border-stone-300 px-3 font-semibold text-stone-800 hover:bg-stone-100";
-const DANGER_BUTTON_CLASS_NAME =
-  "flex min-h-11 items-center justify-center rounded-lg border border-red-700 px-3 font-semibold text-red-700 hover:bg-red-50";
 
 function CopyButton({ text, label, copiedLabel }: { text: string; label: string; copiedLabel: string }) {
   const [isCopied, setIsCopied] = useState(false);
@@ -120,6 +118,7 @@ function CollaboratorItem({ collaborator }: { collaborator: Collaborator }) {
       <Form method="post">
         <input type="hidden" name="intent" value="remove" />
         <input type="hidden" name="person" value={collaborator.handle} />
+        <input type="hidden" name="joined" value={collaborator.joinedAt} />
         <button type="submit" className="font-semibold text-red-700 underline">
           {`Remove ${displayName(collaborator.name)}`}
         </button>
@@ -164,7 +163,8 @@ function PlanSharingSection({
             <InviteLinkForm intent="invite-off" label="Turn the link off" />
           </div>
           <p className="text-xs text-stone-600">
-            A new link, or turning it off, stops the old one working. People already on the plan stay on it.
+            A new link, or turning it off, stops the old one working. People already on the plan stay on it. Removing
+            someone makes a new link too, so they can't use the old one to join again.
           </p>
         </>
       ) : (
@@ -223,7 +223,7 @@ export function SharedPlan() {
       <Confirmed
         summary="Leave this plan"
         intent="leave"
-        confirmation="Yes, leave it. You'll need a new invite to edit it again."
+        confirmation="Yes, leave it. To edit it again, you'll need an invite link from its owner."
         button="Leave plan"
       />
     </div>

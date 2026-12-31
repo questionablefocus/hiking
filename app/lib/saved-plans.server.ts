@@ -72,6 +72,8 @@ export interface StoredPlan {
   copiedFrom: { name: string | null } | null;
   /** Whether the account it was looked up for collaborates on it (was invited to edit it). */
   isCollaborator: boolean;
+  /** The invite link's secret, null while it's off: only ever shown to the owner. */
+  inviteToken: string | null;
   /** When it was last saved (`plans.updated_at`), which names the save a page shows. */
   updatedAt: string;
 }
@@ -83,6 +85,7 @@ interface StoredPlanRow {
   copied_from_plan_id: string | null;
   copied_from_name: string | null;
   is_collaborator: number;
+  invite_token: string | null;
   updated_at: string;
 }
 
@@ -94,7 +97,7 @@ interface StoredPlanRow {
 export async function findStoredPlan(id: string, accountId: string | null = null): Promise<StoredPlan | null> {
   if (!PLAN_ID.test(id)) return null;
   const row = await env.CORE_DB.prepare(
-    `SELECT plan, owner_account_id, owner_name, copied_from_plan_id, copied_from_name, updated_at,
+    `SELECT plan, owner_account_id, owner_name, copied_from_plan_id, copied_from_name, updated_at, invite_token,
        EXISTS (SELECT 1 FROM plan_collaborators WHERE plan_id = plans.id AND account_id = ?) AS is_collaborator
      FROM plans WHERE id = ? AND version = ?`,
   )
@@ -107,6 +110,7 @@ export async function findStoredPlan(id: string, accountId: string | null = null
     ownerName: row.owner_name,
     copiedFrom: row.copied_from_plan_id === null ? null : { name: row.copied_from_name },
     isCollaborator: row.is_collaborator === 1,
+    inviteToken: row.invite_token,
     updatedAt: row.updated_at,
   };
 }

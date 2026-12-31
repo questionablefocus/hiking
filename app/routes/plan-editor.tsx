@@ -5,7 +5,7 @@ import { TripPlanner } from "~/components/planner/TripPlanner";
 import { PlanLabel } from "~/components/plans/PlanLabel";
 import { signInPath } from "~/lib/account";
 import { useDistanceUnits } from "~/lib/distance-units";
-import { type PlanPeople, type Viewer, viewerOf } from "~/lib/plan-viewer";
+import { planLabel, type Viewer, viewerOf } from "~/lib/plan-viewer";
 import { findRouteById } from "~/lib/routes.server";
 import { findStoredPlan } from "~/lib/saved-plans.server";
 import { requireSignInToPlan } from "~/lib/sign-in-to-plan.server";
@@ -35,7 +35,7 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
       startingPlan: { inputs: stored.plan.inputs, starred: stored.plan.starred },
       savedAt: stored.updatedAt,
       viewer,
-      people: { ownerName: stored.ownerName, copiedFrom: stored.copiedFrom },
+      label: planLabel(viewer, stored, true),
       pageUrl: new URL(`/plans/${params.id}`, request.url).href,
     },
     { headers: { "Cache-Control": "private, no-store" } },
@@ -49,7 +49,7 @@ export function headers({ loaderHeaders }: Route.HeadersArgs): Headers {
 export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
   if (!loaderData) return [{ title: "Plan not found · Hiking" }];
   return [
-    { title: `Editing your trip on the ${loaderData.route.name} · Hiking` },
+    { title: `Editing the trip on the ${loaderData.route.name} · Hiking` },
     { name: "robots", content: "noindex, nofollow" },
   ];
 }
@@ -89,14 +89,14 @@ function EditorHeading({
   routeName,
   plan,
   viewer,
-  people,
+  label,
 }: {
   planId: string;
   savedAt: string;
   routeName: string;
   plan: TripPlanState;
   viewer: Viewer;
-  people: PlanPeople;
+  label: string | null;
 }) {
   const [units] = useDistanceUnits();
   const navigate = useNavigate();
@@ -105,7 +105,7 @@ function EditorHeading({
 
   return (
     <>
-      <PlanLabel viewer={viewer} people={people} />
+      <PlanLabel label={label} viewer={viewer} />
       <h2 className="text-2xl font-bold text-stone-900">{tripTitle(plan.days, routeName)}</h2>
       <p className="text-sm text-stone-700">{formatTripSummary(plan.days, units)}</p>
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
@@ -127,7 +127,7 @@ function EditorHeading({
 }
 
 export default function PlanEditor() {
-  const { id, route, startingPlan, savedAt, viewer, people, pageUrl } = useLoaderData<typeof loader>();
+  const { id, route, startingPlan, savedAt, viewer, label, pageUrl } = useLoaderData<typeof loader>();
   return (
     <TripPlanner
       key={id}
@@ -142,11 +142,11 @@ export default function PlanEditor() {
             routeName={route.name}
             plan={plan}
             viewer={viewer}
-            people={people}
+            label={label}
           />
         ) : (
           <>
-            <PlanLabel viewer={viewer} people={people} />
+            <PlanLabel label={label} viewer={viewer} />
             <h2 className="text-2xl font-bold text-stone-900">Opening the plan…</h2>
           </>
         )
