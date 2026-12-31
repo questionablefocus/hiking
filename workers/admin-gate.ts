@@ -1,4 +1,5 @@
 import type { SignedInAdmin } from "../app/lib/admin.server";
+import { isLocalHostname } from "../app/lib/local-hostname.server";
 import { type AccessApplication, verifyAccessToken } from "./access-jwt";
 
 /**
@@ -13,8 +14,6 @@ const ADMIN_PATH = /^\/(api\/)?admin(\/|\.data$|$)/;
 /** Access team domains look like `example.cloudflareaccess.com`; anything else is treated as not configured. */
 const ACCESS_TEAM_DOMAIN = /^[a-z0-9-]+\.cloudflareaccess\.com$/;
 const ACCESS_TOKEN_HEADER = "Cf-Access-Jwt-Assertion";
-/** Only a Worker running on this machine answers these; no deployed Worker can be reached by them. */
-const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const ADMIN_CACHE_CONTROL = "private, no-store";
 
@@ -35,8 +34,8 @@ export function isAdminRequest(request: Request): boolean {
 }
 
 function configuredAccessApplication(env: Env): AccessApplication | null {
-  const teamDomain = env.ACCESS_TEAM_DOMAIN.trim().toLowerCase();
-  const audience = env.ACCESS_AUD.trim();
+  const teamDomain = (env.ACCESS_TEAM_DOMAIN ?? "").trim().toLowerCase();
+  const audience = (env.ACCESS_AUD ?? "").trim();
   if (!ACCESS_TEAM_DOMAIN.test(teamDomain) || audience === "") return null;
   return { teamDomain, audience };
 }
@@ -46,9 +45,9 @@ function configuredAccessApplication(env: Env): AccessApplication | null {
  * localhost, so it does nothing in a deployed Worker even if it were set there. wrangler.jsonc keeps it empty.
  */
 function localDevelopmentAdmin(request: Request, env: Env): SignedInAdmin | null {
-  const email: string = env.ADMIN_DEV_EMAIL;
+  const email = (env.ADMIN_DEV_EMAIL ?? "").trim();
   if (email === "") return null;
-  return LOCAL_HOSTNAMES.has(new URL(request.url).hostname) ? { email } : null;
+  return isLocalHostname(new URL(request.url).hostname) ? { email } : null;
 }
 
 async function checkAdmin(request: Request, env: Env): Promise<AdminCheck> {

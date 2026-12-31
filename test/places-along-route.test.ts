@@ -1,6 +1,8 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
+import { IMPORT_VERSION_CACHE_KEY } from "~/lib/data-version.server";
+import { forgetCached } from "~/lib/edge-cache.server";
 import type { PlaceAlongRoute } from "~/lib/place-data";
 
 import { fixturePlace, insertPlaces } from "./support/places";
@@ -32,6 +34,7 @@ async function recordPlacesImport(finishedAt: string) {
   )
     .bind(finishedAt, finishedAt)
     .run();
+  await forgetCached(IMPORT_VERSION_CACHE_KEY);
 }
 
 describe("GET /api/routes/:slug/places", () => {
@@ -63,10 +66,13 @@ describe("GET /api/routes/:slug/places", () => {
   });
 
   it("looks a route through several countries up once in the shared places database", async () => {
-    const ukOnly = (await placesAlong("south-downs-way", "categories=hostel&radius=1900")).places;
-    await env.CORE_DB.prepare(`UPDATE routes SET countries = '["gb","es","fr"]' WHERE slug = 'south-downs-way'`).run();
+    const ukOnly = (await placesAlong("south-downs-way", "categories=hostel&radius=1000")).places;
+    await env.CORE_DB.prepare(
+      `UPDATE routes SET countries = '["gb","es","fr","de"]' WHERE slug = 'south-downs-way'`,
+    ).run();
+    await recordPlacesImport("2026-12-29T04:00:00Z");
 
-    const crossBorder = (await placesAlong("south-downs-way", "categories=hostel&radius=1901")).places;
+    const crossBorder = (await placesAlong("south-downs-way", "categories=hostel&radius=1000")).places;
 
     const ids = crossBorder.map((place) => place.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -115,7 +121,8 @@ describe("GET /api/routes/:slug/places", () => {
       }),
     ]);
 
-    const { places } = await placesAlong("south-downs-way", "categories=campsite&radius=4500");
+    await recordPlacesImport("2026-12-29T04:30:00Z");
+    const { places } = await placesAlong("south-downs-way", "categories=campsite&radius=5000");
     const labelOf = (id: string) => places.find((place) => place.id === id)?.unnamedLabel;
 
     expect(labelOf("osm:node:900011")).toBe("National Trust campsite on Mill Lane");
@@ -147,12 +154,34 @@ describe("GET /api/routes/:slug/places", () => {
     }
   });
 
+  it("clamps an out-of-range near km mark to the end of the route and handles out-of-range stretches cleanly", async () => {
+    const nearPastEnd = await placesAlong("south-downs-way", "categories=hostel&near=500");
+    expect(nearPastEnd.response.status).toBe(200);
+    expect((nearPastEnd.body as unknown as { nearKm: number }).nearKm).toBe(163.5);
+
+    const stretchPastEnd = await placesAlong("south-downs-way", "categories=hostel&from=500&to=600");
+    expect(stretchPastEnd.response.status).toBe(200);
+    expect(stretchPastEnd.places).toEqual([]);
+  });
+
+  it("ignores whitespace-only near query parameters instead of treating them as km 0", async () => {
+    const { response, body } = await placesAlong("south-downs-way", "categories=hostel&near=%20");
+
+    expect(response.status).toBe(200);
+    expect((body as unknown as { nearKm: number | null }).nearKm).toBeNull();
+  });
+
   it.each([
     "near=-1",
     "near=far",
+    "from=%20&to=10",
+    "from=0&to=%20",
     "radius=0",
+    "radius=1500",
+    "radius=4500",
     "radius=5001",
     "radius=1.5",
+    "categories=shop&radius=10000",
     "categories=castle",
     "categories=pub,castle",
   ])("rejects a malformed query (%s)", async (query) => {

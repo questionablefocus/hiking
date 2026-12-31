@@ -39,6 +39,7 @@ describe("data sources and licences page", () => {
     const text = readableTextOf(html);
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toMatch(/public, max-age=\d+/);
     expect(html).toContain("<title>Data sources and licences · Hiking</title>");
     expect(text).toContain(
       "Route and place data © OpenStreetMap contributors, available under the Open Database License (ODbL) 1.0.",
@@ -122,6 +123,21 @@ describe("data sources and licences page", () => {
     expect(text).toContain("Routes built from 3 Geofabrik extracts dated 29 December 2026, imported 30 December 2026.");
     expect(text).toContain(
       "Routes built from the Geofabrik europe/united-kingdom extract dated 27 December 2026, imported 28 December 2026.",
+    );
+  });
+
+  it("keeps showing the last succeeded import even after more than 14 days of partial catch-up runs", async () => {
+    await env.PLACES_GB_DB.exec("DELETE FROM import_runs");
+    await recordImportRun(env.PLACES_GB_DB, "places", "2026-12-01T00:00:00Z", "2026-12-01T05:00:00Z");
+    await env.PLACES_GB_DB.prepare(
+      `INSERT INTO import_runs (dataset, source, source_timestamp, started_at, finished_at, row_count, status)
+       VALUES ('places', 'geofabrik:europe/spain', NULL, '2026-12-25T05:00:00Z', '2026-12-25T05:10:00Z', 50, 'partial')`,
+    ).run();
+
+    const text = readableTextOf((await fetchPage("/data")).html);
+
+    expect(text).toContain(
+      "Places to stay and other points of interest built from the Geofabrik europe/united-kingdom extract dated 1 December 2026, imported 1 December 2026.",
     );
   });
 

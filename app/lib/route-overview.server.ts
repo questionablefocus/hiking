@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env, waitUntil } from "cloudflare:workers";
 
 import { readCachedResponse, writeCachedResponse } from "./edge-cache.server";
 import type { OverviewFiles, OverviewRoute } from "./route-overview";
@@ -8,13 +8,13 @@ import type { OverviewFiles, OverviewRoute } from "./route-overview";
 export const OVERVIEW_POINTER_KEY = "overview/current.json";
 /** Overview files are named by their content, so they never change: browsers and the edge keep them for good. */
 const OVERVIEW_FILE_CACHE_CONTROL = "public, max-age=31536000, immutable";
-const OVERVIEW_FILE =
-  /^(routes-[0-9a-f]{12}\.json|route-lines-[0-9a-f]{12}\.geojson|walking-times-[0-9a-f]{12}\.json)$/;
+const PUBLIC_OVERVIEW_FILE = /^(routes-[0-9a-f]{12}\.json|route-lines-[0-9a-f]{12}\.geojson)$/;
+const WALKING_TIMES_FILE = /^walking-times-[0-9a-f]{12}\.json$/;
 
-function fileNameOf(key: unknown): string | null {
+function fileNameOf(key: unknown, pattern: RegExp): string | null {
   if (typeof key !== "string" || !key.startsWith("overview/")) return null;
   const name = key.slice("overview/".length);
-  return OVERVIEW_FILE.test(name) ? name : null;
+  return pattern.test(name) ? name : null;
 }
 
 /** The pointer's files: the browsing files the page uses, and the walking times only the server reads. */
@@ -24,10 +24,17 @@ interface OverviewPointerFiles extends OverviewFiles {
 }
 
 function overviewFilesFrom(pointerText: string): OverviewPointerFiles | null {
-  const pointer = JSON.parse(pointerText) as { routes?: unknown; lines?: unknown; walkingTimes?: unknown };
-  const routes = fileNameOf(pointer.routes);
-  const lines = fileNameOf(pointer.lines);
-  return routes && lines ? { routes, lines, walkingTimes: fileNameOf(pointer.walkingTimes) } : null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(pointerText);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+  const pointer = parsed as { routes?: unknown; lines?: unknown; walkingTimes?: unknown };
+  const routes = fileNameOf(pointer.routes, PUBLIC_OVERVIEW_FILE);
+  const lines = fileNameOf(pointer.lines, PUBLIC_OVERVIEW_FILE);
+  return routes && lines ? { routes, lines, walkingTimes: fileNameOf(pointer.walkingTimes, WALKING_TIMES_FILE) } : null;
 }
 
 /**
@@ -45,21 +52,25 @@ export async function currentOverviewLinesFile(): Promise<string | null> {
   return (await currentOverviewFiles())?.lines ?? null;
 }
 
-/**
- * An overview file as a response, streamed from this data centre's cache or R2 without being decoded (the lines
- * file is about 2 MB). Browsers keep it for good: its name changes whenever its content does. Null if there's no
- * such file.
- */
-export async function overviewFileResponse(name: string): Promise<Response | null> {
-  if (!OVERVIEW_FILE.test(name)) return null;
+async function readOverviewFileResponse(name: string): Promise<Response | null> {
   const cacheKey = `overview-response/${name}`;
   const cached = await readCachedResponse(cacheKey);
   if (cached) return new Response(cached.body, { headers: overviewFileHeaders(name) });
   const object = await env.ASSETS_BUCKET.get(`overview/${name}`);
   if (!object) return null;
   const response = new Response(object.body, { headers: overviewFileHeaders(name) });
-  await writeCachedResponse(cacheKey, response.clone());
+  waitUntil(writeCachedResponse(cacheKey, response.clone()));
   return response;
+}
+
+/**
+ * A public overview file as a response, streamed from this data centre's cache or R2 without being decoded (the lines
+ * file is about 2 MB). Browsers keep it for good: its name changes whenever its content does. Null if there's no
+ * such public file (walking-times files stay internal).
+ */
+export async function overviewFileResponse(name: string): Promise<Response | null> {
+  if (!PUBLIC_OVERVIEW_FILE.test(name)) return null;
+  return readOverviewFileResponse(name);
 }
 
 function overviewFileHeaders(name: string): HeadersInit {
@@ -78,7 +89,7 @@ function parsedOncePerFile<T>(parse: (json: unknown) => T): (file: string) => Pr
   let last: { file: string; parsed: T } | null = null;
   return async (file) => {
     if (last?.file === file) return last.parsed;
-    const response = await overviewFileResponse(file);
+    const response = await readOverviewFileResponse(file);
     if (!response) return null;
     last = { file, parsed: parse(await response.json()) };
     return last.parsed;
@@ -124,4 +135,17 @@ export async function loadCurrentOverview(): Promise<{
 export async function overviewWalkingTimes(): Promise<Map<string, OverviewWalkingTime> | null> {
   const file = (await currentOverviewFiles())?.walkingTimes;
   return file ? walkingTimesIn(file) : null;
+}
+
+/** Both the current lines file and walking times from a single read of `overview/current.json`. */
+export async function loadOverviewLinesAndWalkingTimes(): Promise<{
+  linesFile: string | null;
+  walkingTimes: Map<string, OverviewWalkingTime> | null;
+}> {
+  const files = await currentOverviewFiles();
+  if (!files) return { linesFile: null, walkingTimes: null };
+  return {
+    linesFile: files.lines,
+    walkingTimes: files.walkingTimes ? await walkingTimesIn(files.walkingTimes) : null,
+  };
 }

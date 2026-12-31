@@ -123,10 +123,14 @@ describe("the overview's files", () => {
     expect(await response.json()).toHaveLength(120);
   });
 
-  it("are not found by any other name", async () => {
-    for (const name of ["routes-0123456789ab.txt", "..%2Fcurrent.json", "routes-nothex.json"]) {
+  it("are not found by any other name, including internal walking-times files", async () => {
+    const walkingTimesFile = "walking-times-0123456789ab.json";
+    await env.ASSETS_BUCKET.put(`overview/${walkingTimesFile}`, "[]");
+    for (const name of ["routes-0123456789ab.txt", "..%2Fcurrent.json", "routes-nothex.json", walkingTimesFile]) {
       // oxlint-disable-next-line no-await-in-loop -- a handful of requests, one after another
-      expect((await exports.default.fetch(`https://hiking.test/api/overview/${name}`)).status).toBe(404);
+      const response = await exports.default.fetch(`https://hiking.test/api/overview/${name}`);
+      expect(response.status).toBe(404);
+      expect(response.headers.get("cache-control")).toBe("no-store");
     }
   });
 });

@@ -15,7 +15,7 @@
  * is kept in the work folder, so publishing the same build to the other target doesn't extract it again.
  */
 import { execFile } from "node:child_process";
-import { existsSync, renameSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseArgs, promisify } from "node:util";
 
@@ -64,7 +64,8 @@ async function latestProtomapsBuild(): Promise<string> {
   if (!response.ok) throw new Error(`Fetching ${PROTOMAPS_BUILDS_URL} failed: HTTP ${response.status}`);
   const builds: { key: string }[] = await response.json();
   const latest = builds
-    .map(({ key }) => key.replace(/\.pmtiles$/, ""))
+    .filter(({ key }) => /^\d{8}\.pmtiles$/.test(key))
+    .map(({ key }) => key.slice(0, 8))
     .toSorted()
     .at(-1);
   if (!latest) throw new Error("Protomaps lists no builds");
@@ -73,6 +74,7 @@ async function latestProtomapsBuild(): Promise<string> {
 
 /** Extracts the UK and Ireland from the planet build, or reuses an earlier complete extract. Returns its path. */
 async function extractUkArchive(build: string, workDirectory: string): Promise<string> {
+  mkdirSync(workDirectory, { recursive: true });
   const archivePath = path.resolve(workDirectory, `uk-${build}.pmtiles`);
   if (existsSync(archivePath)) {
     console.log(`Reusing ${archivePath}.`);

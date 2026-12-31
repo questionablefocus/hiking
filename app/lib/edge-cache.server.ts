@@ -1,3 +1,5 @@
+import { SITE_ORIGIN } from "../site-config";
+
 /**
  * Values kept in Cloudflare's cache in the data centre serving the request (the Cache API): free, unlike KV's
  * 1,000 writes a day on the Free plan, but per data centre and evictable, so only for things that can be worked out
@@ -7,7 +9,7 @@
 /** A named cache of our own, apart from the default one that responses from the network go into. */
 const CACHE_NAME = "hiking-internal";
 /** Cache keys are URLs; these never reach the network. */
-const CACHE_KEY_ORIGIN = "https://hiking.questionablefocus.com/_internal-cache/";
+const CACHE_KEY_ORIGIN = `${SITE_ORIGIN}/_internal-cache/`;
 
 function cacheKeyRequest(key: string): Request {
   return new Request(`${CACHE_KEY_ORIGIN}${encodeURIComponent(key)}`);

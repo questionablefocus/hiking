@@ -1,6 +1,7 @@
-import { exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { env, exports } from "cloudflare:workers";
+import { describe, expect, it, vi } from "vitest";
 
+import { verifyAccessToken } from "../workers/access-jwt";
 import {
   ADMIN_EMAIL,
   accessToken,
@@ -65,6 +66,7 @@ describe("requests without a genuine Access token", () => {
     ["a token for another Access application", async () => ({ claims: { aud: ["another-application"] } })],
     ["a token from another Access team", async () => ({ claims: { iss: "https://elsewhere.cloudflareaccess.com" } })],
     ["a token without an email", async () => ({ claims: { email: undefined } })],
+    ["a token whose type isn't app", async () => ({ claims: { type: "session" } })],
     ["a token with a forged signature", async () => ({ signingKey: await impostorSigningKey() })],
   ])("are refused with %s", async (_, tokenOptions) => {
     const { status, body } = await adminPageWith(await tokenOptions());
@@ -79,6 +81,8 @@ describe("requests without a genuine Access token", () => {
       async () => `${base64UrlJson({ alg: "none", typ: "JWT" })}.${(await accessToken()).split(".")[1]}.`,
     ],
     ["a token without its signature", async () => (await accessToken()).split(".").slice(0, 2).join(".")],
+    ["a token with a JSON array header", async () => `${base64UrlJson(["RS256"])}.${base64UrlJson({})}.abc`],
+    ["a token with non-base64url characters", async () => `${base64UrlJson({ alg: "RS256", kid: "k" })}.a+b/c=.sig`],
     ["something that isn't a token", async () => "not-a-token"],
   ])("are refused with %s", async (_, token) => {
     const response = await fetchFromSite("/admin", { headers: { "Cf-Access-Jwt-Assertion": await token() } });
@@ -169,5 +173,27 @@ describe("local development's admin sign-in", () => {
 
   it("is never set in the deployed configuration, for production or previews", () => {
     expect(deployedSettings("ADMIN_DEV_EMAIL")).toEqual(["", ""]);
+  });
+
+  it("ignores non-signing (use: enc) and broken JWKS entries when importing Access signing keys", async () => {
+    const teamDomain = "jwks-tolerance-test.cloudflareaccess.com";
+    const teamPublicKey = JSON.parse(env.TEST_ACCESS_SIGNING_KEY) as JsonWebKey;
+    const { d: _d, p: _p, q: _q, dp: _dp, dq: _dq, qi: _qi, ...publicHalf } = teamPublicKey;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      Response.json({
+        keys: [
+          { ...publicHalf, kid: "enc-key", use: "enc", alg: "RSA-OAEP" },
+          { kty: "RSA", kid: "broken-sig-key", use: "sig", alg: "RS256", n: "not-valid", e: "AQAB" },
+          { ...publicHalf, kid: env.TEST_ACCESS_SIGNING_KEY_ID, use: "sig", alg: "RS256" },
+        ],
+      }),
+    );
+    try {
+      const token = await accessToken({ claims: { iss: `https://${teamDomain}` } });
+      const identity = await verifyAccessToken(token, { teamDomain, audience: env.ACCESS_AUD });
+      expect(identity).toEqual({ email: ADMIN_EMAIL });
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

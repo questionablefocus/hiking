@@ -1,5 +1,12 @@
 import { PLACE_CATEGORIES, type PlaceCategory } from "./place-data";
-import { daysFrom, mostWalkingDaysFor, type StarredPlace, type TripDay, type TripInputs } from "./trip-plan";
+import {
+  daysFrom,
+  mostWalkingDaysFor,
+  SHORTEST_DAY_KM,
+  type StarredPlace,
+  type TripDay,
+  type TripInputs,
+} from "./trip-plan";
 import type { TripStretch } from "./trip-track";
 
 /** The version of the saved plan format: the first planner's plans were version 1, and aren't shown any more. */
@@ -78,6 +85,12 @@ function text(value: unknown, name: string, maxLength: number, pattern?: RegExp)
   return value;
 }
 
+function nonEmptyText(value: unknown, name: string, maxLength: number): string {
+  const checked = text(value, name, maxLength);
+  if (checked.trim().length === 0) fail(`${name} isn't valid`);
+  return checked;
+}
+
 function textOrNull(value: unknown, name: string, maxLength: number): string | null {
   return value === null ? null : text(value, name, maxLength);
 }
@@ -131,6 +144,7 @@ export function parseTripInputs(value: unknown): TripInputs {
   const fromKm = number(inputs.fromKm, "fromKm", 0, LONGEST_ROUTE_KM);
   const toKm = number(inputs.toKm, "toKm", 0, LONGEST_ROUTE_KM);
   if (fromKm >= toKm) fail("fromKm must be before toKm");
+  if (toKm - fromKm < SHORTEST_DAY_KM) fail(`A stretch must be at least ${SHORTEST_DAY_KM} km long`);
   const direction = oneOf(inputs.direction, "direction", ["forward", "reverse"] as const);
   const days = list(inputs.days, "days", mostDaysFor({ direction, fromKm, toKm })).map((day, index) =>
     parseDay(day, `day ${index + 1}`),
@@ -191,8 +205,9 @@ export function parsePlanChanges(value: unknown): PlanChanges {
 export function parseSavePlanRequest(value: unknown): SavePlanRequest {
   const request = record(value, "request");
   return {
-    turnstileToken: textOrNull(request.turnstileToken, "turnstileToken", 4096),
-    routeId: text(request.routeId, "routeId", 100),
+    turnstileToken:
+      request.turnstileToken === null ? null : nonEmptyText(request.turnstileToken, "turnstileToken", 4096),
+    routeId: nonEmptyText(request.routeId, "routeId", 100),
     ...parsePlanContent(request),
   };
 }

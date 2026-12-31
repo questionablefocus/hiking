@@ -85,6 +85,16 @@ describe("the admin's list of route books", () => {
     const titles = await textsOf((await publicPage("/books")).html, '[aria-label="Route books"] li span:first-child');
     expect(titles.indexOf("Order B")).toBeLessThan(titles.indexOf("Order A"));
   });
+
+  it("rejects unknown intents and invalid move parameters on /admin/books with 400", async () => {
+    const unknown = await submitAdminForm("/admin/books", { intent: "purge" });
+    const badId = await submitAdminForm("/admin/books", { intent: "move", bookId: "not-a-number", direction: "up" });
+    const badDirection = await submitAdminForm("/admin/books", { intent: "move", bookId: "1", direction: "sideways" });
+
+    expect(unknown.response.status).toBe(400);
+    expect(badId.response.status).toBe(400);
+    expect(badDirection.response.status).toBe(400);
+  });
 });
 
 describe("editing a route book", () => {
@@ -179,9 +189,12 @@ describe("editing a route book", () => {
     expect((await publicPage("/books/doomed")).response.status).toBe(404);
   });
 
-  it("is not found for a book that doesn't exist", async () => {
+  it("is not found for a book that doesn't exist, including confirmed deletes", async () => {
     expect((await adminPage("/admin/books/999999")).response.status).toBe(404);
     expect((await adminPage("/admin/books/not-a-number")).response.status).toBe(404);
+    expect((await submitAdminForm("/admin/books/999999", { intent: "delete", confirm: "yes" })).response.status).toBe(
+      404,
+    );
   });
 });
 

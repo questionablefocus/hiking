@@ -107,18 +107,44 @@ describe("basemap fonts and sprites", () => {
     });
   });
 
-  it("are served from R2 at the paths the style asks for", async () => {
+  it("are served from R2 at the paths the style asks for, ignoring query strings and supporting HEAD", async () => {
     const response = await fetchFromSite("/tiles/basemap/assets/fonts/Noto%20Sans%20Regular/0-255.pbf");
 
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("application/x-protobuf");
     expect(response.headers.get("Cache-Control")).toBe("public, max-age=604800, stale-while-revalidate=2592000");
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+
+    // Overwrite in R2: a query-string variant still hits the canonical cached entry.
+    await env.ASSETS_BUCKET.put("basemap/assets/fonts/Noto Sans Regular/0-255.pbf", new Uint8Array([9, 9, 9]), {
+      httpMetadata: { contentType: "application/x-protobuf", cacheControl: "no-store" },
+    });
+    const withQuery = await fetchFromSite("/tiles/basemap/assets/fonts/Noto%20Sans%20Regular/0-255.pbf?junk=1");
+    expect(withQuery.status).toBe(200);
+    expect(new Uint8Array(await withQuery.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+
+    const head = await fetchFromSite("/tiles/basemap/assets/fonts/Noto%20Sans%20Regular/0-255.pbf", { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(head.headers.get("Content-Type")).toBe("application/x-protobuf");
+    expect(head.headers.get("Cache-Control")).toBe("public, max-age=604800, stale-while-revalidate=2592000");
+    expect(await head.text()).toBe("");
+  });
+
+  it("enforces the asset Cache-Control even if R2 object metadata carried another value", async () => {
+    await env.ASSETS_BUCKET.put("basemap/assets/sprites/v4/custom-cc.json", "{}", {
+      httpMetadata: { contentType: "application/json", cacheControl: "private, no-store" },
+    });
+
+    const response = await fetchFromSite("/tiles/basemap/assets/sprites/v4/custom-cc.json");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=604800, stale-while-revalidate=2592000");
   });
 
   it("are not found when R2 doesn't have them", async () => {
     const response = await fetchFromSite("/tiles/basemap/assets/sprites/v4/missing.json");
+    const head = await fetchFromSite("/tiles/basemap/assets/sprites/v4/missing.json", { method: "HEAD" });
 
     expect(response.status).toBe(404);
+    expect(head.status).toBe(404);
   });
 });

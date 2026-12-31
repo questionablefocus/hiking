@@ -30,7 +30,7 @@ const REFUSALS = {
  * `updatedAt`, for the editor's next save.
  */
 export async function action({ params, request, context }: Route.ActionArgs) {
-  if (request.method !== "PUT") return error(405, "Use PUT to save changes to a plan");
+  if (request.method !== "PUT") return error(405, "Use PUT to save changes to a plan", { Allow: "PUT" });
   const session = context.get(sessionContext);
   if (!session) return error(401, "You've been signed out, so your changes can't be saved.");
   if (!isFromThisSite(request)) return error(403, "Save changes from hiking's own pages");

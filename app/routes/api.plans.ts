@@ -37,13 +37,13 @@ async function passesRobotCheck(creator: PlanCreator, { turnstileToken }: SavePl
  * saves a minute.
  */
 export async function action({ request, context }: Route.ActionArgs) {
-  if (request.method !== "POST") return error(405, "Use POST to save a plan");
+  if (request.method !== "POST") return error(405, "Use POST to save a plan", { Allow: "POST" });
   const creator = await creatorOf(request, context);
   if (creator instanceof Response) return creator;
-  if (!(await isWithinPlanCreationLimit(creator)))
-    return error(429, "Too many plans saved from here just now. Try again in a minute.");
   const savePlanRequest = await readPlanRequest(request, parseSavePlanRequest);
   if (savePlanRequest instanceof Response) return savePlanRequest;
+  if (!(await isWithinPlanCreationLimit(creator)))
+    return error(429, "Too many plans saved from here just now. Try again in a minute.");
 
   if (!(await passesRobotCheck(creator, savePlanRequest))) {
     return error(403, "We couldn't check you're not a robot. Please try again.");

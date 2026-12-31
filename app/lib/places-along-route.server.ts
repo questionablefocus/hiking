@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 
+import { currentImportVersion } from "./data-version.server";
 import { readCachedText, writeCachedText } from "./edge-cache.server";
-import { latestImportChange } from "./import-runs.server";
 import { NEAR_POINT_WINDOW_M, type PlaceAlongRoute, type PlaceCategory, unnamedPlaceLabel } from "./place-data";
 import { profileDistancesOfPoints } from "./route-measure";
 import {
@@ -39,34 +39,16 @@ const SHOWN_ATTRIBUTES = [
 ];
 
 /**
- * The places database for each country, by ISO code. Every country shares one database (decision 2026-12-29: D1's
- * free plan allows 10), still bound as PLACES_GB_DB because the UK came first.
- */
-const PLACES_DATABASES: Record<string, () => D1Database> = {
-  gb: () => env.PLACES_GB_DB,
-  es: () => env.PLACES_GB_DB,
-  pt: () => env.PLACES_GB_DB,
-  fr: () => env.PLACES_GB_DB,
-  it: () => env.PLACES_GB_DB,
-  ch: () => env.PLACES_GB_DB,
-  us: () => env.PLACES_GB_DB,
-};
-
-/**
  * Countries whose places are also in a partial index of their own (migrations/places-gb/0006: the US trails, whose
  * latitudes overlap Europe's). A lookup along a route entirely in one of them names its country, so SQLite uses that
  * index and reads only its rows, not every row of the category at the same latitudes worldwide.
+ * Every country shares one places database (`PLACES_GB_DB`; decision 2026-12-29).
  */
 const COUNTRIES_WITH_OWN_INDEX: ReadonlySet<string> = new Set(["us"]);
 
 /** The one country a route's lookups can be confined to, if the route is entirely in a country with its own index. */
 function ownIndexCountryOf(countries: string[]): string | null {
   return countries.length === 1 && COUNTRIES_WITH_OWN_INDEX.has(countries[0]) ? countries[0] : null;
-}
-
-/** The databases holding a route's places, each once however many of the route's countries share it. */
-function placesDatabasesFor(countries: string[]): D1Database[] {
-  return [...new Set(countries.flatMap((country) => PLACES_DATABASES[country]?.() ?? []))];
 }
 
 export interface PlacesQuery {
@@ -143,6 +125,7 @@ async function loadSectionChunks(route: RouteFiles, [fromM, toM]: [number, numbe
   const lastSection = Math.ceil(route.distanceM / SECTION_LENGTH_M) - 1;
   const first = Math.max(0, Math.floor(fromM / SECTION_LENGTH_M));
   const last = Math.min(lastSection, Math.floor(toM / SECTION_LENGTH_M));
+  if (first > last) return [];
   const folder = route.geometryKey.slice(0, route.geometryKey.lastIndexOf("/"));
   const sections = await Promise.all(
     Array.from({ length: last - first + 1 }, (_, offset) =>
@@ -189,8 +172,6 @@ function placesInBand(database: D1Database, band: LatitudeBand, { categories }: 
 
 interface NearestPlace {
   place: PlacePosition;
-  /** The places database the place came from. */
-  database: D1Database;
   offRouteM: number;
   alongRouteM: number;
 }
@@ -200,27 +181,19 @@ function rowsReadBy(results: D1Result[]): number {
   return results.reduce((total, result) => total + (result.meta.rows_read ?? 0), 0);
 }
 
-/** Names, websites and attributes for the places near the route, a few batched statements per database. */
+/** Names, websites and attributes for the places near the route, in one batched round-trip. */
 async function detailsOf(nearest: NearestPlace[]): Promise<{ details: Map<string, PlaceDetails>; rowsRead: number }> {
-  const candidatesByDatabase = new Map<D1Database, NearestPlace[]>();
-  for (const candidate of nearest) {
-    const candidates = candidatesByDatabase.get(candidate.database) ?? [];
-    candidates.push(candidate);
-    candidatesByDatabase.set(candidate.database, candidates);
+  if (nearest.length === 0) return { details: new Map(), rowsRead: 0 };
+  const statements = [];
+  for (let start = 0; start < nearest.length; start += IDS_PER_DETAILS_QUERY) {
+    const ids = nearest.slice(start, start + IDS_PER_DETAILS_QUERY).map((candidate) => candidate.place.id);
+    statements.push(
+      env.PLACES_GB_DB.prepare(
+        `SELECT id, name, website, attributes FROM places WHERE id IN (${ids.map(() => "?").join(", ")})`,
+      ).bind(...ids),
+    );
   }
-  const batches = [...candidatesByDatabase].map(([database, candidates]) => {
-    const statements = [];
-    for (let start = 0; start < candidates.length; start += IDS_PER_DETAILS_QUERY) {
-      const ids = candidates.slice(start, start + IDS_PER_DETAILS_QUERY).map((candidate) => candidate.place.id);
-      statements.push(
-        database
-          .prepare(`SELECT id, name, website, attributes FROM places WHERE id IN (${ids.map(() => "?").join(", ")})`)
-          .bind(...ids),
-      );
-    }
-    return statements.length > 0 ? database.batch<PlaceDetails>(statements) : Promise.resolve([]);
-  });
-  const results = (await Promise.all(batches)).flat();
+  const results = await env.PLACES_GB_DB.batch<PlaceDetails>(statements);
   return {
     details: new Map(results.flatMap(({ results: rows }) => rows.map((row) => [row.id, row]))),
     rowsRead: rowsReadBy(results),
@@ -258,40 +231,36 @@ async function queryPlacesAlongRoute(
   chunks: RouteChunk[],
   query: PlacesQuery,
 ): Promise<{ places: PlaceAlongRoute[]; rowsRead: number }> {
-  const databases = placesDatabasesFor(route.countries);
+  if (route.countries.length === 0) return { places: [], rowsRead: 0 };
   const bands = latitudeBands(chunks, query.radiusM);
-  const resultsByDatabase = await Promise.all(
-    databases.map((database) =>
-      database.batch<PlacePosition>(
-        bands.map((band) => placesInBand(database, band, query, ownIndexCountryOf(route.countries))),
-      ),
-    ),
+  if (bands.length === 0) return { places: [], rowsRead: 0 };
+  const country = ownIndexCountryOf(route.countries);
+  const results = await env.PLACES_GB_DB.batch<PlacePosition>(
+    bands.map((band) => placesInBand(env.PLACES_GB_DB, band, query, country)),
   );
 
   const [fromAlongM, toAlongM] = alongRangeOf(query);
   const nearestById = new Map<string, NearestPlace>();
-  resultsByDatabase.forEach((results, databaseIndex) => {
-    results.forEach(({ results: places }, bandIndex) => {
-      for (const place of places) {
-        const position: [number, number] = [place.lon, place.lat];
-        // Only the chunks whose own grown boxes hold the place can be within the radius of it.
-        for (const { chunk, box } of bands[bandIndex].chunks) {
-          if (!boxContains(box, position)) continue;
-          const { offRouteM, alongRouteM } = nearestPointOnChunk(chunk, position);
-          const known = nearestById.get(place.id);
-          const isInRange = offRouteM <= query.radiusM && alongRouteM >= fromAlongM && alongRouteM <= toAlongM;
-          if (isInRange && (!known || offRouteM < known.offRouteM)) {
-            nearestById.set(place.id, { place, database: databases[databaseIndex], offRouteM, alongRouteM });
-          }
+  results.forEach(({ results: places }, bandIndex) => {
+    for (const place of places) {
+      const position: [number, number] = [place.lon, place.lat];
+      // Only the chunks whose own grown boxes hold the place can be within the radius of it.
+      for (const { chunk, box } of bands[bandIndex].chunks) {
+        if (!boxContains(box, position)) continue;
+        const { offRouteM, alongRouteM } = nearestPointOnChunk(chunk, position);
+        const known = nearestById.get(place.id);
+        const isInRange = offRouteM <= query.radiusM && alongRouteM >= fromAlongM && alongRouteM <= toAlongM;
+        if (isInRange && (!known || offRouteM < known.offRouteM)) {
+          nearestById.set(place.id, { place, offRouteM, alongRouteM });
         }
       }
-    });
+    }
   });
   const nearest = [...nearestById.values()].toSorted((a, b) => a.alongRouteM - b.alongRouteM);
   const { details, rowsRead: detailsRowsRead } = await detailsOf(nearest);
   return {
     places: nearest.map((candidate) => placeAlongRouteFrom(candidate, details.get(candidate.place.id))),
-    rowsRead: resultsByDatabase.reduce((total, results) => total + rowsReadBy(results), detailsRowsRead),
+    rowsRead: rowsReadBy(results) + detailsRowsRead,
   };
 }
 
@@ -301,12 +270,11 @@ async function queryPlacesAlongRoute(
  */
 async function cacheKeyFor(route: RouteFiles, query: PlacesQuery): Promise<string> {
   const { radiusM, categories } = query;
-  const [routesImport, placesImport] = await Promise.all([latestImportChange("routes"), latestImportChange("places")]);
+  const importVersion = await currentImportVersion();
   return [
     "places-along-route/v4",
     route.id,
-    routesImport ?? "no-routes-import",
-    placesImport ?? "no-places-import",
+    importVersion,
     radiusM,
     categories.toSorted().join(","),
     stretchKeyOf(query),

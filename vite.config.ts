@@ -1,5 +1,4 @@
 import { execSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { reactRouter } from "@react-router/dev/vite";
@@ -24,9 +23,7 @@ function commitShaBeingBuilt(): string {
  */
 const EDGE_RENDERER_ONLY = {
   find: /^react-dom\/server$/,
-  replacement: fileURLToPath(
-    new URL("./node_modules/react-dom/cjs/react-dom-server.edge.production.js", import.meta.url),
-  ),
+  replacement: "react-dom/server.edge",
 };
 
 export default defineConfig(({ command, mode }) => ({
