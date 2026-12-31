@@ -9,9 +9,15 @@ type SheetHeightStyle = React.CSSProperties & Record<"--sheet-height", string>;
  */
 export function RoutePanel({
   children,
+  footer,
   initialSheetPosition,
 }: {
   children: React.ReactNode;
+  /**
+   * Kept in view at the panel's foot, below what scrolls: the next step, such as saving a plan. A row of the panel's
+   * own layout rather than fixed to the screen, so it stays put when a phone's keyboard opens.
+   */
+  footer?: React.ReactNode;
   /** Where the bottom sheet starts on small screens. Collapsed unless set. */
   initialSheetPosition?: SheetPosition;
 }) {
@@ -49,6 +55,7 @@ export function RoutePanel({
           <DataSourcesFooter />
         </div>
       </div>
+      {footer && <div className="shrink-0 border-t border-stone-200 bg-white px-4 py-2 print:hidden">{footer}</div>}
     </section>
   );
 }

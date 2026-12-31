@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { data, isRouteErrorResponse, redirect, useLoaderData, useLocation } from "react-router";
 
 import { HikingMap } from "~/components/HikingMap";
-import { PlanPage } from "~/components/planner/PlanPage";
+import { PlanPage, PlanProfile } from "~/components/planner/PlanPage";
 import { PlanSummary } from "~/components/planner/PlanSummary";
 import { TripExports } from "~/components/planner/TripExports";
 import { CopyLinkButton, OwnPlan, PlanAction, SharedPlan } from "~/components/plans/PlanControls";
@@ -11,6 +11,7 @@ import { PlanLabel } from "~/components/plans/PlanLabel";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
 import { TextLink } from "~/components/TextLink";
 import { TextPage } from "~/components/TextPage";
+import { useAccount } from "~/lib/account";
 import { isSignInOn } from "~/lib/auth.server";
 import { SAVED_PLAN_CACHE_CONTROL } from "~/lib/cache-control";
 import { useDistanceUnits } from "~/lib/distance-units";
@@ -200,6 +201,18 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
   ];
 }
 
+/** Who can see a saved plan, and, where signing in is off, that it can't be changed. */
+function WhoCanSeeIt() {
+  const { canSignIn } = useAccount();
+  return (
+    <p className="text-xs text-stone-600">
+      {canSignIn
+        ? "Anyone with the link can see this plan."
+        : "Anyone with the link can see this plan. It can't be changed: editing it saves a new copy."}
+    </p>
+  );
+}
+
 export default function SavedPlan() {
   const {
     id,
@@ -244,16 +257,6 @@ export default function SavedPlan() {
           <p className="text-sm text-stone-700">{`Saved ${formatDate(saved.updatedAt)}`}</p>
         </>
       }
-      profileChart={
-        routeProfile && (
-          <ElevationProfileChart
-            profile={routeProfile.profile}
-            highlightDistanceM={highlightDistanceM}
-            onHighlight={setHighlightDistanceM}
-            days={profileBands}
-          />
-        )
-      }
       map={
         <HikingMap
           focusBounds={route.bbox}
@@ -267,9 +270,22 @@ export default function SavedPlan() {
         />
       }
     >
-      <div className="flex gap-2 print:hidden">
-        <CopyLinkButton url={pageUrl} />
-        <PlanAction viewer={viewer} planId={id} routeSlug={route.slug} />
+      {routeProfile && (
+        <PlanProfile>
+          <ElevationProfileChart
+            profile={routeProfile.profile}
+            highlightDistanceM={highlightDistanceM}
+            onHighlight={setHighlightDistanceM}
+            days={profileBands}
+          />
+        </PlanProfile>
+      )}
+      <div className="space-y-1 print:hidden">
+        <div className="flex gap-2">
+          <CopyLinkButton url={pageUrl} />
+          <PlanAction viewer={viewer} planId={id} routeSlug={route.slug} />
+        </div>
+        <WhoCanSeeIt />
       </div>
       {viewer === "owner" && sharing && <OwnPlan planId={id} sharing={sharing} siteOrigin={siteOrigin} />}
       {viewer === "collaborator" && <SharedPlan />}

@@ -2,7 +2,7 @@ import { type ReactNode, useMemo } from "react";
 
 import { HikingMap } from "~/components/HikingMap";
 import { PlannedDays } from "~/components/planner/PlannedDays";
-import { PlanPage, usePointing } from "~/components/planner/PlanPage";
+import { PlanPage, PlanProfile, usePointing } from "~/components/planner/PlanPage";
 import { TripExports } from "~/components/planner/TripExports";
 import { TripSettings } from "~/components/planner/TripSettings";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
@@ -22,7 +22,7 @@ interface TripPlannerProps {
   pageUrl: string;
   /** The panel's heading, given the trip once the route's profile has loaded (null until then). */
   renderHeading: (plan: TripPlanState | null) => ReactNode;
-  /** What follows the trip, such as saving it as a new plan. */
+  /** The next step, kept in view at the panel's foot: saving it as a new plan, or being done editing it. */
   renderFooter?: (plan: TripPlanState) => ReactNode;
 }
 
@@ -46,14 +46,7 @@ function LoadedTripPlanner({
     <PlanPage
       route={route}
       heading={renderHeading(plan)}
-      profileChart={
-        <ElevationProfileChart
-          profile={profile}
-          highlightDistanceM={pointedDistanceM}
-          onHighlight={pointAt}
-          days={profileBands}
-        />
-      }
+      footer={renderFooter?.(plan)}
       map={
         <HikingMap
           focusBounds={route.bbox}
@@ -66,6 +59,14 @@ function LoadedTripPlanner({
       }
     >
       <TripSettings route={route} plan={plan} pointedKm={lastPointedKm} />
+      <PlanProfile>
+        <ElevationProfileChart
+          profile={profile}
+          highlightDistanceM={pointedDistanceM}
+          onHighlight={pointAt}
+          days={profileBands}
+        />
+      </PlanProfile>
       <PlannedDays plan={plan} profile={profile} />
       {locator && (
         <TripExports
@@ -84,7 +85,6 @@ function LoadedTripPlanner({
           }
         />
       )}
-      {renderFooter?.(plan)}
     </PlanPage>
   );
 }
@@ -99,13 +99,9 @@ export function TripPlanner(props: TripPlannerProps) {
   const routeProfile = useRouteProfile(route.slug);
   if (routeProfile) return <LoadedTripPlanner {...props} routeProfile={routeProfile} />;
   return (
-    <PlanPage
-      route={route}
-      heading={renderHeading(null)}
-      profileChart={<div className="h-40 animate-pulse rounded-md bg-stone-100" />}
-      map={<HikingMap focusBounds={route.bbox} />}
-    >
+    <PlanPage route={route} heading={renderHeading(null)} map={<HikingMap focusBounds={route.bbox} />}>
       <output className="block text-sm text-stone-700">Planning your trip…</output>
+      <div className="h-40 animate-pulse rounded-md bg-stone-100" />
     </PlanPage>
   );
 }

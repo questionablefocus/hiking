@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 
 import { signInAsNewAccount } from "./support/accounts.ts";
+import { openFold } from "./support/planner.ts";
 import { chooseDistanceUnits, haveChosenSettings } from "./support/settings.ts";
 
 test.beforeEach(async ({ page }) => {
@@ -70,6 +71,7 @@ test("a different number of days re-splits the trip, and so does a distance a da
 test("walking in reverse starts at the far end", async ({ page }) => {
   await openPlanner(page);
 
+  await openFold(page, "Stretch and direction");
   await settings(page).getByText("Reverse", { exact: true }).click();
 
   await expect(day(page, 1)).toContainText("163.6 km to");
@@ -104,6 +106,7 @@ test("places near each night are looked up only once a kind is switched on, and 
   await expect(itinerary(page).getByText("Switch on kinds of place to see what's near this stop.")).toHaveCount(19);
   expect(placesRequests).toEqual([]);
 
+  await openFold(page, "Places near each night");
   await settings(page).getByRole("button", { name: "Campsites" }).click();
   await itinerary(page).getByText("Night 1", { exact: true }).scrollIntoViewIfNeeded();
   await expect.poll(() => placesRequests.length).toBeGreaterThan(0);
@@ -128,6 +131,7 @@ test("unnamed places are told apart by where they are, near each night, when sta
 }) => {
   await chooseDistanceUnits(page, "Miles");
   await openPlanner(page);
+  await openFold(page, "Places near each night");
   await settings(page).getByRole("button", { name: "Water" }).click();
   await readEveryNight(page);
   const unnamedStars = itinerary(page).getByRole("button", { name: /^Star Water point at mile \d+\.\d$/ });
@@ -144,6 +148,7 @@ test("unnamed places are told apart by where they are, near each night, when sta
 
 test("a starred place stays with the plan when the days change, under other starred places", async ({ page }) => {
   await openPlanner(page);
+  await openFold(page, "Places near each night");
   await settings(page).getByRole("button", { name: "Campsites" }).click();
   await readEveryNight(page);
   const starButtons = itinerary(page).getByRole("button", { name: /^Star / });
@@ -168,6 +173,7 @@ test("a trip can start part way along, at a point chosen on the profile", async 
   const box = (await profile.boundingBox())!;
   await profile.click({ position: { x: box.width / 2, y: box.height / 2 } });
 
+  await openFold(page, "Stretch and direction");
   await settings(page)
     .getByRole("button", { name: /^Start at / })
     .click();
@@ -181,6 +187,7 @@ async function startHalfWay(page: Page): Promise<number> {
   const profile = page.getByRole("slider", { name: /^Elevation profile, / });
   const box = (await profile.boundingBox())!;
   await profile.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  await openFold(page, "Stretch and direction");
   await settings(page)
     .getByRole("button", { name: /^Start at / })
     .click();
@@ -295,6 +302,7 @@ test("a day's distance that leaves no room for the days after it isn't used, and
 test("downloads the plan as GPX, one track with the nights or a track for each day", async ({ page }) => {
   await openPlanner(page);
   const exportsSection = page.getByRole("region", { name: "Take it with you" });
+  await openFold(page, "Download GPX or print");
 
   const oneTrackDownload = page.waitForEvent("download");
   await exportsSection.getByRole("button", { name: "GPX: one track, nights as waypoints" }).click();
@@ -349,6 +357,7 @@ test("saving a plan shares a summary of each night's starred options, and its ow
   await secondDayDistance.fill("18.3");
   await secondDayDistance.press("Enter");
   await expect(day(page, 2)).toContainText("18.3 km ·");
+  await openFold(page, "Places near each night");
   await settings(page).getByRole("button", { name: "Campsites" }).click();
   await readEveryNight(page);
   const starButtons = itinerary(page).getByRole("button", { name: /^Star / });
