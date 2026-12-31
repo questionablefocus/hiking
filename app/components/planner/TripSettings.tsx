@@ -6,14 +6,13 @@ import { mostWalkingDaysFor, walkingDaysOf } from "~/lib/trip-plan";
 import type { TripStretch } from "~/lib/trip-track";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 
+import { LINK_BUTTON_CLASS_NAME, SECONDARY_BUTTON_CLASS_NAME } from "../button-styles";
 import { INPUT_CLASS_NAME } from "../form-styles";
 import { DistanceField, NumberField } from "../NumberField";
 import { PlaceKindChips, PlacesRadiusChoice } from "../PlaceKindChips";
 
 const segmentClassName =
   "flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md px-2 text-center text-sm font-semibold text-stone-700 hover:bg-stone-100 has-checked:bg-accent-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-accent-600";
-const secondaryButtonClassName =
-  "min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-100 disabled:opacity-50";
 
 function Segmented<T extends string>({
   legend,
@@ -153,7 +152,7 @@ function StretchControl({
           type="button"
           disabled={pointedKm === null}
           onClick={() => pointedKm !== null && onChange(pointedKm, stretch.toKm)}
-          className={secondaryButtonClassName}
+          className={SECONDARY_BUTTON_CLASS_NAME}
         >
           {pointedKm === null ? "Start here" : `Start at ${kmLabel(pointedKm)}`}
         </button>
@@ -161,15 +160,11 @@ function StretchControl({
           type="button"
           disabled={pointedKm === null}
           onClick={() => pointedKm !== null && onChange(stretch.fromKm, pointedKm)}
-          className={secondaryButtonClassName}
+          className={SECONDARY_BUTTON_CLASS_NAME}
         >
           {pointedKm === null ? "Finish here" : `Finish at ${kmLabel(pointedKm)}`}
         </button>
-        <button
-          type="button"
-          onClick={() => onChange(0, routeEndKm)}
-          className="min-h-11 rounded-lg px-3 text-sm font-semibold text-accent-700 underline underline-offset-2"
-        >
+        <button type="button" onClick={() => onChange(0, routeEndKm)} className={`${LINK_BUTTON_CLASS_NAME} px-3`}>
           Whole route
         </button>
       </div>

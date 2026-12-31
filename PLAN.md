@@ -514,7 +514,7 @@ Plans become something you make signed in, keep editing at one link, and can wor
   - [x] The calmer layout, with before and after screenshots on mobile and desktop: three facts, "Plan a trip" with a small GPX button (a day walk's "Download GPX" alone), the elevation profile (its hint only with a mouse), and the rest in closed folds; the map's credits in one or two short lines on a phone, every credit still on the map's face. *(PR #196)*
 - [ ] **A11c Follow-ups and a calmer planner** *(the user's brief, 2026-12-31)*: the planner (`/routes/:slug/plan` and the plan editor) gets the route page's declutter: one clear next step at a time, less scrolling on phones.
   - [x] Picking a stretch plans it at your usual distance a day (or in the route's recommended days for that stretch), instead of keeping the day count. Walking it the other way still keeps the days. *(PR #199)*
-  - [ ] The planner's save and editor buttons use the shared button styles.
+  - [x] The planner's save and editor buttons use the shared button styles (`app/components/button-styles.ts`), as do the plan pages, the route page and the home list: filled for the next step, outlined for others, red for what can't be undone, and links for small actions, all 44 px tall with a keyboard focus ring. *(PR #201)*
   - [ ] A planner audit (long and short routes, a saved plan; mobile and desktop), agreed before building.
   - [ ] The agreed declutter.
   - [ ] Delete the `a11-screenshots` branch once its PR images aren't needed.

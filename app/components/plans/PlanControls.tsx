@@ -3,6 +3,7 @@ import { Form, Link } from "react-router";
 
 import {
   DANGER_BUTTON_CLASS_NAME,
+  DANGER_LINK_BUTTON_CLASS_NAME,
   PRIMARY_BUTTON_CLASS_NAME,
   SECONDARY_BUTTON_CLASS_NAME,
 } from "~/components/button-styles";
@@ -20,7 +21,7 @@ function CopyButton({ text, label, copiedLabel }: { text: string; label: string;
     <button
       type="button"
       onClick={() => navigator.clipboard.writeText(text).then(() => setIsCopied(true))}
-      className={SECONDARY_BUTTON_CLASS_NAME}
+      className={`${SECONDARY_BUTTON_CLASS_NAME} flex-1`}
     >
       {isCopied ? copiedLabel : label}
     </button>
@@ -36,7 +37,7 @@ function SaveACopy({ className }: { className: string }) {
   return (
     <Form method="post" className="flex flex-1">
       <input type="hidden" name="intent" value="save-copy" />
-      <SubmitButton className={className}>Save a copy to My plans</SubmitButton>
+      <SubmitButton className={`${className} flex-1`}>Save a copy to My plans</SubmitButton>
     </Form>
   );
 }
@@ -50,7 +51,7 @@ export function PlanAction({ viewer, planId, routeSlug }: { viewer: Viewer; plan
   const account = useAccount();
   if (viewer === "owner" || viewer === "collaborator") {
     return (
-      <Link to={`/plans/${planId}/edit`} className={PRIMARY_BUTTON_CLASS_NAME}>
+      <Link to={`/plans/${planId}/edit`} className={`${PRIMARY_BUTTON_CLASS_NAME} flex-1`}>
         Edit plan
       </Link>
     );
@@ -58,13 +59,13 @@ export function PlanAction({ viewer, planId, routeSlug }: { viewer: Viewer; plan
   if (viewer === "visitor") return <SaveACopy className={PRIMARY_BUTTON_CLASS_NAME} />;
   if (account.canSignIn) {
     return (
-      <Link to={signInPath(`/plans/${planId}`)} reloadDocument className={PRIMARY_BUTTON_CLASS_NAME}>
+      <Link to={signInPath(`/plans/${planId}`)} reloadDocument className={`${PRIMARY_BUTTON_CLASS_NAME} flex-1`}>
         Sign in to save a copy
       </Link>
     );
   }
   return (
-    <Link to={`/routes/${routeSlug}/plan?from=${planId}`} className={PRIMARY_BUTTON_CLASS_NAME}>
+    <Link to={`/routes/${routeSlug}/plan?from=${planId}`} className={`${PRIMARY_BUTTON_CLASS_NAME} flex-1`}>
       Edit a copy
     </Link>
   );
@@ -101,7 +102,7 @@ function InviteLinkForm({ intent, label }: { intent: "invite-on" | "invite-off";
   return (
     <Form method="post" className="flex flex-1">
       <input type="hidden" name="intent" value={intent} />
-      <SubmitButton className={SECONDARY_BUTTON_CLASS_NAME}>{label}</SubmitButton>
+      <SubmitButton className={`${SECONDARY_BUTTON_CLASS_NAME} flex-1`}>{label}</SubmitButton>
     </Form>
   );
 }
@@ -114,7 +115,7 @@ function CollaboratorItem({ collaborator }: { collaborator: Collaborator }) {
         <input type="hidden" name="intent" value="remove" />
         <input type="hidden" name="person" value={collaborator.handle} />
         <input type="hidden" name="joined" value={collaborator.joinedAt} />
-        <SubmitButton className="font-semibold text-red-700 underline">
+        <SubmitButton className={DANGER_LINK_BUTTON_CLASS_NAME}>
           {`Remove ${displayName(collaborator.name)}`}
         </SubmitButton>
       </Form>
