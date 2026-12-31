@@ -1,37 +1,46 @@
-import type { Session } from "@questionablefocus/auth-client";
-import { data, type RouterContextProvider } from "react-router";
+import { env } from "cloudflare:workers";
+import type { RouterContextProvider } from "react-router";
 
-import { isWithinPreferenceChangeLimit } from "./account-preferences.server";
 import { requireSignedInPostFromThisSite } from "./signed-in-post.server";
 
 /** Room for every preference there is, and then some. */
 const MOST_REQUEST_BYTES = 1024;
 
-/** The value of one field of a request's JSON body, or undefined if the body isn't a JSON object. */
-function fieldOf(body: string, field: string): unknown {
+function refused(status: number, error: string): Response {
+  return Response.json({ error }, { status });
+}
+
+function parsedJson(body: string): unknown {
   try {
-    const request: unknown = JSON.parse(body);
-    return typeof request === "object" && request !== null ? Reflect.get(request, field) : undefined;
+    return JSON.parse(body);
   } catch {
     return undefined;
   }
 }
 
+/** One field of a JSON object, or undefined if `body` isn't an object. */
+export function fieldOf(body: unknown, field: string): unknown {
+  return typeof body === "object" && body !== null ? Reflect.get(body, field) : undefined;
+}
+
 /**
- * A signed-in person's change to their preferences, posted from hiking's own pages as `{ "<field>": ... }`: who they
- * are and the field's value, for the caller to check. Refused with a short JSON error if the body is too big (its size
- * is checked before it's read) or the account has made too many changes just now.
+ * A signed-in person's change to their preferences, posted as JSON from hiking's own pages: their account and the
+ * change `readChange` finds in the body. Anything else is refused with a short JSON error, thrown for the action to
+ * return: from elsewhere or signed out (403), a body too big (413, checked before it's read), too many changes just
+ * now (429: 30 a minute per account, `PREFERENCE_CHANGES`), or no change `readChange` can read (400, saying `expected`).
  */
-export async function preferenceChange(
+export async function preferenceChange<Change>(
   request: Request,
   context: Readonly<RouterContextProvider>,
-  field: string,
-): Promise<{ session: Session; value: unknown }> {
-  const session = requireSignedInPostFromThisSite(request, context);
+  readChange: (body: unknown) => Change | null,
+  expected: string,
+): Promise<{ accountId: string; change: Change }> {
+  const { accountId } = requireSignedInPostFromThisSite(request, context);
   const declaredBytes = Number(request.headers.get("Content-Length") ?? Number.NaN);
-  if (!(declaredBytes <= MOST_REQUEST_BYTES)) throw data({ error: "Send a shorter change" }, { status: 413 });
-  if (!(await isWithinPreferenceChangeLimit(session.accountId))) {
-    throw data({ error: "Too many changes just now" }, { status: 429 });
-  }
-  return { session, value: fieldOf(await request.text(), field) };
+  if (!(declaredBytes <= MOST_REQUEST_BYTES)) throw refused(413, "Send a shorter change");
+  const { success: isWithinLimit } = await env.PREFERENCE_CHANGES.limit({ key: accountId });
+  if (!isWithinLimit) throw refused(429, "Too many changes just now");
+  const change = readChange(parsedJson(await request.text()));
+  if (change === null) throw refused(400, `Send ${expected}`);
+  return { accountId, change };
 }

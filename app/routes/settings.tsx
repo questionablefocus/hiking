@@ -8,35 +8,38 @@ import { signInPath, useAccount } from "~/lib/account";
 import type { Route } from "./+types/settings";
 
 export function meta(): Route.MetaDescriptors {
-  return [
-    { title: "Settings · Hiking" },
-    { name: "description", content: "Choose kilometres or miles, and how route pages look." },
-  ];
+  return [{ title: "Settings · Hiking" }, { name: "description", content: "Choose kilometres or miles." }];
 }
 
-/** The page on this site that opened settings by a whole-page load (a tap before hydration, or a new tab), if any. */
-function referringPathOnThisSite(): string | null {
+/**
+ * Where "Back" goes: back in history when settings were opened from a page of this visit, within the app (keeping that
+ * page's scroll position and state); the page on this site that opened them by a whole-page load (a tap before
+ * hydration, or a new tab); or nowhere special, leaving the link to go to the map.
+ */
+function backDestination(openedWithinTheApp: boolean): -1 | string | null {
+  if (openedWithinTheApp) return -1;
   if (!document.referrer) return null;
   const referrer = new URL(document.referrer);
   if (referrer.origin !== window.location.origin || referrer.pathname === "/settings") return null;
   return `${referrer.pathname}${referrer.search}`;
 }
 
-/** Back to the page settings were opened from, or to the map if they were opened from elsewhere. */
+function isPlainClick(event: React.MouseEvent): boolean {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
 function BackLink() {
   const location = useLocation();
   const navigate = useNavigate();
-  // Opened from a page of this visit, within the app: going back keeps that page's scroll position and state.
-  const openedWithinTheApp = location.key !== "default";
   return (
     <p>
       <Link
         to="/"
         onClick={(event) => {
-          const referringPath = openedWithinTheApp ? null : referringPathOnThisSite();
-          if (!openedWithinTheApp && !referringPath) return;
+          const destination = isPlainClick(event) ? backDestination(location.key !== "default") : null;
+          if (destination === null) return;
           event.preventDefault();
-          void (referringPath ? navigate(referringPath) : navigate(-1));
+          void (destination === -1 ? navigate(-1) : navigate(destination));
         }}
         className="font-medium text-accent-700 underline underline-offset-2 hover:text-accent-800"
       >

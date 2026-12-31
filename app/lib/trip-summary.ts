@@ -1,4 +1,4 @@
-import type { DistanceUnits } from "./distance-units";
+import type { DistanceUnits } from "./distance-unit-definitions";
 import { formatDistance, formatWalkingTime } from "./format";
 import { type DayOutline, hasEffort } from "./trip-plan";
 

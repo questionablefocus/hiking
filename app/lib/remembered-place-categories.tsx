@@ -1,7 +1,7 @@
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from "react";
 
 import type { PlaceCategory } from "./place-data";
-import { postPreference, useSaveSoon } from "./use-save-soon";
+import { savePreference, useSaveSoon } from "./save-preference";
 
 interface RememberedPlaceCategories {
   /** The kinds of place to start with: the ones a signed-in person last had on, or none. */
@@ -12,10 +12,6 @@ interface RememberedPlaceCategories {
 
 const NOTHING_REMEMBERED: RememberedPlaceCategories = { categories: [], remember: () => {} };
 const RememberedPlaceCategoriesContext = createContext<RememberedPlaceCategories>(NOTHING_REMEMBERED);
-
-function save(placeCategories: readonly PlaceCategory[]) {
-  postPreference("/api/preferences/place-categories", { placeCategories });
-}
 
 /**
  * A signed-in person's place categories (PLAN A3.1) for every page of the visit: started from the root loader (which
@@ -30,14 +26,18 @@ export function RememberedPlaceCategoriesProvider({
   children: ReactNode;
 }) {
   const [categories, setCategories] = useState<readonly PlaceCategory[]>(fromServer ?? []);
-  const saveSoon = useSaveSoon(save);
+  const unsaved = useRef<readonly PlaceCategory[]>([]);
+  const saveSoon = useSaveSoon(() =>
+    savePreference("/api/preferences/place-categories", { placeCategories: unsaved.current }),
+  );
   const isSignedIn = fromServer !== null;
 
   const remember = useCallback(
     (next: readonly PlaceCategory[]) => {
       if (!isSignedIn) return;
       setCategories(next);
-      saveSoon(next);
+      unsaved.current = next;
+      saveSoon();
     },
     [isSignedIn, saveSoon],
   );

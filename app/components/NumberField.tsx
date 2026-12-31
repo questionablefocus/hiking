@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 
-import { type DistanceUnits, DISTANCE_UNITS } from "~/lib/distance-units";
+import { type DistanceUnits, DISTANCE_UNITS } from "~/lib/distance-unit-definitions";
 import { distanceInUnits } from "~/lib/format";
 
 import { INPUT_CLASS_NAME } from "./form-styles";

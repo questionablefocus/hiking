@@ -1,6 +1,6 @@
 import { savePlaceCategories } from "~/lib/account-preferences.server";
 import { placeCategoriesIn } from "~/lib/place-data";
-import { preferenceChange } from "~/lib/preference-change.server";
+import { fieldOf, preferenceChange } from "~/lib/preference-change.server";
 
 import type { Route } from "./+types/api.place-categories-preference";
 
@@ -9,9 +9,12 @@ import type { Route } from "./+types/api.place-categories-preference";
  * device, opens with them on. Unknown kinds are left out.
  */
 export async function action({ request, context }: Route.ActionArgs) {
-  const { session, value } = await preferenceChange(request, context, "placeCategories");
-  const categories = placeCategoriesIn(value);
-  if (!categories) return Response.json({ error: "Send the place categories as a list" }, { status: 400 });
-  await savePlaceCategories(session.accountId, categories);
+  const { accountId, change } = await preferenceChange(
+    request,
+    context,
+    (body) => placeCategoriesIn(fieldOf(body, "placeCategories")),
+    "the place categories as a list",
+  );
+  await savePlaceCategories(accountId, change);
   return new Response(null, { status: 204 });
 }

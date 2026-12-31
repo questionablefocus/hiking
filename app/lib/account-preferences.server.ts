@@ -1,22 +1,22 @@
 import { env } from "cloudflare:workers";
 
 import { type PlaceCategory, placeCategoriesIn } from "./place-data";
-import { type Settings, settingsIn } from "./settings";
+import { type ChosenSettings, settingsInJson } from "./settings";
 
 /** What an account has chosen to keep: the kinds of place it last had on (A9c), and its settings (A11). */
 export interface AccountPreferences {
   placeCategories: PlaceCategory[];
-  settings: Settings;
+  settings: ChosenSettings;
 }
 
 const NOTHING_CHOSEN: AccountPreferences = { placeCategories: [], settings: {} };
 
-/** Reads a JSON column written only by this module; anything unreadable counts as nothing chosen. */
-function parsedJson(text: string): unknown {
+/** The kinds of place in the JSON column written by savePlaceCategories; anything unreadable counts as none. */
+function placeCategoriesInJson(json: string): PlaceCategory[] {
   try {
-    return JSON.parse(text);
+    return placeCategoriesIn(JSON.parse(json)) ?? [];
   } catch {
-    return null;
+    return [];
   }
 }
 
@@ -33,8 +33,8 @@ export async function preferencesFor(accountId: string): Promise<AccountPreferen
       .first<{ place_categories: string; settings: string }>();
     if (!row) return NOTHING_CHOSEN;
     return {
-      placeCategories: placeCategoriesIn(parsedJson(row.place_categories)) ?? [],
-      settings: settingsIn(parsedJson(row.settings)),
+      placeCategories: placeCategoriesInJson(row.place_categories),
+      settings: settingsInJson(row.settings),
     };
   } catch (error) {
     console.warn("Couldn't read an account's preferences; starting with none", error);
@@ -52,18 +52,16 @@ export async function savePlaceCategories(accountId: string, categories: PlaceCa
     .run();
 }
 
-/** Saves an account's settings, replacing what it had. One row written. */
-export async function saveSettings(accountId: string, settings: Settings): Promise<void> {
+/**
+ * Keeps changed settings with an account, leaving the ones not in `change` as they were (so a page open since before
+ * a change made elsewhere doesn't undo it). One row written.
+ */
+export async function changeSettings(accountId: string, change: ChosenSettings): Promise<void> {
   await env.CORE_DB.prepare(
     `INSERT INTO account_preferences (account_id, place_categories, settings, updated_at) VALUES (?, '[]', ?, ?)
-     ON CONFLICT (account_id) DO UPDATE SET settings = excluded.settings, updated_at = excluded.updated_at`,
+     ON CONFLICT (account_id) DO UPDATE SET
+       settings = json_patch(account_preferences.settings, excluded.settings), updated_at = excluded.updated_at`,
   )
-    .bind(accountId, JSON.stringify(settings), new Date().toISOString())
+    .bind(accountId, JSON.stringify(change), new Date().toISOString())
     .run();
-}
-
-/** Whether an account may change its preferences again now: 30 a minute (`PREFERENCE_CHANGES`). */
-export async function isWithinPreferenceChangeLimit(accountId: string): Promise<boolean> {
-  const { success } = await env.PREFERENCE_CHANGES.limit({ key: accountId });
-  return success;
 }

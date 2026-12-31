@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { signInAs } from "./support/accounts.ts";
-import { chooseDistanceUnitsHere } from "./support/settings.ts";
+import { chooseDistanceUnits, chooseDistanceUnitsHere } from "./support/settings.ts";
 
 test("settings open from the header, and miles chosen there are used everywhere and remembered", async ({ page }) => {
   await page.goto("/routes/south-downs-way");
@@ -28,17 +28,23 @@ test("settings open from the header, and miles chosen there are used everywhere 
 test("the settings controls can be used with the keyboard", async ({ page }) => {
   await page.goto("/settings");
   const units = page.getByRole("group", { name: "Distance units" });
+  const kilometres = units.getByRole("radio", { name: "Kilometres" });
+  await expect(kilometres).toBeEnabled();
 
-  // Arrow keys before the page has hydrated move the check but change nothing, so press until the choice is kept.
-  await expect(async () => {
-    await units.getByRole("radio", { name: "Kilometres" }).focus();
-    await page.keyboard.press("ArrowRight");
-    await expect
-      .poll(() => page.evaluate(() => localStorage.getItem("hiking:distance-units")), { timeout: 1000 })
-      .toBe("mi");
-  }).toPass();
+  await kilometres.focus();
+  await page.keyboard.press("ArrowRight");
 
   await expect(units.getByRole("radio", { name: "Miles" })).toBeChecked();
+  await page.goto("/routes/south-downs-way");
+  await expect(page.getByRole("region", { name: "Route stats" })).toContainText("101.6 mi");
+});
+
+test("miles chosen with the header's old switch, before the settings page, are still used", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hiking:distance-units", "mi"));
+
+  await page.goto("/routes/south-downs-way");
+
+  await expect(page.getByRole("region", { name: "Route stats" })).toContainText("101.6 mi");
 });
 
 test("a signed-in person's units are kept with their account and follow them to another device", async ({
@@ -55,6 +61,25 @@ test("a signed-in person's units are kept with their account and follow them to 
   expect((await saved).status()).toBe(204);
 
   // Another device: nothing kept in the browser, signed out, then signed in again.
+  await page.context().clearCookies();
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/routes/south-downs-way");
+  const stats = page.getByRole("region", { name: "Route stats" });
+  await expect(stats).toContainText("163.6 km");
+  await signInAs(page, email);
+  await expect(stats).toContainText("101.6 mi");
+});
+
+test("what a device had chosen goes with the account when someone signs in, and follows them", async ({
+  page,
+}, testInfo) => {
+  const email = `settings-device-${testInfo.project.name}-${Date.now()}@example.com`;
+  await chooseDistanceUnits(page, "Miles");
+  await page.goto("/routes/south-downs-way");
+  const saved = page.waitForResponse("**/api/preferences/settings");
+  await signInAs(page, email);
+  expect((await saved).status()).toBe(204);
+
   await page.context().clearCookies();
   await page.evaluate(() => localStorage.clear());
   await page.goto("/routes/south-downs-way");

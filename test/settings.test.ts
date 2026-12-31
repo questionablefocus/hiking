@@ -62,12 +62,14 @@ describe("settings", () => {
     expect(await distanceShownFor(new CookieJar())).toBe("163.6 km");
   });
 
-  it("keeps the latest settings, leaving out any that don't exist or can't be", async () => {
+  it("keeps each change, leaving out settings that don't exist or can't be, and the rest as they were", async () => {
     const ada = await signIn({ email: "ada.latest@example.com" });
     await keepSettings(ada.jar, { distanceUnits: "mi" });
 
     expect((await keepSettings(ada.jar, { distanceUnits: "furlongs", colour: "red" })).status).toBe(204);
+    expect(await distanceShownFor(ada.jar)).toBe("101.6 mi");
 
+    await keepSettings(ada.jar, { distanceUnits: "km" });
     expect(await distanceShownFor(ada.jar)).toBe("163.6 km");
   });
 
@@ -88,9 +90,27 @@ describe("settings", () => {
 
     expect((await keepSettings(new CookieJar(), { distanceUnits: "mi" })).status).toBe(403);
     expect((await keepSettings(ada.jar, { distanceUnits: "mi" }, "https://elsewhere.example")).status).toBe(403);
-    expect((await keepSettings(ada.jar, "mi")).status).toBe(400);
-    expect((await keepSettings(ada.jar, { distanceUnits: "mi", padding: "x".repeat(2000) })).status).toBe(413);
+    const notAnObject = await keepSettings(ada.jar, "mi");
+    expect(notAnObject.status).toBe(400);
+    expect(await notAnObject.json()).toEqual({ error: "Send the settings as an object" });
+    const tooBig = await keepSettings(ada.jar, { distanceUnits: "mi", padding: "x".repeat(2000) });
+    expect(tooBig.status).toBe(413);
+    expect(await tooBig.json()).toEqual({ error: "Send a shorter change" });
     expect(await distanceShownFor(ada.jar)).toBe("163.6 km");
+  });
+
+  it("takes only a few changes a minute from one account", async () => {
+    const ada = await signIn({ email: "ada.settings.busy@example.com" });
+
+    const responses = [];
+    for (let change = 0; change < 31; change += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one change after another, as taps come
+      responses.push(await keepSettings(ada.jar, { distanceUnits: change % 2 ? "km" : "mi" }));
+    }
+
+    expect(responses.filter((response) => response.status === 204)).toHaveLength(30);
+    expect(responses.at(-1)?.status).toBe(429);
+    expect(await responses.at(-1)?.json()).toEqual({ error: "Too many changes just now" });
   });
 
   it("offers kilometres until the visitor chooses otherwise, and a signed-in person's own choice", async () => {

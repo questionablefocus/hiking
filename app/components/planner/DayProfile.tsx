@@ -1,6 +1,6 @@
 import { memo, useState } from "react";
 
-import type { DistanceUnits } from "~/lib/distance-units";
+import type { DistanceUnits } from "~/lib/distance-unit-definitions";
 import { formatDistance, formatHeight, formatWalkingTime } from "~/lib/format";
 import { lastIndexAtMost } from "~/lib/route-measure";
 import { DAY_DISTANCE_STEP_KM, hasEffort, SHORTEST_DAY_KM, type WalkingDayOutline } from "~/lib/trip-plan";

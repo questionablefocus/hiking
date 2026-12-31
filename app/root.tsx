@@ -4,11 +4,11 @@ import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, 
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { accountOf } from "~/lib/account";
 import { preferencesFor } from "~/lib/account-preferences.server";
-import { AccountSettingsProvider } from "~/lib/account-settings";
 import { authClient } from "~/lib/auth.server";
 import { requestedBasemap } from "~/lib/basemap.server";
 import { RememberedPlaceCategoriesProvider } from "~/lib/remembered-place-categories";
 import { sessionContext } from "~/lib/session-context";
+import { SettingsProvider } from "~/lib/use-settings";
 
 import type { Route } from "./+types/root";
 
@@ -81,11 +81,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
 export default function App() {
   const { preferences } = useLoaderData<typeof loader>();
   return (
-    <AccountSettingsProvider fromServer={preferences?.settings ?? null}>
+    <SettingsProvider fromServer={preferences?.settings ?? null}>
       <RememberedPlaceCategoriesProvider fromServer={preferences?.placeCategories ?? null}>
         <Outlet />
       </RememberedPlaceCategoriesProvider>
-    </AccountSettingsProvider>
+    </SettingsProvider>
   );
 }
 

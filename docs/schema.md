@@ -4,7 +4,7 @@ The D1 tables, by database. Migrations live in `migrations/<database>/` and are 
 
 ## core
 
-The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country, saved trip plans and route books live here. Migrations: [`0002_routes.sql`](../migrations/core/0002_routes.sql) and [`0003_routes_import.sql`](../migrations/core/0003_routes_import.sql), [`0004_route_slug_aliases.sql`](../migrations/core/0004_route_slug_aliases.sql), [`0005_routes_diff_load.sql`](../migrations/core/0005_routes_diff_load.sql), [`0006_plans.sql`](../migrations/core/0006_plans.sql), [`0007_route_local_names.sql`](../migrations/core/0007_route_local_names.sql), [`0008_route_books.sql`](../migrations/core/0008_route_books.sql), [`0009_plan_owners.sql`](../migrations/core/0009_plan_owners.sql) [`0010_account_preferences.sql`](../migrations/core/0010_account_preferences.sql) and [`0012_account_settings.sql`](../migrations/core/0012_account_settings.sql).
+The global `core` database (`hiking-core` in production, `hiking-preview-core` for previews). Routes from every country, saved trip plans and route books live here. Migrations: [`0002_routes.sql`](../migrations/core/0002_routes.sql) and [`0003_routes_import.sql`](../migrations/core/0003_routes_import.sql), [`0004_route_slug_aliases.sql`](../migrations/core/0004_route_slug_aliases.sql), [`0005_routes_diff_load.sql`](../migrations/core/0005_routes_diff_load.sql), [`0006_plans.sql`](../migrations/core/0006_plans.sql), [`0007_route_local_names.sql`](../migrations/core/0007_route_local_names.sql), [`0008_route_books.sql`](../migrations/core/0008_route_books.sql), [`0009_plan_owners.sql`](../migrations/core/0009_plan_owners.sql), [`0010_account_preferences.sql`](../migrations/core/0010_account_preferences.sql) and [`0012_account_settings.sql`](../migrations/core/0012_account_settings.sql).
 
 ### `routes`
 
@@ -217,7 +217,7 @@ What a signed-in person has chosen to keep, one row per account, written by `POS
 |---|---|---|
 | `account_id` | TEXT, primary key | The shared Questionable Focus sign-in's account ID (`session.accountId`), never an email. |
 | `place_categories` | TEXT (JSON) | The kinds of place last switched on, as a list of `places.category` values, e.g. `["campsite","water"]`. Unknown values are dropped when read. |
-| `settings` | TEXT (JSON object), default `{}` | What they chose on `/settings` (PLAN A11), e.g. `{"distanceUnits":"mi"}`. Every key is optional; one not set falls back to the device's choice, then the default. Keys: `distanceUnits` (`km` or `mi`). Unknown keys and invalid values are dropped when written and when read. Added in migration 0012. |
+| `settings` | TEXT (JSON object), default `{}` | What they chose on `/settings` (PLAN A11), e.g. `{"distanceUnits":"mi"}`. Every key is optional; one not set falls back to the device's choice, then the default. Keys: `distanceUnits` (`km` or `mi`). Each save merges in only the settings that changed (`json_patch`). Unknown keys and invalid values are dropped when written and when read. Added in migration 0012 (A10 has 0011). |
 | `updated_at` | TEXT | ISO 8601 UTC. |
 
 ## places

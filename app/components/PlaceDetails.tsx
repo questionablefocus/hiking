@@ -1,4 +1,4 @@
-import type { DistanceUnits } from "~/lib/distance-units";
+import type { DistanceUnits } from "~/lib/distance-unit-definitions";
 import { formatDistance, formatShortDistance } from "~/lib/format";
 import { PLACE_CATEGORY_COLOURS, PLACE_CATEGORY_LABELS, placeName } from "~/lib/place-data";
 import type { StarredPlace } from "~/lib/trip-plan";

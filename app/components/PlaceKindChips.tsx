@@ -1,4 +1,4 @@
-import type { DistanceUnits } from "~/lib/distance-units";
+import type { DistanceUnits } from "~/lib/distance-unit-definitions";
 import { formatRoundDistance } from "~/lib/format";
 import { PLACE_CATEGORY_COLOURS, type PlaceCategory, PLACES_TO_STAY, USEFUL_STOPS } from "~/lib/place-data";
 import { PLACES_RADIUS_CHOICES_M } from "~/lib/use-places-along-route";
