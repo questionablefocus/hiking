@@ -106,6 +106,23 @@ export function thruHikeOf(walkingSeconds: number, timeFactor = 1): ThruHike {
   return { walkingDays, restDays, months: (walkingDays + restDays) / DAYS_PER_MONTH };
 }
 
+/**
+ * What walking a route takes: a thru-hike (in months), a multi-day walk (in days) or a day walk. Every place that
+ * shows how long a route takes starts from this.
+ */
+export type WalkingEffort =
+  | { kind: "thru-hike"; walkingSeconds: number; thruHike: ThruHike }
+  | { kind: "multi-day"; walkingSeconds: number; days: number }
+  | { kind: "day"; walkingSeconds: number };
+
+export function walkingEffortOf(walkingSeconds: number, thruHikeTimeFactor = 1): WalkingEffort {
+  if (isThruHike(walkingSeconds)) {
+    return { kind: "thru-hike", walkingSeconds, thruHike: thruHikeOf(walkingSeconds, thruHikeTimeFactor) };
+  }
+  if (isMultiDay(walkingSeconds)) return { kind: "multi-day", walkingSeconds, days: recommendedDays(walkingSeconds) };
+  return { kind: "day", walkingSeconds };
+}
+
 export interface Climb {
   ascentM: number;
   descentM: number;

@@ -61,6 +61,7 @@ export async function createHikingMap(
     attributionControl: false,
   });
   const scaleControl = new ScaleControl();
+  // Every credit stays on the map's face, always (PLAN 1.12), on a phone in small type (app.css).
   map.addControl(
     new AttributionControl({ compact: false, customAttribution: [OSM_ATTRIBUTION, SOURCES_AND_LICENCES_ATTRIBUTION] }),
     "bottom-right",

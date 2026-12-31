@@ -34,6 +34,14 @@ body {
     max-width: calc(100% - 3rem);
   }
 
+  /* Small and tight, so every credit fits on one line, or two short ones, over as little of the map as can be. */
+  .maplibregl-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
+    margin: 0;
+    padding: 1px 4px;
+    font-size: 10px;
+    line-height: 1.3;
+  }
+
   .maplibregl-map .maplibregl-ctrl-top-right {
     right: auto;
     left: 0;

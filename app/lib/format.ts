@@ -1,5 +1,5 @@
 import { DISTANCE_UNITS, type DistanceUnits } from "./distance-unit-definitions";
-import { isMultiDay, isThruHike, recommendedDays, thruHikeOf } from "./walking-time";
+import { walkingEffortOf } from "./walking-time";
 
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
@@ -55,11 +55,17 @@ export function formatDate(isoTime: string): string {
 }
 
 /** "about 5 months" or "about 5½ months", to the nearest half month. */
-export function formatMonths(months: number): string {
+/** "5½ months", to the nearest half month. */
+export function formatMonthsShort(months: number): string {
   const halves = Math.max(1, Math.round(months * 2));
   const whole = Math.floor(halves / 2);
   const amount = halves % 2 === 0 ? `${whole}` : whole === 0 ? "½" : `${whole}½`;
-  return `about ${amount} ${halves === 2 ? "month" : "months"}`;
+  return `${amount} ${halves === 2 ? "month" : "months"}`;
+}
+
+/** "about 5½ months". */
+export function formatMonths(months: number): string {
+  return `about ${formatMonthsShort(months)}`;
 }
 
 /**
@@ -67,10 +73,9 @@ export function formatMonths(months: number): string {
  * its walking time, e.g. "about 4 h". `thruHikeTimeFactor` is the route's, from the overview (1 for most routes).
  */
 export function formatWalkingEffort(walkingSeconds: number, thruHikeTimeFactor = 1): string {
-  if (isThruHike(walkingSeconds)) return formatMonths(thruHikeOf(walkingSeconds, thruHikeTimeFactor).months);
-  return isMultiDay(walkingSeconds)
-    ? `${recommendedDays(walkingSeconds)} days`
-    : `about ${formatWalkingTime(walkingSeconds)}`;
+  const effort = walkingEffortOf(walkingSeconds, thruHikeTimeFactor);
+  if (effort.kind === "thru-hike") return formatMonths(effort.thruHike.months);
+  return effort.kind === "multi-day" ? `${effort.days} days` : `about ${formatWalkingTime(walkingSeconds)}`;
 }
 
 /** A short distance, such as how far a place is off the route: "350 m" or "1.2 km", "0.2 mi" or "1.2 mi". */

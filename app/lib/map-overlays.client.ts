@@ -10,7 +10,9 @@ import type { LayerSpecification, Map as MapLibreMap } from "maplibre-gl";
 export const OSM_ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a>';
 
 /** Every map links to the data sources and licences page, where each source's full notice is. */
-export const SOURCES_AND_LICENCES_ATTRIBUTION = '<a href="/data">Sources and licences</a>';
+/** "Sources" alone on a phone's map, so its credits fit in one or two short lines; named in full for screen readers. */
+export const SOURCES_AND_LICENCES_ATTRIBUTION =
+  '<a href="/data">Sources<span class="max-md:sr-only"> and licences</span></a>';
 
 /** Every overlay layer, bottom to top. Each layer is added when its data first arrives, in whatever order. */
 const OVERLAY_LAYERS_BOTTOM_TO_TOP = [

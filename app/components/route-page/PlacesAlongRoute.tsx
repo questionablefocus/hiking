@@ -287,16 +287,18 @@ export function PlacesAlongRouteSection({
         {placesSummary(state, units, stretch)}
       </output>
       {state.places && (
-        <PlacesLists
-          places={state.places}
-          units={units}
-          selectedPlaceId={selectedPlaceId}
-          onSelectPlace={onSelectPlace}
-        />
+        <>
+          <PlacesLists
+            places={state.places}
+            units={units}
+            selectedPlaceId={selectedPlaceId}
+            onSelectPlace={onSelectPlace}
+          />
+          <p className="text-xs text-stone-600">
+            Places from OpenStreetMap. Only about a third have a website; the rest link to their OpenStreetMap entry.
+          </p>
+        </>
       )}
-      <p className="text-xs text-stone-600">
-        Places from OpenStreetMap. Only about a third have a website; the rest link to their OpenStreetMap entry.
-      </p>
     </section>
   );
 }

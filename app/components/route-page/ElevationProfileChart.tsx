@@ -253,7 +253,12 @@ export function ElevationProfileChart({ profile, highlightDistanceM, onHighlight
         />
       </div>
       <p data-testid="elevation-profile-readout" className="min-h-5 text-sm text-stone-800">
-        {readout ?? "Point at the profile, or use the arrow keys, to find that spot on the map."}
+        {readout ?? (
+          // On a touchscreen, touching the profile is plain enough; the hint stays for screen readers.
+          <span className="pointer-coarse:sr-only">
+            Point at the profile, or use the arrow keys, to find that spot on the map.
+          </span>
+        )}
       </p>
     </div>
   );

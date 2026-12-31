@@ -21,12 +21,13 @@ Items marked *(built)* are live. The rest are planned.
 - *(Bonus, later)* Show which trails suit cycling or mountain biking.
 
 ### Trail details
+- *(built)* A calm route page, mobile first (PLAN A11b): the route's name, three facts (distance; days, a thru-hike's months or a day walk's time; ascent), then one next step: "Plan a trip" for a multi-day route, with a small "GPX" download beside it, or "Download GPX" for a day walk. Then the elevation profile, and everything else folded away, closed, behind its title: "More about the route" (the other facts below), "Difficulty and surface", "Stages" and "Alternatives and links" (with their counts) and "Links and data" (who manages it, its website, OpenStreetMap and how fresh the data is). Places along the route stay open. On a phone the panel's first view shows the facts and "Plan a trip"; the South Downs Way's panel went from 1,832 px to 882 px. The map's credits stay on its face, as the licences require, in one or two short lines on a phone ("Sources" for "Sources and licences").
 - *(built)* Total distance (and the official distance where it differs), ascent and descent, highest and lowest point.
-- *(built)* An elevation profile chart linked to the map in both directions: point at the chart to see that spot on the trail, or at the trail to see it on the chart. Works with a mouse, a finger or the arrow keys.
+- *(built)* An elevation profile chart linked to the map in both directions: point at the chart to see that spot on the trail, or at the trail to see it on the chart. Works with a mouse, a finger or the arrow keys (the hint saying so shows with a mouse, and is always there for screen readers).
 - *(built)* A recommended number of days for multi-day routes (about 5.5 hours of walking a day, so the South Downs Way is 7 days), with the distance a day and the total walking time (Tobler's hiking function along the elevation profile). Day routes and stages show their walking time. Routes too long for that (over 40 days at 5.5 hours, the US long trails) show how long a thru-hike takes instead, in months: 7.5 hours of walking a day and a rest day a week, so the Pacific Crest Trail is about 5 months, with the Appalachian Trail slowed by a configured factor for its rocky tread (about 5½ months). The routes import works every route's time out from its profile and writes them to R2 with the browsing overview, so no page parses profiles to show them.
 - *(built)* Difficulty (`sac_scale`) and surface breakdowns by share of the route's length, with the share OSM doesn't record shown as "Not recorded". A breakdown is left out when more than half of the route is unrecorded.
 - *(built)* Stages and "alternatives and links" of a route, each with its own page saying which route it's part of. Sections, links and alternatives that OSM keeps as separate routes (the Capital Ring's and the London LOOP's sections, the 1066 Country Walk's links) are grouped under their main route by the routes import, so the main list shows main routes only. A stage with smaller sections inside it lists them behind a "N sections" disclosure.
-- *(built)* GPX download, with the data licence notices inside.
+- *(built)* GPX download, with the data licence notices inside, next to "Plan a trip".
 - *(built)* Share-friendly route pages: server-rendered, with a description and Open Graph tags for link previews. A link-preview image is planned.
 
 ### Places along a route
@@ -119,7 +120,7 @@ Routes and places to stay are **independent datasets**, each with its own source
 
 Map and trail data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright). Elevation profiles produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 
-On the site, every map's attribution shows "© OpenStreetMap", the basemap's credit and a "Sources and licences" link to `/data`; pages without a map end with one line, "© OpenStreetMap · Elevation: Copernicus · Sources and licences" (`app/components/DataSourcesFooter.tsx`). `/data` has every source's full notice, and GPX files carry their own. Full licence details and attribution snippets are in [docs/data-sources.md](docs/data-sources.md).
+On the site, every map's attribution shows "© OpenStreetMap", the basemap's credit and a "Sources and licences" link to `/data` (on a phone, in small type, with the link shortened to "Sources"); pages without a map end with one line, "© OpenStreetMap · Elevation: Copernicus · Sources and licences" (`app/components/DataSourcesFooter.tsx`). `/data` has every source's full notice, and GPX files carry their own. Full licence details and attribution snippets are in [docs/data-sources.md](docs/data-sources.md).
 
 ## Development
 
