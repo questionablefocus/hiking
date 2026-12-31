@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 
 import { HikingMap } from "~/components/HikingMap";
 import { PlannedDays } from "~/components/planner/PlannedDays";
@@ -6,6 +6,8 @@ import { PlanPage, usePointing } from "~/components/planner/PlanPage";
 import { TripExports } from "~/components/planner/TripExports";
 import { TripSettings } from "~/components/planner/TripSettings";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
+import { formatDate } from "~/lib/format";
+import { forgetPlannerDraft, type PlannerDraft, readPlannerDraft, useKeptPlannerDraft } from "~/lib/planner-draft";
 import type { RouteDetail } from "~/lib/route-data";
 import type { PlanContent } from "~/lib/saved-plan";
 import { plannedTripGpx } from "~/lib/trip-gpx";
@@ -24,6 +26,26 @@ interface TripPlannerProps {
   renderHeading: (plan: TripPlanState | null) => ReactNode;
   /** What follows the trip, such as saving it as a new plan. */
   renderFooter?: (plan: TripPlanState) => ReactNode;
+  /**
+   * Where the unsaved trip is kept in the browser (`planner-draft.ts`), for a trip not yet saved to a link of its own:
+   * the planner starts from the draft kept there, if there is one, and keeps each change.
+   */
+  draftKey?: string;
+}
+
+/** Says the trip is the one left unsaved last time, with a way to start afresh. */
+function RestoredDraft({ draft, onStartAfresh }: { draft: PlannerDraft; onStartAfresh: () => void }) {
+  return (
+    <section
+      aria-label="Unsaved trip"
+      className="space-y-2 rounded-lg bg-stone-100 p-3 text-sm text-stone-800 print:hidden"
+    >
+      <p>{`This is the trip you were planning on ${formatDate(draft.keptAt)}, as you left it. It isn't saved yet.`}</p>
+      <button type="button" onClick={onStartAfresh} className="font-semibold text-accent-700 underline">
+        Start afresh
+      </button>
+    </section>
+  );
 }
 
 function LoadedTripPlanner({
@@ -33,8 +55,14 @@ function LoadedTripPlanner({
   pageUrl,
   renderHeading,
   renderFooter,
-}: TripPlannerProps & { routeProfile: RouteProfile }) {
-  const plan = useTripPlan(route, routeProfile, startingPlan);
+  draftKey,
+  onStartAfresh,
+}: TripPlannerProps & { routeProfile: RouteProfile; onStartAfresh: () => void }) {
+  // Read once the profile has loaded, which is only ever in the browser.
+  const [restoredDraft] = useState(() => (draftKey ? readPlannerDraft(draftKey) : null));
+  const plan = useTripPlan(route, routeProfile, restoredDraft ?? startingPlan);
+  const content = useMemo(() => ({ inputs: plan.inputs, starred: plan.starred }), [plan.inputs, plan.starred]);
+  useKeptPlannerDraft(draftKey ?? null, content);
   const routesOnMap = useMemo(() => [route], [route]);
   const routeLines = useRouteLines(routesOnMap);
   const { pointedDistanceM, lastPointedKm, pointAt } = usePointing(route.slug);
@@ -65,6 +93,7 @@ function LoadedTripPlanner({
         />
       }
     >
+      {restoredDraft && <RestoredDraft draft={restoredDraft} onStartAfresh={onStartAfresh} />}
       <TripSettings route={route} plan={plan} pointedKm={lastPointedKm} />
       <PlannedDays plan={plan} profile={profile} />
       {locator && (
@@ -94,9 +123,17 @@ function LoadedTripPlanner({
  * profile has loaded: the settings, the days, the map and the exports, and whatever the page does with the trip.
  */
 export function TripPlanner(props: TripPlannerProps) {
-  const { route, renderHeading } = props;
+  const { route, renderHeading, draftKey } = props;
   const routeProfile = useRouteProfile(route.slug);
-  if (routeProfile) return <LoadedTripPlanner {...props} routeProfile={routeProfile} />;
+  // Starting afresh forgets the draft and starts the planner again, from the route's suggested days.
+  const [fresh, setFresh] = useState(0);
+  const startAfresh = () => {
+    if (draftKey) forgetPlannerDraft(draftKey);
+    setFresh((count) => count + 1);
+  };
+  if (routeProfile) {
+    return <LoadedTripPlanner key={fresh} {...props} routeProfile={routeProfile} onStartAfresh={startAfresh} />;
+  }
   return (
     <PlanPage
       route={route}

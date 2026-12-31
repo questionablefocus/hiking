@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 
-import { isSignedIn, useAccount } from "~/lib/account";
+import { isSignedIn, signInPath, useAccount } from "~/lib/account";
+import { forgetPlannerDraft } from "~/lib/planner-draft";
 import type { SavePlanRequest } from "~/lib/saved-plan";
 import type { StarredPlace, TripInputs } from "~/lib/trip-plan";
 
@@ -55,7 +56,26 @@ function AboutSavedPlans({ signedIn }: { signedIn: boolean }) {
   );
 }
 
-type SaveState = { step: "idle" } | { step: "checking" } | { step: "saving" } | { step: "failed"; message: string };
+/** Signing in again, to come back to the planner, which starts from the trip kept as a draft. */
+function SignInAgain() {
+  const { pathname, search } = useLocation();
+  return (
+    <Link
+      to={signInPath(`${pathname}${search}`)}
+      reloadDocument
+      className="text-sm font-semibold text-accent-700 underline"
+    >
+      Sign in again (your trip is kept)
+    </Link>
+  );
+}
+
+type SaveState =
+  | { step: "idle" }
+  | { step: "checking" }
+  | { step: "saving" }
+  | { step: "failed"; message: string }
+  | { step: "signed-out"; message: string };
 
 function TurnstileCheck({
   siteKey,
@@ -102,11 +122,14 @@ export function SavePlan({
   inputs,
   starred,
   turnstileSiteKey,
+  draftKey,
 }: {
   routeId: string;
   inputs: TripInputs;
   starred: StarredPlace[];
   turnstileSiteKey: string;
+  /** Where the unsaved trip is kept, forgotten once it's saved: its link is its record from then on. */
+  draftKey: string;
 }) {
   const navigate = useNavigate();
   const [state, setState] = useState<SaveState>({ step: "idle" });
@@ -122,16 +145,19 @@ export function SavePlan({
     }).catch(() => null);
     if (!response?.ok) {
       const body = (await response?.json().catch(() => null)) as { error?: string } | null;
-      setState({ step: "failed", message: body?.error ?? "Couldn't save the plan. Please try again." });
+      const message = body?.error ?? "Couldn't save the plan. Please try again.";
+      // Signed out meanwhile (from another app, or the session ran out): the trip is kept here while they sign in.
+      setState(response?.status === 401 ? { step: "signed-out", message } : { step: "failed", message });
       return;
     }
     const { id } = (await response.json()) as { id: string };
+    forgetPlannerDraft(draftKey);
     navigate(`/plans/${id}`);
   }
 
   return (
     <section aria-label="Save and share" className="space-y-2 print:hidden">
-      {state.step === "idle" || state.step === "failed" ? (
+      {state.step === "idle" || state.step === "failed" || state.step === "signed-out" ? (
         <button
           type="button"
           onClick={() => (signedIn ? save(null) : setState({ step: "checking" }))}
@@ -150,8 +176,9 @@ export function SavePlan({
       <output aria-live="polite" className="block text-sm text-stone-700">
         {state.step === "checking" && "Checking you're not a robot…"}
         {state.step === "saving" && "Saving…"}
-        {state.step === "failed" && state.message}
+        {(state.step === "failed" || state.step === "signed-out") && state.message}
       </output>
+      {state.step === "signed-out" && <SignInAgain />}
       <AboutSavedPlans signedIn={signedIn} />
     </section>
   );

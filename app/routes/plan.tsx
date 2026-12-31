@@ -1,4 +1,4 @@
-import { data, useLoaderData } from "react-router";
+import { data, useLoaderData, useSearchParams } from "react-router";
 
 import { SavePlan } from "~/components/planner/SavePlan";
 import { TripPlanner } from "~/components/planner/TripPlanner";
@@ -69,16 +69,33 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 
 const PLANNER_HEADING = <h2 className="text-2xl font-bold text-stone-900">Plan a trip</h2>;
 
+/**
+ * Where the planner keeps an unsaved trip: one per route, or per saved plan it was started from ("Edit a copy", where
+ * signing in is off), so neither overwrites the other.
+ */
+function draftKeyFor(routeId: string, fromPlanId: string | null): string {
+  return fromPlanId ? `${routeId} from ${fromPlanId}` : routeId;
+}
+
 export default function PlanTrip() {
   const { route, startingPlan, turnstileSiteKey, pageUrl } = useLoaderData<typeof loader>();
+  const [searchParams] = useSearchParams();
+  const draftKey = draftKeyFor(route.id, startingPlan ? searchParams.get("from") : null);
   return (
     <TripPlanner
       route={route}
       startingPlan={startingPlan}
       pageUrl={pageUrl}
+      draftKey={draftKey}
       renderHeading={() => PLANNER_HEADING}
       renderFooter={(plan) => (
-        <SavePlan routeId={route.id} inputs={plan.inputs} starred={plan.starred} turnstileSiteKey={turnstileSiteKey} />
+        <SavePlan
+          routeId={route.id}
+          inputs={plan.inputs}
+          starred={plan.starred}
+          turnstileSiteKey={turnstileSiteKey}
+          draftKey={draftKey}
+        />
       )}
     />
   );
