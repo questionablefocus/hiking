@@ -6,6 +6,7 @@ import { distanceInUnits, formatRoundDistance, formatShortDistance } from "~/lib
 import {
   isResupply,
   PLACE_CATEGORY_COLOURS,
+  PLACE_KIND_PLURALS,
   PLACE_CATEGORY_LABELS,
   type PlaceAlongRoute,
   placeName,
@@ -13,20 +14,32 @@ import {
 } from "~/lib/place-data";
 import type { PlacesStretch } from "~/lib/places-stretches";
 import type { PlacesAlongRoute as PlacesState } from "~/lib/use-places-along-route";
+import { useKnowsChosenSettings } from "~/lib/use-settings";
 import { isWebLink } from "~/lib/web-links";
 
-import { CategoryDot, PLACE_KIND_PLURALS } from "../PlaceKindChips";
-import { TextLink } from "../TextLink";
+import { CategoryDot } from "../PlaceKindChips";
+import { TEXT_LINK_CLASS_NAME, TextLink } from "../TextLink";
 
 /** The map shows every place; the list starts short, so the page doesn't grow long. */
 const PLACES_SHOWN_AT_FIRST = 10;
 
+/** "Campsites, Water · within 2 km": shops and post offices alone are looked for further (RESUPPLY_RADIUS_M). */
+function shownPlacesLine(state: PlacesState, units: DistanceUnits): string {
+  const shown = [...state.shownCategories];
+  const radiusM = shown.every(isResupply) ? RESUPPLY_RADIUS_M : state.radiusM;
+  const kinds = shown.map((category) => PLACE_KIND_PLURALS[category]).join(", ");
+  return `${kinds} · within ${formatRoundDistance(radiusM, units)}`;
+}
+
 /**
- * What's shown, as chosen in settings, and a link there to change it: "Campsites, Water · within 2 km", or a way to
- * choose some when none are.
+ * What's shown, as chosen in settings, or a way to choose some. Signed out, the server can't know what this device
+ * chose (the page is the same for everyone), so until the page has hydrated it says nothing rather than something
+ * wrong; a signed-in person's page is rendered with their choice.
  */
 function ChosenPlaces({ state, units }: { state: PlacesState; units: DistanceUnits }) {
-  if (state.shownCategories.size === 0) {
+  const knowsTheChoice = useKnowsChosenSettings();
+  if (!knowsTheChoice) return <p className="text-sm">&nbsp;</p>;
+  if (state.chosenCategories.length === 0) {
     return (
       <p className="text-sm text-stone-700">
         {"No places shown. "}
@@ -34,8 +47,10 @@ function ChosenPlaces({ state, units }: { state: PlacesState; units: DistanceUni
       </p>
     );
   }
-  const kinds = [...state.shownCategories].map((category) => PLACE_KIND_PLURALS[category]).join(", ");
-  return <p className="text-sm text-stone-800">{`${kinds} · within ${formatRoundDistance(state.radiusM, units)}`}</p>;
+  if (state.shownCategories.size === 0) {
+    return <p className="text-sm text-stone-700">None of the kinds of place you chose are found along this route.</p>;
+  }
+  return <p className="text-sm text-stone-800">{shownPlacesLine(state, units)}</p>;
 }
 
 function kmMark(place: PlaceAlongRoute, units: DistanceUnits): string {
@@ -151,9 +166,9 @@ function countOf(count: number, noun: string): string {
   return `${count} ${count === 1 ? noun : `${noun}s`}`;
 }
 
-function placesSummary(state: PlacesState, units: DistanceUnits, stretch: PlacesStretch | null): string {
+function placesSummary(state: PlacesState, units: DistanceUnits, stretch: PlacesStretch | null): string | null {
   const along = stretch ? `along ${stretch.label}` : "along the route";
-  if (state.places === null) return "";
+  if (state.places === null) return null;
   if (state.isLoading && state.places.length === 0) return `Finding places ${along}…`;
   const where = `of the route${stretch ? ` ${along}` : ""}`;
   const within = `within ${formatRoundDistance(state.radiusM, units)} ${where}`;
@@ -254,11 +269,11 @@ export function PlacesAlongRouteSection({
     <section aria-label="Places along the route" className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-semibold text-stone-900">Places along the route</h3>
-        {state.shownCategories.size > 0 && (
+        {state.chosenCategories.length > 0 && (
           <Link
             to="/settings"
             aria-label="Change the places shown"
-            className="flex min-h-11 items-center text-sm font-semibold text-accent-700 underline underline-offset-2 hover:text-accent-800"
+            className={`flex min-h-11 items-center text-sm ${TEXT_LINK_CLASS_NAME}`}
           >
             Change
           </Link>

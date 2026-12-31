@@ -1,8 +1,8 @@
 import { useDistanceUnits } from "~/lib/distance-units";
-import type { PlaceCategory } from "~/lib/place-data";
+import { ALL_PLACE_KIND_GROUPS, PLACE_CATEGORIES, type PlaceCategory } from "~/lib/place-data";
 import { useSettings } from "~/lib/use-settings";
 
-import { ALL_PLACE_KIND_GROUPS, PlaceKindChips } from "../PlaceKindChips";
+import { PlaceKindChips } from "../PlaceKindChips";
 
 /** The kinds of place shown along routes, on their maps and listed on their pages, and how far from the route. */
 export function PlacesSetting() {
@@ -11,10 +11,10 @@ export function PlacesSetting() {
   const shownCategories = new Set(placeCategories);
 
   function toggle(category: PlaceCategory) {
-    const next = shownCategories.has(category)
-      ? placeCategories.filter((shown) => shown !== category)
-      : [...placeCategories, category];
-    changeSettings({ placeCategories: next });
+    const isShown = (kind: PlaceCategory) =>
+      kind === category ? !shownCategories.has(kind) : shownCategories.has(kind);
+    // In the usual order, as they're read back.
+    changeSettings({ placeCategories: PLACE_CATEGORIES.filter(isShown) });
   }
 
   return (

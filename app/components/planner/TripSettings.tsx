@@ -1,5 +1,6 @@
 import { type DistanceUnits, DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
 import { formatDistance } from "~/lib/format";
+import { placeKindGroupsFor } from "~/lib/place-data";
 import type { RouteDetail } from "~/lib/route-data";
 import { mostWalkingDaysFor, walkingDaysOf } from "~/lib/trip-plan";
 import type { TripStretch } from "~/lib/trip-track";
@@ -7,7 +8,7 @@ import type { TripPlanState } from "~/lib/use-trip-plan";
 
 import { INPUT_CLASS_NAME } from "../form-styles";
 import { DistanceField, NumberField } from "../NumberField";
-import { PlaceKindChips, placeKindGroupsFor } from "../PlaceKindChips";
+import { PlaceKindChips } from "../PlaceKindChips";
 
 const segmentClassName =
   "flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md px-2 text-center text-sm font-semibold text-stone-700 hover:bg-stone-100 has-checked:bg-accent-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-accent-600";

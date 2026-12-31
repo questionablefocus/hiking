@@ -16,14 +16,28 @@ import {
   readNoDeviceSettings,
   subscribeToDeviceSettings,
 } from "./device-settings";
-import { savePreference, useSaveSoon } from "./save-preference";
 import { type ChosenSettings, DEFAULT_SETTINGS, type Settings } from "./settings";
+import { useIsHydrated } from "./use-is-hydrated";
+import { useSaveSoon } from "./use-save-soon";
 
 interface AccountSettings {
   /** What the signed-in person's account has chosen, or null when signed out. */
   chosen: ChosenSettings | null;
   /** Keeps a change with the signed-in person's account. Signed out, it does nothing. */
   change: (change: ChosenSettings) => void;
+}
+
+/**
+ * Keeps changed settings with the signed-in person's account, keeping the request alive if the page is going away. A
+ * failure is let go: the next change tries again.
+ */
+function saveToAccount(change: ChosenSettings) {
+  fetch("/api/preferences/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ settings: change }),
+    keepalive: true,
+  }).catch(() => {});
 }
 
 const SIGNED_OUT: AccountSettings = { chosen: null, change: () => {} };
@@ -54,7 +68,7 @@ export function SettingsProvider({ fromServer, children }: { fromServer: ChosenS
   const [chosen, setChosen] = useState<ChosenSettings | null>(fromServer);
   const unsaved = useRef<ChosenSettings>({});
   const saveSoon = useSaveSoon(() => {
-    savePreference("/api/preferences/settings", { settings: unsaved.current });
+    saveToAccount(unsaved.current);
     unsaved.current = {};
   });
 
@@ -92,4 +106,14 @@ export function useSettings(): [Settings, (change: ChosenSettings) => void] {
     [changeAccount],
   );
   return [settings, change];
+}
+
+/**
+ * Whether the settings in use are the person's own yet: from the start for a signed-in person (the server renders
+ * theirs), and once the page has hydrated for anyone else (the server renders the defaults, the same for everyone).
+ */
+export function useKnowsChosenSettings(): boolean {
+  const isHydrated = useIsHydrated();
+  const isSignedIn = useContext(AccountSettingsContext).chosen !== null;
+  return isHydrated || isSignedIn;
 }

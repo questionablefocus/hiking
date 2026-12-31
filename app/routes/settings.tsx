@@ -81,6 +81,7 @@ function AllSettings() {
   const isHydrated = useIsHydrated();
   return (
     <fieldset disabled={!isHydrated} className="min-w-0 space-y-8">
+      <legend className="sr-only">Your settings</legend>
       <DistanceUnitsSetting />
       <PlacesSetting />
     </fieldset>

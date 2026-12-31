@@ -8,7 +8,9 @@ export function DistanceUnitsSetting() {
 
   return (
     <fieldset className="space-y-2">
-      <legend className="text-lg font-semibold text-stone-900">Distance units</legend>
+      <legend>
+        <h3 className="text-lg font-semibold text-stone-900">Distance units</h3>
+      </legend>
       <p className="text-sm text-stone-700">Heights follow: metres with kilometres, feet with miles.</p>
       <div className="flex w-fit rounded-lg border border-stone-300 p-0.5">
         {UNIT_OPTIONS.map((units) => (

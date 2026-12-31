@@ -4,7 +4,6 @@ import { data, Link, useLoaderData } from "react-router";
 import { AppHeader } from "~/components/AppHeader";
 import { HikingMap } from "~/components/HikingMap";
 import { MAP_PAGE_BODY_CLASS_NAME, MAP_PAGE_CLASS_NAME, MAP_PANE_CLASS_NAME } from "~/components/map-page-layout";
-import { placeCategoriesFor } from "~/components/PlaceKindChips";
 import { DataFreshness } from "~/components/route-page/DataFreshness";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
 import { LengthShareBreakdown } from "~/components/route-page/LengthShareBreakdown";
@@ -188,8 +187,7 @@ export default function RoutePage() {
   // Falls back to the first stretch when the key is another route's (after moving between routes on the client).
   const placesStretch =
     placesStretches?.find((stretch) => stretch.key === placesStretchKey) ?? placesStretches?.[0] ?? null;
-  const offeredPlaceCategories = useMemo(() => placeCategoriesFor(route.countries), [route.countries]);
-  const placesAlongRoute = usePlacesAlongRoute(route.slug, placesStretch, offeredPlaceCategories);
+  const placesAlongRoute = usePlacesAlongRoute(route.slug, placesStretch, route.countries);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
 
   return (

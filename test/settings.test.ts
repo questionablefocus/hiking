@@ -70,7 +70,8 @@ describe("settings", () => {
 
     expect(await placesShownFor(ada.jar)).toBe("Campsites, Water · within 5 km");
     expect(await placesShownFor(ada.jar, "west-highland-way")).toBe("Campsites, Water · within 5 km");
-    expect(await placesShownFor(new CookieJar())).toBe("No places shown. Choose places to stay and stops in settings");
+    // Signed out, the server doesn't know what this device chose, so it claims nothing until the page has hydrated.
+    expect(await placesShownFor(new CookieJar())).not.toContain("No places shown");
   });
 
   it("keeps each setting apart, so changing one leaves the others", async () => {
@@ -78,10 +79,26 @@ describe("settings", () => {
 
     await keepSettings(ada.jar, { placeCategories: ["hostel"] });
     await keepSettings(ada.jar, { distanceUnits: "mi" });
-    await keepSettings(ada.jar, { placesRadiusM: 7000 });
+    await keepSettings(ada.jar, { placesRadiusM: 5000 });
 
-    expect(await placesShownFor(ada.jar)).toBe("Hostels and albergues · within 1.2 mi");
+    expect(await placesShownFor(ada.jar)).toBe("Hostels and albergues · within 3.1 mi");
     expect(await distanceShownFor(ada.jar)).toBe("101.6 mi");
+  });
+
+  it("offers only 1, 2 or 5 km from the route", async () => {
+    const ada = await signIn({ email: "ada.radius@example.com" });
+
+    await keepSettings(ada.jar, { placeCategories: ["hostel"], placesRadiusM: 7000 });
+
+    expect(await placesShownFor(ada.jar)).toBe("Hostels and albergues · within 2 km");
+  });
+
+  it("says shops alone are looked for further, as they are", async () => {
+    const ada = await signIn({ email: "ada.shops@example.com" });
+
+    await keepSettings(ada.jar, { placeCategories: ["shop"] });
+
+    expect(await placesShownFor(ada.jar)).toBe("Shops · within 20 km");
   });
 
   it("is only for someone signed in, from hiking's own pages, with a short object", async () => {

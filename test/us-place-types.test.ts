@@ -41,7 +41,7 @@ describe("kinds of place along a US trail", () => {
   it("include shelters and post offices, which settings offer", async () => {
     const kinds = await placeKindsOffered();
 
-    expect(kinds).toContain("Shelters");
+    expect(kinds).toContain("Trail shelters");
     expect(kinds).toContain("Post offices");
   });
 
@@ -57,7 +57,15 @@ describe("kinds of place along a US trail", () => {
   it("are shown along the US trails, and not along routes elsewhere", async () => {
     const jar = await signedInHaving("ada.shelters@example.com", { placeCategories: ["shelter", "campsite"] });
 
-    expect(await placesShownOn(jar, TRAIL.slug)).toBe("Campsites, Shelters · within 2 km");
+    expect(await placesShownOn(jar, TRAIL.slug)).toBe("Campsites, Trail shelters · within 2 km");
     expect(await placesShownOn(jar, "south-downs-way")).toBe("Campsites · within 2 km");
+  });
+
+  it("chosen alone, say on routes elsewhere that none of them are there", async () => {
+    const jar = await signedInHaving("ada.only-shelters@example.com", { placeCategories: ["shelter"] });
+
+    expect(await placesShownOn(jar, "south-downs-way")).toBe(
+      "None of the kinds of place you chose are found along this route.",
+    );
   });
 });

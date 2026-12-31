@@ -197,7 +197,7 @@ test.describe("on a phone", () => {
   });
 
   test("picking places along a route keeps the page in place", async ({ page }) => {
-    await haveChosenPlaces(page, ["campsite"]);
+    await haveChosenPlaces(page, ["campsite", "water"]);
     await page.goto("/routes/south-downs-way");
     const places = page.getByRole("region", { name: "Places along the route" });
 

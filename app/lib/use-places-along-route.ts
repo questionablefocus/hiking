@@ -1,16 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { lookupRadiusM, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 import type { PlacesStretch } from "./places-stretches";
+import { type ChosenPlaces, useChosenPlaces } from "./use-chosen-places";
 import { usePlacesLookups } from "./use-places-lookups";
-import { useSettings } from "./use-settings";
 
-export interface PlacesAlongRoute {
-  /** How far from the route places are shown (settings). */
-  radiusM: number;
-  /** The kinds of place shown (settings): none until chosen, so a route opens with just the route (PLAN A3.1). */
-  shownCategories: ReadonlySet<PlaceCategory>;
-  /** Places of the kinds shown, in the order you reach them. Null while none are chosen. */
+export interface PlacesAlongRoute extends ChosenPlaces {
+  /** Places of the kinds shown, in the order you reach them. Null while none are. */
   places: PlaceAlongRoute[] | null;
   isLoading: boolean;
 }
@@ -32,36 +28,16 @@ function stretchPlacesPath({ slug, stretchKm }: PlacesStretch, radiusM: number, 
 }
 
 /**
- * Switching kinds of place on and off in the planner, starting with the kinds chosen in settings. A change here is for
- * this plan alone.
- */
-export function useShownCategories() {
-  const [{ placeCategories }] = useSettings();
-  const [shownCategories, setShownCategories] = useState<ReadonlySet<PlaceCategory>>(() => new Set(placeCategories));
-  function toggleCategory(category: PlaceCategory) {
-    const next = new Set(shownCategories);
-    if (next.has(category)) next.delete(category);
-    else next.add(category);
-    setShownCategories(next);
-  }
-  return { shownCategories, toggleCategory };
-}
-
-/**
- * The places along a route of the kinds chosen in settings, fetched on demand: one request per kind (PLAN 1.14), of
- * those `offeredCategories` the route can have. Along a route too long to look up whole, only along `stretch`.
+ * The places along a route through `countries`, of the kinds chosen in settings that it can have, fetched on demand:
+ * one request per kind (PLAN 1.14). Along a route too long to look up whole, only along `stretch`.
  */
 export function usePlacesAlongRoute(
   slug: string,
   stretch: PlacesStretch | null,
-  offeredCategories: readonly PlaceCategory[],
+  countries: readonly string[],
 ): PlacesAlongRoute {
-  const [{ placeCategories, placesRadiusM: radiusM }] = useSettings();
-  // Kinds of place the route can't have (shelters off the US trails) aren't looked up.
-  const shownCategories = useMemo(
-    () => new Set(placeCategories.filter((category) => offeredCategories.includes(category))),
-    [placeCategories, offeredCategories],
-  );
+  const chosen = useChosenPlaces(countries);
+  const { shownCategories, radiusM } = chosen;
   const paths = useMemo(
     () =>
       [...shownCategories].map((category) =>
@@ -79,5 +55,5 @@ export function usePlacesAlongRoute(
     [paths, placesFor],
   );
 
-  return { radiusM, shownCategories, places, isLoading };
+  return { ...chosen, places, isLoading };
 }

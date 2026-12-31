@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 
-import { DEFAULT_PLACES_RADIUS_M, NEAR_POINT_WINDOW_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
+import { NEAR_POINT_WINDOW_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 import type { RouteDetail } from "./route-data";
 import type { PlanContent } from "./saved-plan";
 import {
@@ -22,7 +22,8 @@ import {
   withWalkingDayCount,
 } from "./trip-plan";
 import type { Direction, TripStretch } from "./trip-track";
-import { placesPath, useShownCategories } from "./use-places-along-route";
+import { useChosenPlaces } from "./use-chosen-places";
+import { placesPath } from "./use-places-along-route";
 import { usePlacesLookups } from "./use-places-lookups";
 import type { RouteProfile } from "./use-route-profile";
 import { estimateWalkingSeconds, recommendedDays } from "./walking-time";
@@ -91,9 +92,26 @@ function useNightsInView() {
  * Only the nights in view are looked up, so a trip of 150 nights asks for a screenful at a time; places found for
  * other nights (scrolled past, or before the days changed) still show.
  */
-function usePlacesNearNights(slug: string, inputs: TripInputs) {
-  const { shownCategories, toggleCategory } = useShownCategories();
-  const [radiusM, setRadiusM] = useState<number>(DEFAULT_PLACES_RADIUS_M);
+/**
+ * The kinds of place to show near each night, and how far from the route: starting with those chosen in settings that
+ * the route can have; a change here is for this plan alone.
+ */
+function usePlacesShownNearNights(countries: readonly string[]) {
+  const chosen = useChosenPlaces(countries);
+  const [shownCategories, setShownCategories] = useState(chosen.shownCategories);
+  const [radiusM, setRadiusM] = useState<number>(chosen.radiusM);
+  function toggleCategory(category: PlaceCategory) {
+    const next = new Set(shownCategories);
+    if (next.has(category)) next.delete(category);
+    else next.add(category);
+    setShownCategories(next);
+  }
+  return { shownCategories, toggleCategory, radiusM, setRadiusM };
+}
+
+function usePlacesNearNights(route: RouteDetail, inputs: TripInputs) {
+  const { slug } = route;
+  const { shownCategories, toggleCategory, radiusM, setRadiusM } = usePlacesShownNearNights(route.countries);
   const { nightsInView, setNightInView } = useNightsInView();
   const nightKms = useMemo(() => nightKmsOf(inputs.days), [inputs]);
   const pathsByNight = useMemo(
@@ -158,7 +176,7 @@ export function useTripPlan(
     [changedInputs, route, routeProfile],
   );
   const days = useMemo(() => dayStatsOf(routeProfile.profile, inputs), [routeProfile, inputs]);
-  const places = usePlacesNearNights(route.slug, inputs);
+  const places = usePlacesNearNights(route, inputs);
   const starredGroups = useMemo(() => starredByNight(inputs.days, starred), [inputs, starred]);
   const starredIds = new Set(starred.map((place) => place.id));
 
