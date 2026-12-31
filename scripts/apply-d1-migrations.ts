@@ -6,6 +6,7 @@
  * `preview` targets the databases in the `previews` block.
  */
 import { execFileSync } from "node:child_process";
+import { rmSync } from "node:fs";
 
 import { readWranglerConfig, WRANGLER_CONFIG_PATH, writePreviewD1Config } from "./lib/preview-wrangler-config.ts";
 
@@ -18,14 +19,23 @@ function parseTarget(argument: string | undefined): MigrationTarget {
 
 function applyMigrations(target: MigrationTarget) {
   const config = readWranglerConfig();
-  const configPath = target === "preview" ? writePreviewD1Config(config) : WRANGLER_CONFIG_PATH;
+  const temporaryConfigPath = target === "preview" ? writePreviewD1Config(config) : null;
+  const configPath = temporaryConfigPath ?? WRANGLER_CONFIG_PATH;
   const locationFlag = target === "local" ? "--local" : "--remote";
   const bindings = target === "preview" ? (config.previews?.d1_databases ?? []) : config.d1_databases;
 
-  for (const { binding } of bindings) {
-    execFileSync("wrangler", ["d1", "migrations", "apply", binding, locationFlag, "--config", configPath], {
-      stdio: "inherit",
-    });
+  try {
+    for (const { binding } of bindings) {
+      execFileSync(
+        "pnpm",
+        ["exec", "wrangler", "d1", "migrations", "apply", binding, locationFlag, "--config", configPath],
+        {
+          stdio: "inherit",
+        },
+      );
+    }
+  } finally {
+    if (temporaryConfigPath) rmSync(temporaryConfigPath, { force: true });
   }
 }
 

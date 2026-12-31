@@ -35,7 +35,7 @@ export async function currentImportRuns(dataset: Dataset): Promise<ImportRun[]> 
       `SELECT source, source_timestamp AS sourceTimestamp, max(finished_at) AS finishedAt FROM import_runs
        WHERE dataset = ?1 AND status = 'succeeded'
          AND finished_at >= (SELECT strftime('%Y-%m-%dT%H:%M:%SZ', max(finished_at), '-${CURRENT_SOURCE_DAYS} days')
-                             FROM import_runs WHERE dataset = ?1)
+                             FROM import_runs WHERE dataset = ?1 AND status = 'succeeded')
        GROUP BY source ORDER BY finishedAt DESC`,
     )
     .bind(dataset)

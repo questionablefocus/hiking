@@ -67,14 +67,23 @@ describe("GET /api/routes/:slug/profile", () => {
 });
 
 describe("GET /api/routes/:slug/gpx", () => {
-  it("downloads the route as a GPX file named after it", async () => {
+  it("downloads the route as a GPX file named after it, with a deterministic ETag and 304 revalidation", async () => {
     const response = await fetchFromApi("south-downs-way/gpx");
+    const etag = response.headers.get("etag");
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("application/gpx+xml");
     expect(response.headers.get("content-disposition")).toBe('attachment; filename="south-downs-way.gpx"');
+    expect(etag).toBeTruthy();
     const gpx = await response.text();
     expect(await textsOf(gpx, "trk > name")).toEqual(["South Downs Way"]);
+
+    const second = await fetchFromApi("south-downs-way/gpx");
+    expect(second.headers.get("etag")).toBe(etag);
+    expect(await second.text()).toBe(gpx);
+
+    const revalidated = await fetchFromApi("south-downs-way/gpx", { headers: { "If-None-Match": etag! } });
+    expect(revalidated.status).toBe(304);
   });
 
   it("carries the OpenStreetMap and Copernicus licence notices", async () => {
@@ -115,9 +124,10 @@ describe("GET /api/routes/:slug/gpx", () => {
 });
 
 describe.each(["geometry", "profile", "gpx"])("GET /api/routes/:slug/%s", (file) => {
-  it("responds 404 for a route that doesn't exist", async () => {
+  it("responds 404 with Cache-Control: no-store for a route that doesn't exist", async () => {
     const response = await fetchFromApi(`no-such-route/${file}`);
 
     expect(response.status).toBe(404);
+    expect(response.headers.get("cache-control")).toBe("no-store");
   });
 });

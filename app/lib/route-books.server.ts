@@ -2,7 +2,14 @@ import { env } from "cloudflare:workers";
 
 import { ROUTE_DATA_CACHE_CONTROL } from "./cache-control";
 import type { RouteBook, RouteBookEntry, RouteBookSummary } from "./route-books";
-import { ROUTE_SUMMARY_COLUMNS, type RouteSummaryRow, routeSummariesFrom } from "./routes.server";
+import type { BookStatus } from "./route-books-admin";
+import { loadOverviewLinesAndWalkingTimes } from "./route-overview.server";
+import {
+  ROUTE_SUMMARY_COLUMNS,
+  type RouteSummaryRow,
+  routeSummariesFrom,
+  routeSummariesWithWalkingTimes,
+} from "./routes.server";
 
 /**
  * Reads route books (`core.route_books`, docs/schema.md) for the public pages: published books only. A book keeps
@@ -95,9 +102,46 @@ export function findPublishedBook(slug: string): Promise<RouteBook | null> {
   return findBook({ publishedSlug: slug });
 }
 
+/** A book as the admin's preview needs it: its public view, status, hidden count, and overview lines file in one batch. */
+export interface BookPreviewData {
+  book: RouteBook;
+  status: BookStatus;
+  hiddenRouteCount: number;
+  overviewLinesFile: string | null;
+}
+
 /** Any book, draft or published, as its public page would show it, for the admin's preview. */
-export function findBookForPreview(bookId: number): Promise<RouteBook | null> {
-  return findBook({ id: bookId });
+export async function findBookForPreview(bookId: number): Promise<BookPreviewData | null> {
+  const [[bookResult, entriesResult], overview] = await Promise.all([
+    env.CORE_DB.batch([
+      env.CORE_DB.prepare("SELECT slug, title, area, intro, status FROM route_books WHERE id = ?").bind(bookId),
+      env.CORE_DB.prepare(
+        `SELECT route_book_routes.note, routes.kind AS resolved_kind, ${ROUTE_SUMMARY_COLUMNS}
+         FROM route_book_routes
+         LEFT JOIN route_aliases ON route_aliases.old_id = route_book_routes.route_id
+         LEFT JOIN routes ON routes.id = coalesce(route_aliases.new_id, route_book_routes.route_id)
+         WHERE route_book_routes.book_id = ?
+         ORDER BY route_book_routes.position`,
+      ).bind(bookId),
+    ]),
+    loadOverviewLinesAndWalkingTimes(),
+  ]);
+  const book = (bookResult.results as (BookRow & { status: BookStatus })[])[0];
+  if (!book) return null;
+  const entryRows = entriesResult.results as (RouteSummaryRow & {
+    note: string | null;
+    resolved_kind: string | null;
+  })[];
+  const mainRows = entryRows.filter((row) => row.resolved_kind === "route");
+  const hiddenRouteCount = entryRows.length - mainRows.length;
+  const routes = routeSummariesWithWalkingTimes(mainRows, overview.walkingTimes);
+  const entries = withoutRepeatedRoutes(routes.map((route, index) => ({ route, note: mainRows[index].note })));
+  return {
+    book: { slug: book.slug, title: book.title, area: book.area, intro: book.intro, entries },
+    status: book.status,
+    hiddenRouteCount,
+    overviewLinesFile: overview.linesFile,
+  };
 }
 
 /** The current slug of a published book that used to be at `oldSlug`, or null if none did. */

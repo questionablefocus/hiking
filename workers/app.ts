@@ -24,7 +24,10 @@ async function makeHandler(): Promise<RequestHandler> {
 }
 
 function render(request: Request, context?: RouterContextProvider): Promise<Response> {
-  handler ??= makeHandler();
+  handler ??= makeHandler().catch((error: unknown) => {
+    handler = undefined;
+    throw error;
+  });
   return handler.then((handle) => handle(request, context));
 }
 

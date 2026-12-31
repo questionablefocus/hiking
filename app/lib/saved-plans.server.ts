@@ -157,7 +157,10 @@ export interface RoomPlan {
 export async function findPlanForRoom(id: string): Promise<RoomPlan | null> {
   const row = await env.CORE_DB.prepare(
     `SELECT plans.plan, plans.updated_at, routes.distance_m
-     FROM plans JOIN routes ON routes.id = plans.route_id WHERE plans.id = ? AND plans.version = ?`,
+     FROM plans
+     LEFT JOIN route_aliases ON route_aliases.old_id = plans.route_id
+     JOIN routes ON routes.id = coalesce(route_aliases.new_id, plans.route_id)
+     WHERE plans.id = ? AND plans.version = ?`,
   )
     .bind(id, PLAN_VERSION)
     .first<{ plan: string; updated_at: string; distance_m: number }>();
@@ -213,7 +216,8 @@ export async function updatePlan(
      SET ${SET_PLAN_CONTENT}, owner_name = CASE WHEN owner_account_id = ? THEN ? ELSE owner_name END
      WHERE id = ? AND version = ? AND ${EDITABLE_BY_ACCOUNT} AND updated_at = ?
        AND NOT EXISTS (SELECT 1 FROM plan_collaborators WHERE plan_collaborators.plan_id = plans.id)
-       AND ? <= (SELECT distance_m / 1000.0 FROM routes WHERE routes.id = plans.route_id) + ?`,
+       AND ? <= (SELECT distance_m / 1000.0 FROM routes
+                 WHERE routes.id = coalesce((SELECT new_id FROM route_aliases WHERE old_id = plans.route_id), plans.route_id)) + ?`,
   )
     .bind(
       ...planContentBinds({ inputs, starred }, now),
@@ -237,7 +241,9 @@ async function whyNotUpdated(id: string, accountId: string, basedOn: string): Pr
   const row = await env.CORE_DB.prepare(
     `SELECT ${EDITABLE_BY_ACCOUNT} AS canEdit, plans.updated_at AS updatedAt,
        EXISTS (SELECT 1 FROM plan_collaborators WHERE plan_collaborators.plan_id = plans.id) AS isShared
-     FROM plans JOIN routes ON routes.id = plans.route_id
+     FROM plans
+     LEFT JOIN route_aliases ON route_aliases.old_id = plans.route_id
+     JOIN routes ON routes.id = coalesce(route_aliases.new_id, plans.route_id)
      WHERE plans.id = ? AND plans.version = ?`,
   )
     .bind(accountId, accountId, id, PLAN_VERSION)

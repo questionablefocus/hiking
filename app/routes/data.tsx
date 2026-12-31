@@ -1,10 +1,11 @@
-import { useLoaderData } from "react-router";
+import { data, useLoaderData } from "react-router";
 
 import { AppHeader } from "~/components/AppHeader";
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { TextLink } from "~/components/TextLink";
 import type { Basemap } from "~/lib/basemap";
 import { publishedProtomapsBuildDate } from "~/lib/basemap.server";
+import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { formatDate } from "~/lib/format";
 import { describeImportRun, type ImportRun } from "~/lib/import-runs";
 import { currentImportRuns } from "~/lib/import-runs.server";
@@ -29,7 +30,14 @@ export async function loader() {
     currentImportRuns("places"),
     publishedProtomapsBuildDate(),
   ]);
-  return { routesImports, placesImports, protomapsBuildDate };
+  return data(
+    { routesImports, placesImports, protomapsBuildDate },
+    { headers: { "Cache-Control": ROUTE_DATA_CACHE_CONTROL } },
+  );
+}
+
+export function headers({ loaderHeaders }: Route.HeadersArgs): Headers {
+  return loaderHeaders;
 }
 
 /** One line per source the dataset is imported from (the routes come from the UK's extract and the ones abroad). */

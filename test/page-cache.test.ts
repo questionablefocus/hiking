@@ -39,11 +39,15 @@ describe("pages served from the edge cache", () => {
     expect(second.response.headers.get("Cache-Control")).toBe(first.response.headers.get("Cache-Control"));
   });
 
-  it("keeps each URL apart, query string included", async () => {
-    await fetchPage("/?q=south");
+  it("keeps allowlisted query parameters apart while ignoring tracking parameters and parameter order", async () => {
+    await fetchPage("/?q=south&network=national");
 
     expect((await fetchPage("/?q=great")).cache).toBe("miss");
-    expect((await fetchPage("/?q=south")).cache).toBe("hit");
+    expect((await fetchPage("/?network=national&q=south&utm_source=newsletter")).cache).toBe("hit");
+
+    await fetchPage("/routes/west-highland-way");
+    expect((await fetchPage("/routes/west-highland-way?utm_medium=share&fbclid=abc")).cache).toBe("hit");
+    expect((await fetchPage("/routes/west-highland-way?basemap=protomaps")).cache).toBe("miss");
   });
 
   it("renders afresh once a new import has run", async () => {
@@ -108,8 +112,9 @@ describe("pages served from the edge cache", () => {
     expect(books.body).toContain("Just published");
   });
 
-  it("never caches the API, or a page that isn't found", async () => {
+  it("never caches the API (regardless of case), or a page that isn't found", async () => {
     expect((await fetchPage("/api/routes")).cache).toBeNull();
+    expect((await fetchPage("/API/routes")).cache).toBeNull();
     await fetchPage("/routes/no-such-route");
 
     const notFound = await fetchPage("/routes/no-such-route");
@@ -133,11 +138,13 @@ describe("pages for signed-in people", () => {
   });
 
   it("never keeps a signed-in person's page for anyone else, nor lets browsers keep it", async () => {
+    await insertBook({ slug: "signed-in-uncached-book", title: "Signed-in uncached book" });
+    await afterTheDataVersionIsReadAgain();
     const { jar } = await signIn();
-    const signedInPage = await fetchAs(jar, "/books?for=one-person");
+    const signedInPage = await fetchAs(jar, "/books/signed-in-uncached-book");
     await signedInPage.text();
 
-    const anonymousPage = await fetchAs(ANONYMOUS, "/books?for=one-person");
+    const anonymousPage = await fetchAs(ANONYMOUS, "/books/signed-in-uncached-book");
 
     expect(signedInPage.headers.get("Cache-Control")).toBe("private, no-store");
     expect(anonymousPage.headers.get("X-Page-Cache")).toBe("miss");

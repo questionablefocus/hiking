@@ -3,7 +3,8 @@
  * uploads need only a Wrangler login (or `CLOUDFLARE_API_TOKEN`), not separate R2 access keys. Unlike
  * `wrangler r2 object put`, which stops at 300 MiB, the binding can do multipart uploads.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { type FileHandle, open } from "node:fs/promises";
 import path from "node:path";
 
@@ -14,7 +15,7 @@ import { readWranglerConfig } from "../lib/preview-wrangler-config.ts";
 
 export type BucketTarget = "local" | "production" | "preview";
 
-const REMOTE_BUCKET_CONFIG_PATH = ".wrangler/tmp/basemap-remote-bucket.json";
+const TEMP_CONFIG_DIR = ".wrangler/tmp";
 /** Parts go through Wrangler's proxy Worker, so each must stay well under the Workers request body limit. */
 const MULTIPART_PART_BYTES = 50 * 1024 * 1024;
 const PARALLEL_PART_UPLOADS = 4;
@@ -60,9 +61,10 @@ async function openBucket(target: BucketTarget): Promise<{ bucket: AssetsBucket;
     return { bucket: env.ASSETS_BUCKET, close: dispose };
   }
   const { name, account_id, compatibility_date } = readWranglerConfig();
-  mkdirSync(path.dirname(REMOTE_BUCKET_CONFIG_PATH), { recursive: true });
+  mkdirSync(TEMP_CONFIG_DIR, { recursive: true });
+  const configPath = path.join(TEMP_CONFIG_DIR, `basemap-remote-bucket-${process.pid}-${randomUUID()}.json`);
   writeFileSync(
-    REMOTE_BUCKET_CONFIG_PATH,
+    configPath,
     JSON.stringify({
       name: `${name}-basemap-refresh`,
       account_id,
@@ -70,11 +72,25 @@ async function openBucket(target: BucketTarget): Promise<{ bucket: AssetsBucket;
       r2_buckets: [{ binding: "BUCKET", bucket_name: remoteBucketNameFor(target), remote: true }],
     }),
   );
-  const { env, dispose } = await getPlatformProxy<{ BUCKET: AssetsBucket }>({
-    configPath: REMOTE_BUCKET_CONFIG_PATH,
-    remoteBindings: true,
-  });
-  return { bucket: env.BUCKET, close: dispose };
+  try {
+    const { env, dispose } = await getPlatformProxy<{ BUCKET: AssetsBucket }>({
+      configPath,
+      remoteBindings: true,
+    });
+    return {
+      bucket: env.BUCKET,
+      close: async () => {
+        try {
+          await dispose();
+        } finally {
+          rmSync(configPath, { force: true });
+        }
+      },
+    };
+  } catch (error) {
+    rmSync(configPath, { force: true });
+    throw error;
+  }
 }
 
 /** Runs `work` with the target's bucket, then closes it. */
@@ -90,34 +106,56 @@ export async function withBucket<T>(target: BucketTarget, work: (bucket: AssetsB
 async function readPart(file: FileHandle, partNumber: number, fileSize: number): Promise<Uint8Array> {
   const offset = (partNumber - 1) * MULTIPART_PART_BYTES;
   const part = new Uint8Array(Math.min(MULTIPART_PART_BYTES, fileSize - offset));
-  await file.read(part, 0, part.length, offset);
+  let totalRead = 0;
+  while (totalRead < part.length) {
+    // oxlint-disable-next-line no-await-in-loop -- reads must advance sequentially until the whole part buffer is filled
+    const { bytesRead } = await file.read(part, totalRead, part.length - totalRead, offset + totalRead);
+    if (bytesRead === 0) {
+      throw new Error(`Unexpected end of file reading part ${partNumber} at byte ${offset + totalRead}`);
+    }
+    totalRead += bytesRead;
+  }
   return part;
 }
 
 /** Uploads a large local file in parts, a few at a time. Aborts the upload if any part fails. */
 export async function uploadLargeFile(bucket: AssetsBucket, key: string, filePath: string, contentType: string) {
   const file = await open(filePath);
-  const { size } = await file.stat();
-  const partNumbers = Array.from({ length: Math.ceil(size / MULTIPART_PART_BYTES) }, (_, index) => index + 1);
-  const upload = await bucket.createMultipartUpload(key, { httpMetadata: { contentType } });
-  const uploadedParts: UploadedPart[] = [];
   try {
-    await forEachInParallel(partNumbers, PARALLEL_PART_UPLOADS, async (partNumber) => {
-      uploadedParts.push(await upload.uploadPart(partNumber, await readPart(file, partNumber, size)));
-      console.log(`  ${key}: part ${uploadedParts.length} of ${partNumbers.length}`);
-    });
-    await upload.complete(uploadedParts.toSorted((a, b) => a.partNumber - b.partNumber));
-  } catch (error) {
-    await upload.abort();
-    throw error;
+    const { size } = await file.stat();
+    if (size === 0) {
+      await bucket.put(key, new Uint8Array(0), { httpMetadata: { contentType } });
+      return;
+    }
+    const partNumbers = Array.from({ length: Math.ceil(size / MULTIPART_PART_BYTES) }, (_, index) => index + 1);
+    const upload = await bucket.createMultipartUpload(key, { httpMetadata: { contentType } });
+    const uploadedParts: UploadedPart[] = [];
+    try {
+      await forEachInParallel(partNumbers, PARALLEL_PART_UPLOADS, async (partNumber) => {
+        uploadedParts.push(await upload.uploadPart(partNumber, await readPart(file, partNumber, size)));
+        console.log(`  ${key}: part ${uploadedParts.length} of ${partNumbers.length}`);
+      });
+      await upload.complete(uploadedParts.toSorted((a, b) => a.partNumber - b.partNumber));
+    } catch (error) {
+      await upload.abort().catch(() => {});
+      throw error;
+    }
   } finally {
     await file.close();
   }
 }
 
 /** Every key under `prefix`, following R2's pagination. */
-export async function listKeys(bucket: AssetsBucket, prefix: string, cursor?: string): Promise<string[]> {
-  const page = await bucket.list({ prefix, cursor });
-  const keys = page.objects.map(({ key }) => key);
-  return page.truncated ? [...keys, ...(await listKeys(bucket, prefix, page.cursor))] : keys;
+export async function listKeys(bucket: AssetsBucket, prefix: string): Promise<string[]> {
+  const keys: string[] = [];
+  let cursor: string | undefined;
+  let truncated = false;
+  do {
+    // oxlint-disable-next-line no-await-in-loop -- R2 pagination requires each page's cursor before the next
+    const page = await bucket.list({ prefix, cursor });
+    for (const { key } of page.objects) keys.push(key);
+    truncated = page.truncated;
+    cursor = page.cursor;
+  } while (truncated);
+  return keys;
 }

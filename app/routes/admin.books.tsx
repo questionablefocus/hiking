@@ -1,4 +1,4 @@
-import { Form, Link, redirect, useActionData, useLoaderData } from "react-router";
+import { data, Form, Link, redirect, useActionData, useLoaderData } from "react-router";
 
 import { PRIMARY_BUTTON_CLASS_NAME, SECONDARY_BUTTON_CLASS_NAME, TextField } from "~/components/admin/admin-form";
 import { AdminPage } from "~/components/admin/AdminPage";
@@ -41,12 +41,24 @@ async function createBookFrom(form: FormData) {
 export async function action({ context, request }: Route.ActionArgs) {
   requireAdmin(context);
   const form = await request.formData();
-  if (form.get("intent") === "move") {
-    const direction: MoveDirection = form.get("direction") === "up" ? "up" : "down";
-    await moveBook(Number(form.get("bookId")), direction);
+  const intent = form.get("intent");
+  if (intent === "move") {
+    const rawBookId = String(form.get("bookId") ?? "").trim();
+    const bookId = Number(rawBookId);
+    const direction = form.get("direction");
+    if (
+      rawBookId === "" ||
+      !Number.isSafeInteger(bookId) ||
+      bookId <= 0 ||
+      (direction !== "up" && direction !== "down")
+    ) {
+      throw data(null, { status: 400 });
+    }
+    await moveBook(bookId, direction);
     return redirect("/admin/books");
   }
-  return createBookFrom(form);
+  if (intent === "create") return createBookFrom(form);
+  throw data(null, { status: 400 });
 }
 
 const STATUS_BADGE_CLASS_NAME = {

@@ -121,15 +121,38 @@ describe("GET /api/routes", () => {
     expect(response.headers.get("cache-control")).toMatch(/public, max-age=\d+/);
   });
 
-  it.each(["bbox=1,2,3", "bbox=2,50,1,51", "minKm=-1", "maxAscent=lots", "loop=maybe", "kind=trail", "limit=0"])(
-    "rejects a malformed filter (%s)",
-    async (query) => {
-      const { response, body } = await listRoutes(query);
+  it("caps very long name queries so FTS5 stays fast and never errors", async () => {
+    const longQuery = Array.from({ length: 40 }, (_, index) => `word${index}`).join(" ");
+    const { response, slugs } = await listRoutes(`q=${encodeURIComponent(longQuery)}`);
 
-      expect(response.status).toBe(400);
-      expect(body.error).toBeTruthy();
-    },
-  );
+    expect(response.status).toBe(200);
+    expect(slugs).toEqual([]);
+  });
+
+  it("ignores whitespace-only numeric filters rather than treating them as 0", async () => {
+    const all = await listedSlugs("");
+    const withSpaces = await listedSlugs("?minKm=%20&maxKm=%20");
+
+    expect(withSpaces).toEqual(all);
+  });
+
+  it.each([
+    "bbox=1,2,3",
+    "bbox=,,,",
+    "bbox=200,0,210,10",
+    "bbox=-190,0,-181,10",
+    "bbox=2,50,1,51",
+    "minKm=-1",
+    "maxAscent=lots",
+    "loop=maybe",
+    "kind=trail",
+    "limit=0",
+  ])("rejects a malformed filter (%s)", async (query) => {
+    const { response, body } = await listRoutes(query);
+
+    expect(response.status).toBe(400);
+    expect(body.error).toBeTruthy();
+  });
   it("narrows routes to national or regional trails, which between them are all the routes", async () => {
     const national = await listedSlugs("?network=national");
     const regional = await listedSlugs("?network=regional");
