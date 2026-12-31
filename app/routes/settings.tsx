@@ -14,19 +14,29 @@ export function meta(): Route.MetaDescriptors {
   ];
 }
 
-/** Back to the page settings were opened from, or to the map if they were opened straight from a link. */
+/** The page on this site that opened settings by a whole-page load (a tap before hydration, or a new tab), if any. */
+function referringPathOnThisSite(): string | null {
+  if (!document.referrer) return null;
+  const referrer = new URL(document.referrer);
+  if (referrer.origin !== window.location.origin || referrer.pathname === "/settings") return null;
+  return `${referrer.pathname}${referrer.search}`;
+}
+
+/** Back to the page settings were opened from, or to the map if they were opened from elsewhere. */
 function BackLink() {
   const location = useLocation();
   const navigate = useNavigate();
-  const cameFromThisSite = location.key !== "default";
+  // Opened from a page of this visit, within the app: going back keeps that page's scroll position and state.
+  const openedWithinTheApp = location.key !== "default";
   return (
     <p>
       <Link
         to="/"
         onClick={(event) => {
-          if (!cameFromThisSite) return;
+          const referringPath = openedWithinTheApp ? null : referringPathOnThisSite();
+          if (!openedWithinTheApp && !referringPath) return;
           event.preventDefault();
-          void navigate(-1);
+          void (referringPath ? navigate(referringPath) : navigate(-1));
         }}
         className="font-medium text-accent-700 underline underline-offset-2 hover:text-accent-800"
       >
