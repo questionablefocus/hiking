@@ -23,14 +23,6 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: uv
-    directory: /data-spike
-    schedule:
-      interval: weekly
-    groups:
-      data-spike-dependencies:
-        patterns: ["*"]
-
-  - package-ecosystem: uv
     directory: /pipelines/routes
     schedule:
       interval: weekly

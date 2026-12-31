@@ -39,7 +39,7 @@ jobs:
       TARGET: ${{ inputs.target || 'both' }}
       BUILD: ${{ inputs.build }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/require-cloudflare-token
@@ -55,7 +55,7 @@ jobs:
       - name: Choose the build
         if: env.BUILD == ''
         run: |
-          latest=$(curl --fail --silent --show-error https://build-metadata.protomaps.dev/builds.json | jq -r '[.[].key] | sort | last | rtrimstr(".pmtiles")')
+          latest=$(curl --fail --silent --show-error https://build-metadata.protomaps.dev/builds.json | jq -er '[.[].key | select(test("^[0-9]{8}\\.pmtiles$"))] | sort | last | rtrimstr(".pmtiles")')
           echo "BUILD=$latest" >> "$GITHUB_ENV"
       # Preview first, so a broken build shows up there before production. Both reuse one extract.
       - name: Refresh preview

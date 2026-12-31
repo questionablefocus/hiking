@@ -45,7 +45,7 @@ One row per route, stage or variant. Written only by the routes import job (`pip
 
 Indexes: `routes_bbox (min_lon, max_lon, min_lat, max_lat)` and `routes_parent (parent_id, kind, position)` for listing a route's stages and variants in order.
 
-The R2 object formats (GeoJSON pieces, the 25 m profile and how to compute climb for a stretch of it) are documented in [`data-spike/output/seed/README.md`](../data-spike/output/seed/README.md), and the import job writes the same formats.
+The R2 object formats (GeoJSON pieces, the 25 m profile and how to compute climb for a stretch of it) are documented in [`fixtures/seed/routes/README.md`](../fixtures/seed/routes/README.md), and the import job writes the same formats.
 
 A row longer than 200 km also has its line in **along-route sections**, `routes/osm-relation-<id>/along/<n>.json`, so a places lookup near one night's stop reads a few kilometres of line rather than parsing a 4,000 km trail's whole line and profile (`pipelines/routes/src/hiking_routes/along_sections.py`). Section `n` covers `n × 50 km` to `(n + 1) × 50 km` along the route: `{"route_id", "from_m", "to_m", "pieces": [{"points": [[lon, lat], …], "along_m": [metres along the route, …]}]}`. Its pieces are the stretches of the 10 m line (`geometry.geojson`) in it, plus the point either side, so the segments crossing its ends are in both sections. `along_m` is worked out exactly as the app's `profileDistancesOfPoints` does. Shorter rows have none.
 
@@ -251,7 +251,7 @@ WHERE category IN ('campsite', 'hostel')
   AND lon BETWEEN -0.6 AND -0.3;
 ```
 
-Always pass the categories you want: the index can't help a query without them. Distance-based ("near this route") queries are deferred until A3 (decision Q21).
+Always pass the categories you want: the index can't help a query without them.
 
 Index `places_us_category_lat_lon (category, lat, lon) WHERE country = 'us'` (migration `0006`) is the same for US rows only. A query that says `country = 'us'` uses it, so lookups along the US trails, whose latitudes (31–49° N) overlap Europe's, never read European rows. Each US row written also writes an entry here.
 

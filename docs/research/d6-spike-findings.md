@@ -1,6 +1,6 @@
 # D6 spike: the USA's long trails (PCT, AT, CDT and JMT)
 
-Run locally on 2026-12-30 against Geofabrik's US state extracts from 2026-12-29 and Copernicus GLO-30, with the production code in `pipelines/routes` and `pipelines/places`. **Nothing was read from or written to Cloudflare** (no D1, R2 or Worker calls, local or remote). The only remote reads were public ones: the Overpass API (relation trees), Geofabrik and the Copernicus bucket (downloads), and the NPS Appalachian Trail centerline feature service (one length cross-check). The full tables are in [`output/`](./output/), and how to re-run them is [at the end](#how-to-re-run).
+Run locally on 2026-12-30 against Geofabrik's US state extracts from 2026-12-29 and Copernicus GLO-30, with the production code in `pipelines/routes` and `pipelines/places`. **Nothing was read from or written to Cloudflare** (no D1, R2 or Worker calls, local or remote). The only remote reads were public ones: the Overpass API (relation trees), Geofabrik and the Copernicus bucket (downloads), and the NPS Appalachian Trail centerline feature service (one length cross-check). The one-off `data-spike/d6/` scripts and raw output tables have since been retired (preserved in git history); the draft trail config is kept at [`d6-us-long-trails.json`](./d6-us-long-trails.json) (and the production config is [`pipelines/routes/us-trails.json`](../../pipelines/routes/us-trails.json)).
 
 ## Recommendations
 
@@ -38,7 +38,7 @@ Run locally on 2026-12-30 against Geofabrik's US state extracts from 2026-12-29 
 
 ## 1. OSM relations
 
-The spike config is [`us-long-trails.json`](./us-long-trails.json), in the `international-routes.json` format. It isn't a production config.
+The spike config is [`d6-us-long-trails.json`](./d6-us-long-trails.json), in the `international-routes.json` format. It isn't a production config.
 
 | Trail | Relation | Structure | network | Tags worth noting | Verdict |
 |---|---|---|---|---|---|
@@ -74,7 +74,7 @@ The spike config is [`us-long-trails.json`](./us-long-trails.json), in the `inte
 
 ## 2. Joining quality
 
-From the production `routes-import` code (plan, cut, stitch, measure), configured routes only. [`output/routes.md`](./output/routes.md) has every stage and variant, and [`output/gaps.md`](./output/gaps.md) every hole.
+From the production `routes-import` code (plan, cut, stitch, measure), configured routes only (detailed per-stage/variant tables `routes.md` and `gaps.md` were generated in the spike).
 
 | Trail | Walked km | Pieces | Holes | Ends vs configured | Published | Diff |
 |---|---|---|---|---|---|---|
@@ -96,7 +96,7 @@ From the production `routes-import` code (plan, cut, stitch, measure), configure
 
 ## 3. Places along the trails
 
-From the production categories on the 22 state extracts, plus tags the production rules don't cover yet. The full summary is in [`output/places-along-trails.json`](./output/places-along-trails.json). A place counts once even where two state extracts overlap.
+From the production categories on the 22 state extracts, plus tags the production rules don't cover yet (the full tag summary was recorded in `places-along-trails.json` in the spike). A place counts once even where two state extracts overlap.
 
 ### 3.1 How they're tagged (within 2 km of each trail)
 
@@ -216,7 +216,7 @@ Today a "country" in `pipelines/places/countries.py` is a list of Geofabrik regi
   - **Runner:** expect 10–15 minutes on a 2-vCPU runner.
   - **Memory:** peak 1.6 GB.
   - Sampling only the route and slicing the stages' profiles out of it would halve this, but isn't needed yet.
-- **Climb against published totals** (3 m threshold; [`output/climb.md`](./output/climb.md) also has 2, 5, 8 and 10 m):
+- **Climb against published totals** (3 m threshold; 2, 5, 8 and 10 m were also compared in the spike's `climb.md`):
 
 | Trail | 3 m (ours) | 5 m | Published | Ours (3 m) vs published |
 |---|---|---|---|---|
@@ -242,7 +242,7 @@ The 3 m rule lands within about 5% on every US trail. That's between its UK resu
 
 ### 5.2 Recommended days: a thru-hike pace
 
-Tobler hours over each trail's profile, with the app's own function ([`output/walking.md`](./output/walking.md)):
+Tobler hours over each trail's profile, with the app's own function (detailed breakdown was in `walking.md` in the spike):
 
 | Trail | Walking hours | Days at today's 5.5 h | 7 h + 1 rest day per 7 | **7.5 h + 1 rest day per 7** | 8 h + 1 rest day per 7 | Typical thru-hike |
 |---|---|---|---|---|---|---|
@@ -413,25 +413,5 @@ Everything is account-wide (PLAN 1.14), so remote runs are sequential, never on 
 4. **Units:** miles by default on US routes (server-rendered, per route), rather than by browser locale?
 5. **Planner:** keep the 40-day limit and plan thru-trails a section at a time, with "Plan this section" from each stage?
 6. **D1 reads:** a partial index for US places in the shared database (recommended, no new database), or a separate `hiking-places-us` database (the 9th of 10)?
-
-## How to re-run
-
-The scripts reuse the production pipelines; `pipelines/routes` and `pipelines/places` must be synced with `uv sync`. Downloads go to `~/.cache/hiking-data/`: 6.3 GB of state extracts and 3.9 GB of Copernicus tiles.
-
-```sh
-# The 22 state extracts (Geofabrik keeps US states in folders: north-america/us/<state>/<state>-latest.osm.pbf)
-for state in $(jq -r '.extracts[].url' data-spike/d6/us-long-trails.json); do
-  curl -fL -o ~/.cache/hiking-data/osm/"${state##*/}" "$state"
-done
-
-# §1, §2, §4, §5: join, climb, sizes, walking hours (about 15 minutes after downloads; Copernicus tiles download on the first run)
-cd pipelines/routes
-uv run python -I ../../data-spike/d6/trails_report.py ../../data-spike/d6/us-long-trails.json /tmp/d6-report
-
-# §3: places by corridor and whole state
-cd ../places
-uv run --with pyproj python -I ../../data-spike/d6/places_along_trails.py /tmp/d6-report/lines.geojson /tmp/d6-places \
-  $(jq -r '.extracts[].url | split("/") | last | "'"$HOME"'/.cache/hiking-data/osm/" + .' ../../data-spike/d6/us-long-trails.json)
-```
 
 Data © OpenStreetMap contributors (ODbL). Elevation produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA. AT centerline length from the National Park Service and Appalachian Trail Conservancy's official centerline (2023), for comparison only. Published figures from the PCTA, the ATC, the CDTC (via Wikipedia), Halfmile and others, used for comparison only.

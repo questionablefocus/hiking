@@ -57,7 +57,7 @@ Expansion after the pilot: all `nwn` + `rwn` routes in the UK, then other countr
 - Scotland: no open geometry dataset, so we compare against published distances only.
 - Not the nationaltrail.co.uk GPX files: their terms allow non-commercial use only and forbid data mining.
 
-**Joining a route into a line** (proven in the spike; full details in [data-spike/FINDINGS.md](data-spike/FINDINGS.md) §2 and §7):
+**Joining a route into a line** (proven in the spike; full details in [docs/research/phase-0-spike-findings.md](docs/research/phase-0-spike-findings.md) §2 and §7):
 1. Collect the main-line ways, including through stage sub-relations. Anything with another role is a variant.
 2. Build the line two ways and keep whichever has fewer gaps:
    - **graph:** split ways where they share a node, and take the longest path through each connected piece
@@ -273,15 +273,15 @@ Derived from the per-way OSM tags along a route (`bicycle`, `mtb:scale`, `surfac
 
 After Phase 1, the **Data** and **App** tracks run in parallel. App work uses whatever data the data track has produced so far, starting with seeded fixtures.
 
-### Phase 0: Data spike ✅ *(done, PRs #12–#20)*
-Results are in [data-spike/FINDINGS.md](data-spike/FINDINGS.md), and the approach in 1.3–1.7 has been updated to match.
-- [x] OSM relation IDs for the 9 pilot routes ([data-spike/pilot-routes.json](data-spike/pilot-routes.json)).
+### Phase 0: Data spike ✅ *(done, PRs #12–#20; spike code retired)*
+Results are in [docs/research/phase-0-spike-findings.md](docs/research/phase-0-spike-findings.md), and the approach in 1.3–1.7 has been updated to match.
+- [x] OSM relation IDs for the 9 pilot routes (now in [pipelines/routes/pilot-routes.json](pipelines/routes/pilot-routes.json)).
 - [x] Pilot relations and places pulled from the UK extract.
 - [x] Routes joined into lines. 7 of 9 come out as a single line. Distances are within 2.3% of the official figures for 8 of 9.
 - [x] Elevation: Copernicus GLO-30 with a 3 m climb threshold chosen (3.9% mean error against LDWA).
-- [x] Places counted along each route. A South Downs Way list is ready for you to check: [data-spike/output/south-downs-way-places.md](data-spike/output/south-downs-way-places.md).
+- [x] Places counted along each route, and a South Downs Way list checked (spike code retired).
 - [x] Licences checked. See [docs/data-sources.md](docs/data-sources.md).
-- [x] Seed data for the app: [data-spike/output/seed/](data-spike/output/seed/).
+- [x] Seed data for the app (now [fixtures/seed/routes/](fixtures/seed/routes/)).
 
 ### Phase 1: Skeleton and deploy ✅ *(done, PRs #5–#11)*
 **Goal:** a mobile-friendly map live at `hiking.questionablefocus.com`.
@@ -290,7 +290,7 @@ Results are in [data-spike/FINDINGS.md](data-spike/FINDINGS.md), and the approac
 - [x] Basic layout (1.9): full-screen MapLibre map, bottom sheet on mobile and side panel on desktop, OpenFreeMap basemap, attribution, units toggle.
 - [x] D1 `core` and `places-gb` (with migrations), R2 and KV bindings, plus `hiking-preview-*` copies for previews.
 - [x] Test harness: `@cloudflare/vitest-plugin` and Playwright (mobile and desktop).
-- [x] GitHub Actions: lint, typecheck, tests and end-to-end on every PR. Production deploy on merge to `main`, with a health check. Workers Previews per PR (1.10). Ruff and pytest for `data-spike/`.
+- [x] GitHub Actions: lint, typecheck, tests and end-to-end on every PR. Production deploy on merge to `main`, with a health check. Workers Previews per PR (1.10). Ruff and pytest for `data-spike/` (since retired).
 - [x] Dependabot (npm, GitHub Actions, uv), with alerts and security updates switched on.
 - [x] Custom domain.
 - [x] README "Development" section.
@@ -343,7 +343,7 @@ Routes, defaults that can be amended (Q34):
 Countries touched: ES, PT and FR for the Caminos; FR, IT and CH for the TMB.
 
 Steps:
-- [x] **Spike** done: [data-spike/d5/FINDINGS.md](data-spike/d5/FINDINGS.md) (PRs #100, #102). Six of the eight routes join within 0–2% of published distances. Local only, no production writes:
+- [x] **Spike** done: [docs/research/d5-spike-findings.md](docs/research/d5-spike-findings.md) (PRs #100, #102). Six of the eight routes join within 0–2% of published distances. Local only, no production writes:
   - OSM relation IDs and structure
   - joining quality, and distance against official figures
   - which Geofabrik extracts are needed (regional extracts where possible, to keep runner disk and time down)
@@ -375,7 +375,7 @@ Steps:
 
 **D6. The USA's long trails** ✅ *(live 2026-12-30; follow-ups PRs #180–#183)*
 The user's choice for the next country: the big US long-distance trails, starting with the **Pacific Crest Trail**. Default set (amendable, Q37): the Triple Crown — **Pacific Crest Trail** (~4,270 km), **Appalachian Trail** (~3,520 km), **Continental Divide Trail** (~5,000 km) — plus the **John Muir Trail** as a PCT-linked route if it joins cleanly.
-- [x] **Spike** *(PR #149, `data-spike/d6/FINDINGS.md`)*: all four trails join into one line with no gaps (PCT −1.3%, CDT −0.8%, JMT −0.9%, AT −4.0% against official figures). A 5 km places corridor is about 4.7k rows; the first load is about 22k rows over 2–3 days.
+- [x] **Spike** *(PR #149, [docs/research/d6-spike-findings.md](docs/research/d6-spike-findings.md))*: all four trails join into one line with no gaps (PCT −1.3%, CDT −0.8%, JMT −0.9%, AT −4.0% against official figures). A 5 km places corridor is about 4.7k rows; the first load is about 22k rows over 2–3 days.
 - [x] **Built and live** *(PRs #153, #155, #156, #158–#160, #162, #163, #166, #168, #171, #176–#178)*:
   - routes: the PCT (4,210 km, about 5 months), the AT (3,395 km, about 5½ months, pace factor 1.25), the CDT (4,833 km, 16 named alternates as variants) and the JMT as its own route. The Columbus Route is left out (83 km gap). Weekly import on Wednesdays.
   - places: a 5 km corridor for places to stay, Shelters and water, and 20 km for shops and post offices (9,260 places). The corridor is only an import filter; places store no route IDs. A partial index keeps US lookups off the European rows (a whole-PCT water lookup reads 1,372 rows, not 12k+).
