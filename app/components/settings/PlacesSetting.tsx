@@ -23,8 +23,8 @@ export function PlacesSetting() {
         Places along routes
       </h3>
       <p className="text-sm text-stone-700">
-        Shown on a route&apos;s map and listed on its page. Shelters and post offices are only along the US long trails;
-        shops and post offices are shown up to 20 km away.
+        Shown on a route&apos;s map and listed on its page. Trail shelters and post offices are only along the US long
+        trails; shops and post offices are shown up to 20 km away.
       </p>
       <PlaceKindChips
         shownCategories={shownCategories}
