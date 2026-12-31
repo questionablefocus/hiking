@@ -33,7 +33,7 @@ function OwnedPlanLink({ plan }: { plan: OwnedPlan }) {
     >
       <span className="block font-semibold text-stone-900">{tripTitleOf(plan.dayCount, plan.routeName)}</span>
       <span className="block text-sm text-stone-700">
-        {`${formatDistance(plan.distanceKm * 1000, units)} · saved ${formatDate(plan.createdAt)}`}
+        {`${formatDistance(plan.distanceKm * 1000, units)} · saved ${formatDate(plan.updatedAt)}`}
       </span>
     </Link>
   );

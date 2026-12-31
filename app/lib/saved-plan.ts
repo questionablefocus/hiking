@@ -15,13 +15,14 @@ export interface SavedPlan {
   updatedAt: string;
 }
 
+/** What a plan holds that its owner changes: its days and the places starred. */
+export type PlanContent = Pick<SavedPlan, "inputs" | "starred">;
+
 /** What the planner sends to save a plan. The server adds the route's details and the timestamps. */
-export interface SavePlanRequest {
+export interface SavePlanRequest extends PlanContent {
   /** A Cloudflare Turnstile token: needed from someone signed out (only where signing in is off), null when signed in. */
   turnstileToken: string | null;
   routeId: string;
-  inputs: TripInputs;
-  starred: StarredPlace[];
 }
 
 export class InvalidPlan extends Error {}
@@ -157,17 +158,33 @@ export function parseStarredPlace(value: unknown, name: string): StarredPlace {
   };
 }
 
-/** Checks a request to save a plan, keeping only the fields a saved plan has. Throws InvalidPlan if it's wrong. */
-export function parseSavePlanRequest(value: unknown): SavePlanRequest {
+/** Checks a plan's days and starred places from an untrusted request, keeping only those fields. */
+function parsePlanContent(value: unknown): PlanContent {
   const request = record(value, "request");
   const starred = list(request.starred, "starred", MOST_STARRED).map((place, index) =>
     parseStarredPlace(place, `starred place ${index + 1}`),
   );
   if (new Set(starred.map((place) => place.id)).size !== starred.length) fail("A place is starred twice");
+  return { inputs: parseTripInputs(request.inputs), starred };
+}
+
+/** What a plan's editor sends to save its changes: the plan's days and stars, and the save they were made to. */
+export interface PlanChanges extends PlanContent {
+  /** The `updatedAt` of the save the editor last had: if the plan has been saved since, elsewhere, these are refused. */
+  basedOn: string;
+}
+
+/** Checks a request to save changes to a plan. Throws InvalidPlan if it's wrong. */
+export function parsePlanChanges(value: unknown): PlanChanges {
+  return { ...parsePlanContent(value), basedOn: text(record(value, "request").basedOn, "basedOn", 40) };
+}
+
+/** Checks a request to save a plan, keeping only the fields a saved plan has. Throws InvalidPlan if it's wrong. */
+export function parseSavePlanRequest(value: unknown): SavePlanRequest {
+  const request = record(value, "request");
   return {
     turnstileToken: textOrNull(request.turnstileToken, "turnstileToken", 4096),
     routeId: text(request.routeId, "routeId", 100),
-    inputs: parseTripInputs(request.inputs),
-    starred,
+    ...parsePlanContent(request),
   };
 }

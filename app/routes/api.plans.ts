@@ -1,20 +1,14 @@
 import { mustSignInToPlan } from "~/lib/auth.server";
 import { isWithinPlanCreationLimit, type PlanCreator } from "~/lib/plan-creation-limit.server";
+import { goesBeyondRoute, planError as error, readPlanRequest } from "~/lib/plan-request.server";
 import { findRouteById } from "~/lib/routes.server";
-import { InvalidPlan, MOST_PLAN_REQUEST_BYTES, parseSavePlanRequest, type SavePlanRequest } from "~/lib/saved-plan";
+import { parseSavePlanRequest, type SavePlanRequest } from "~/lib/saved-plan";
 import { savePlan } from "~/lib/saved-plans.server";
 import { sessionContext } from "~/lib/session-context";
 import { isFromThisSite } from "~/lib/signed-in-post.server";
 import { isHumanVerified } from "~/lib/turnstile.server";
 
 import type { Route } from "./+types/api.plans";
-
-/** The route's length and its profile's can differ a little. */
-const ROUTE_LENGTH_SLACK_KM = 1;
-
-function error(status: number, message: string): Response {
-  return Response.json({ error: message }, { status });
-}
 
 /**
  * Who's saving, or why they can't: a signed-in person, from hiking's own pages; or, only where signing in is off
@@ -42,25 +36,17 @@ export async function action({ request, context }: Route.ActionArgs) {
   if (request.method !== "POST") return error(405, "Use POST to save a plan");
   const creator = await creatorOf(request, context);
   if (creator instanceof Response) return creator;
-  const body = await request.text();
-  if (body.length > MOST_PLAN_REQUEST_BYTES) return error(413, "That plan is too big to save");
   if (!(await isWithinPlanCreationLimit(creator)))
     return error(429, "Too many plans saved from here just now. Try again in a minute.");
-
-  let savePlanRequest;
-  try {
-    savePlanRequest = parseSavePlanRequest(JSON.parse(body));
-  } catch (problem) {
-    if (problem instanceof InvalidPlan || problem instanceof SyntaxError) return error(400, problem.message);
-    throw problem;
-  }
+  const savePlanRequest = await readPlanRequest(request, parseSavePlanRequest);
+  if (savePlanRequest instanceof Response) return savePlanRequest;
 
   if (!(await passesRobotCheck(creator, savePlanRequest))) {
     return error(403, "We couldn't check you're not a robot. Please try again.");
   }
   const route = await findRouteById(savePlanRequest.routeId);
   if (!route) return error(404, "That route doesn't exist");
-  if (savePlanRequest.inputs.toKm > route.distanceM / 1000 + ROUTE_LENGTH_SLACK_KM) {
+  if (goesBeyondRoute(savePlanRequest.inputs.toKm, route.distanceM / 1000)) {
     return error(400, "That plan goes beyond the end of the route");
   }
 

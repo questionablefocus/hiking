@@ -20,7 +20,9 @@ async function saveAPlan(page: Page): Promise<string> {
 test("a plan saved while signed in is found in My plans, and its owner can delete it", async ({ page }) => {
   await page.goto(PLANNER);
   await expect(accountMenu(page)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Save and share" })).toContainText("It's kept in My plans.");
+  await expect(page.getByRole("region", { name: "Save and share" })).toContainText(
+    "It's kept in My plans, and you can keep changing it at the same link.",
+  );
 
   const planPath = await saveAPlan(page);
   await expect(page.getByText("In My plans")).toBeVisible();
@@ -57,7 +59,7 @@ test("someone signed out can read a shared plan, and signs in to save a copy of 
   await expect(accountMenu(visitor, "visitor@example.com")).toBeVisible();
   await visitor.getByRole("button", { name: "Save a copy to My plans" }).click();
 
-  await visitor.waitForURL((url) => url.pathname !== planPath);
-  await expect(visitor).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/);
-  await expect(visitor.getByText("In My plans")).toBeVisible();
+  // The copy, at a link of its own, opens for editing.
+  await expect(visitor).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}\/edit$/);
+  expect(new URL(visitor.url()).pathname).not.toBe(`${planPath}/edit`);
 });

@@ -2,7 +2,7 @@ import { carriesSessionCookie } from "@questionablefocus/auth-client/cookies";
 
 import { currentDataVersion } from "../app/lib/data-version.server";
 import { SESSION_COOKIE } from "../app/lib/hiking-client-id";
-import { planExists, SHOWS_PLAN_HEADER } from "../app/lib/plan-existence.server";
+import { isLatestSave, SHOWS_PLAN_HEADER } from "../app/lib/plan-pages.server";
 import { isAdminRequest } from "./admin-gate";
 
 /**
@@ -16,9 +16,9 @@ import { isAdminRequest } from "./admin-gate";
  * cookie, so the response alone can't tell. Signed-out visitors, who carry no session cookie, are served as before.
  * What browsers may keep follows the same rule (`forBrowsers`).
  *
- * A page showing a saved plan names it (`SHOWS_PLAN_HEADER`), and its kept copy is served only while the plan exists,
- * checked on every hit (one row read), since its owner can delete it: a deleted plan stops at once everywhere, under
- * whatever URL its page was kept.
+ * A page showing a saved plan names it and the save it shows (`SHOWS_PLAN_HEADER`), and its kept copy is served only
+ * while that's still the plan's latest save, checked on every hit (one row read), since its owner can change it or
+ * delete it: a change shows at once everywhere, and a deleted plan stops, under whatever URL its page was kept.
  *
  * A page is kept under its URL, the deployed version and the data version (data-version.server.ts), so a deploy, an
  * import or a basemap refresh never serves an older page: it misses and renders afresh. Off in development, where
@@ -107,10 +107,10 @@ function forBrowsers(request: Request, response: Response): Response {
   return sent;
 }
 
-/** Whether a kept copy can still be served: one showing a saved plan only while the plan exists. */
+/** Whether a kept copy can still be served: one showing a saved plan only while it shows the plan's latest save. */
 async function isStillServable(kept: Response): Promise<boolean> {
-  const planId = kept.headers.get(SHOWS_PLAN_HEADER);
-  return planId === null || (await planExists(planId));
+  const shownPlan = kept.headers.get(SHOWS_PLAN_HEADER);
+  return shownPlan === null || (await isLatestSave(shownPlan));
 }
 
 /**

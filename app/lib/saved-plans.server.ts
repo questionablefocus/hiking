@@ -1,9 +1,10 @@
 import { env } from "cloudflare:workers";
 
-import { PLAN_ID } from "./plan-existence.server";
+import { PLAN_ID } from "./plan-pages.server";
+import { ROUTE_LENGTH_SLACK_KM } from "./plan-request.server";
 import type { RouteDetail } from "./route-data";
 import { findRouteById } from "./routes.server";
-import { PLAN_VERSION, type SavedPlan, type SavePlanRequest } from "./saved-plan";
+import { type PlanChanges, PLAN_VERSION, type SavedPlan, type SavePlanRequest } from "./saved-plan";
 import { type DayOutline, dayOutlinesOf } from "./trip-plan";
 
 const PLAN_ID_BYTES = 16;
@@ -18,8 +19,8 @@ function newPlanId(): string {
 }
 
 /**
- * Saves a new plan and returns its ID, belonging to the signed-in person's account if there is one. Plans are never
- * updated: an edit is saved as a new plan.
+ * Saves a new plan and returns its ID, belonging to the signed-in person's account if there is one. Its owner can then
+ * change it in place (`updatePlan`); a plan saved while signed out never changes.
  */
 export async function savePlan(
   request: SavePlanRequest,
@@ -49,6 +50,8 @@ export interface StoredPlan {
   plan: SavedPlan;
   /** The account it belongs to, or null for a plan saved by someone signed out. */
   ownerAccountId: string | null;
+  /** When it was last saved (`plans.updated_at`), which names the save a page shows. */
+  updatedAt: string;
 }
 
 /**
@@ -57,10 +60,68 @@ export interface StoredPlan {
  */
 export async function findStoredPlan(id: string): Promise<StoredPlan | null> {
   if (!PLAN_ID.test(id)) return null;
-  const row = await env.CORE_DB.prepare("SELECT plan, owner_account_id FROM plans WHERE id = ? AND version = ?")
+  const row = await env.CORE_DB.prepare(
+    "SELECT plan, owner_account_id, updated_at FROM plans WHERE id = ? AND version = ?",
+  )
     .bind(id, PLAN_VERSION)
-    .first<{ plan: string; owner_account_id: string | null }>();
-  return row ? { plan: JSON.parse(row.plan) as SavedPlan, ownerAccountId: row.owner_account_id } : null;
+    .first<{ plan: string; owner_account_id: string | null; updated_at: string }>();
+  if (!row) return null;
+  return { plan: JSON.parse(row.plan) as SavedPlan, ownerAccountId: row.owner_account_id, updatedAt: row.updated_at };
+}
+
+/** Who may change a plan: its owner. A plan saved while signed out has none, so nobody can. Binds the account. */
+const EDITABLE_BY_ACCOUNT = "plans.owner_account_id = ?";
+
+/** Why changes to a plan weren't saved (`api.plan.ts` says which to the editor). */
+export type PlanUpdateRefusal = "gone" | "not-editor" | "changed-elsewhere" | "beyond-route";
+
+/**
+ * Replaces a plan's days and starred places, keeping its ID (and so its link), route and creation date, if this
+ * account may change it, the changes were made to its latest save (`basedOn`), and they stay within its route. Gives
+ * when it was saved. One row written, and no other read: D1 changes the plan in its JSON, so the Worker never parses
+ * the plan saved before. Only if nothing was saved does it read why.
+ */
+export async function updatePlan(
+  id: string,
+  accountId: string,
+  { inputs, starred, basedOn }: PlanChanges,
+): Promise<{ updatedAt: string } | { refused: PlanUpdateRefusal }> {
+  const now = new Date().toISOString();
+  const { meta } = await env.CORE_DB.prepare(
+    `UPDATE plans
+     SET plan = json_set(plan, '$.inputs', json(?), '$.starred', json(?), '$.updatedAt', ?), updated_at = ?
+     WHERE id = ? AND version = ? AND ${EDITABLE_BY_ACCOUNT} AND updated_at = ?
+       AND ? <= (SELECT distance_m / 1000.0 FROM routes WHERE routes.id = plans.route_id) + ?`,
+  )
+    .bind(
+      JSON.stringify(inputs),
+      JSON.stringify(starred),
+      now,
+      now,
+      id,
+      PLAN_VERSION,
+      accountId,
+      basedOn,
+      inputs.toKm,
+      ROUTE_LENGTH_SLACK_KM,
+    )
+    .run();
+  return meta.changes === 1 ? { updatedAt: now } : { refused: await whyNotUpdated(id, accountId, basedOn) };
+}
+
+/** Why `updatePlan` saved nothing. One row read, and one for the route. */
+async function whyNotUpdated(id: string, accountId: string, basedOn: string): Promise<PlanUpdateRefusal> {
+  if (!PLAN_ID.test(id)) return "gone";
+  const row = await env.CORE_DB.prepare(
+    `SELECT ${EDITABLE_BY_ACCOUNT} AS canEdit, plans.updated_at AS updatedAt
+     FROM plans JOIN routes ON routes.id = plans.route_id
+     WHERE plans.id = ? AND plans.version = ?`,
+  )
+    .bind(accountId, id, PLAN_VERSION)
+    .first<{ canEdit: number | null; updatedAt: string }>();
+  if (!row) return "gone";
+  if (row.canEdit !== 1) return "not-editor";
+  return row.updatedAt === basedOn ? "beyond-route" : "changed-elsewhere";
 }
 
 /**
@@ -100,14 +161,15 @@ export interface OwnedPlan {
   dayCount: number;
   /** The stretch of the route planned, end to end. */
   distanceKm: number;
-  createdAt: string;
+  /** When it was last saved. */
+  updatedAt: string;
 }
 
-/** "My plans" shows at most this many, newest first. */
+/** "My plans" shows at most this many, the latest saved first. */
 export const MOST_OWNED_PLANS_LISTED = 200;
 
 /**
- * The plans belonging to an account, newest first. D1 reads the few fields the list shows out of each plan's JSON,
+ * The plans belonging to an account, the latest saved first. D1 reads the few fields the list shows out of each plan's JSON,
  * so the Worker never parses whole plans.
  */
 export async function plansOwnedBy(ownerAccountId: string): Promise<OwnedPlan[]> {
@@ -116,10 +178,10 @@ export async function plansOwnedBy(ownerAccountId: string): Promise<OwnedPlan[]>
        json_extract(plan, '$.route.name') AS routeName,
        json_array_length(plan, '$.inputs.days') AS dayCount,
        json_extract(plan, '$.inputs.toKm') - json_extract(plan, '$.inputs.fromKm') AS distanceKm,
-       created_at AS createdAt
+       updated_at AS updatedAt
      FROM plans
      WHERE owner_account_id = ? AND version = ?
-     ORDER BY created_at DESC
+     ORDER BY updated_at DESC
      LIMIT ?`,
   )
     .bind(ownerAccountId, PLAN_VERSION, MOST_OWNED_PLANS_LISTED)
