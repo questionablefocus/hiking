@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signInAs } from "./support/accounts.ts";
+import { signInAs, signInAsNewAccount } from "./support/accounts.ts";
 import { haveChosenPlaces } from "./support/places.ts";
 import { chooseDistanceUnits, chooseDistanceUnitsHere } from "./support/settings.ts";
 
@@ -113,6 +113,7 @@ test("the planner starts with the places chosen in settings that its route can h
     if (request.url().includes("/places?")) placesRequests.push(new URL(request.url()).searchParams.get("categories")!);
   });
   await haveChosenPlaces(page, ["campsite", "shelter"], 5000);
+  await signInAsNewAccount(page);
 
   await page.goto("/routes/south-downs-way/plan");
 
