@@ -238,12 +238,9 @@ describe("saving a plan", () => {
     expect(streamed.status).toBe(413);
   });
 
-  it("rejects GET and answers 405 with Allow: POST for other write methods", async () => {
-    const getResponse = await fetchFromSite("/api/plans");
-    expect(getResponse.status).toBe(400);
-
-    for (const method of ["PUT", "DELETE", "PATCH"]) {
-      // oxlint-disable-next-line no-await-in-loop -- checking each non-POST write method in turn
+  it("answers 405 with Allow: POST for non-POST methods", async () => {
+    for (const method of ["GET", "PUT", "DELETE", "PATCH"]) {
+      // oxlint-disable-next-line no-await-in-loop -- checking each non-POST method in turn
       const response = await fetchFromSite("/api/plans", { method });
       expect(response.status).toBe(405);
       expect(response.headers.get("Allow")).toBe("POST");

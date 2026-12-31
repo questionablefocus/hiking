@@ -31,6 +31,10 @@ async function passesRobotCheck(creator: PlanCreator, { turnstileToken }: SavePl
   return turnstileToken !== null && isHumanVerified(turnstileToken, creator.ip);
 }
 
+export function loader() {
+  return error(405, "Use POST to save a plan", { Allow: "POST" });
+}
+
 /**
  * Saves a trip plan and returns its share link. Where signing in is on, only a signed-in person can save, and the plan
  * belongs to their account, for "My plans". Where it's off, anyone can, after a Turnstile check. Either way, a few
