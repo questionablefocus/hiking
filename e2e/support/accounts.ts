@@ -51,7 +51,7 @@ function redirectOf(response: APIResponse): URL {
   const location = response.headers()["location"];
   if (!location) {
     throw new Error(
-      `Signing in failed (${response.status()} from ${response.url()}): copy AUTH_ISSUER and LOCAL_HIKING_CLIENT_SECRET ` +
+      `Signing in failed (${response.status()} from ${response.url()}): copy AUTH_ISSUER and HIKING_CLIENT_SECRET ` +
         "from .dev.vars.example into .dev.vars, and run `node e2e/fake-issuer.ts` (Playwright starts it)",
     );
   }

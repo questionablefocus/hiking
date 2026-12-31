@@ -8,7 +8,7 @@ import { evenDays, nightKmsOf, type StarredPlace, starredPlaceFrom, type TripInp
 import seedRoutes from "../fixtures/seed/routes/routes.json";
 import { settingsForEveryTest } from "./support/site";
 
-// Saving as anyone, after a Turnstile check, as production does until signing in goes live (PLAN A9). With signing in
+// Saving as anyone, after a Turnstile check, as PR previews do, where signing in is off. With signing in
 // on, only a signed-in person can save: test/sign-in-to-plan.test.ts.
 settingsForEveryTest({ AUTH_ISSUER: "" });
 
