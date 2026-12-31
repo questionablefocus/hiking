@@ -90,8 +90,9 @@ function LoadedTripPlanner({
 }
 
 /**
- * The trip planner (PLAN A4.2) for a route, starting from a saved plan or the days chosen for new plans in settings, once the route's
- * profile has loaded: the settings, the days, the map and the exports, and whatever the page does with the trip.
+ * The trip planner (PLAN A4.2) for a route, starting from a saved plan or the days chosen for new plans in settings,
+ * once the route's profile has loaded: the settings, the days, the map and the exports, and whatever the page does with
+ * the trip.
  */
 export function TripPlanner(props: TripPlannerProps) {
   const { route, renderHeading } = props;
