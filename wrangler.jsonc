@@ -31,15 +31,11 @@
     "ACCESS_AUD": "f736c6233d721d3f2ec4b561fcb14e4f4e463a788998b89330a30964f0618dd2",
     // Local development's admin sign-in, set only in .dev.vars (and only honoured on localhost). Always empty here.
     "ADMIN_DEV_EMAIL": "",
-    // The shared Questionable Focus sign-in's origin (app/lib/auth.server.ts). Empty, so signing in is off, until the
-    // auth service goes live: PLAN.md A9 "Go-live" has the steps, which also add the client secret,
-    // HIKING_CLIENT_SECRET, as a Worker secret.
-    "AUTH_ISSUER": "",
-    // Local runs' client secret for the fake sign-in (e2e/fake-issuer.ts), set only in .dev.vars and only used with a
-    // localhost AUTH_ISSUER. Declared here because wrangler reads only declared names from .dev.vars. Always empty here.
-    "LOCAL_HIKING_CLIENT_SECRET": "",
+    // The shared Questionable Focus sign-in's origin (app/lib/auth.server.ts). Its client secret, HIKING_CLIENT_SECRET,
+    // is a Worker secret, the same on this Worker and the auth service's. Local runs set both in .dev.vars.
+    "AUTH_ISSUER": "https://auth.questionablefocus.com",
   },
-  "secrets": { "required": ["TURNSTILE_SECRET_KEY"] },
+  "secrets": { "required": ["TURNSTILE_SECRET_KEY", "HIKING_CLIENT_SECRET"] },
   // Saving trip plans: at most 10 a minute from one IP address (or account). Saving changes to a plan in place: at most
   // 60 a minute per account. Remembering place categories: at most 30 a minute per account.
   "ratelimits": [
@@ -81,10 +77,11 @@
       "ACCESS_TEAM_DOMAIN": "",
       "ACCESS_AUD": "",
       "ADMIN_DEV_EMAIL": "",
-      // Previews can't sign in until the auth service has a preview deployment (its PLAN, Q6). Never point a preview
-      // at the fake sign-in: anyone could sign in to it as anyone.
+      // Previews can't sign in until the auth service has a preview deployment (its PLAN, Q6). This empty origin alone
+      // keeps them from signing in: don't rely on a preview having no HIKING_CLIENT_SECRET, since each upload keeps the
+      // secrets of that preview's earlier deployment (one set with `wrangler preview secret put`, or on the Preview
+      // base config at the time). Never point a preview at the fake sign-in: anyone could sign in to it as anyone.
       "AUTH_ISSUER": "",
-      "LOCAL_HIKING_CLIENT_SECRET": "",
     },
     "durable_objects": { "bindings": [{ "name": "PLAN_ROOMS", "class_name": "PlanRoom" }] },
     "ratelimits": [

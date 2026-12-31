@@ -110,7 +110,7 @@ describe("planning a trip, where signing in is on", () => {
   });
 });
 
-describe("planning a trip, where signing in is off (production until go-live)", () => {
+describe("planning a trip, where signing in is off (PR previews)", () => {
   settingsForEveryTest({ AUTH_ISSUER: "" });
 
   it("opens the planner for anyone, and saves their plan once Turnstile agrees", async () => {

@@ -7,7 +7,7 @@ import { sessionContext } from "./session-context";
 
 /**
  * Making a plan needs an account wherever signing in is on (PLAN A10a): someone signed out is sent to sign in first,
- * and comes back to the page they asked for. Where it's off (production until go-live), anyone plans, as before.
+ * and comes back to the page they asked for. Where it's off (PR previews), anyone plans, as before.
  * Gives the signed-in person, or null where signing in is off.
  */
 export async function requireSignInToPlan(

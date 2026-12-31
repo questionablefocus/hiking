@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { type DistanceUnits, DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
-import { distanceInUnits, formatRoundDistance, formatShortDistance } from "~/lib/format";
+import { countOf, distanceInUnits, formatRoundDistance, formatShortDistance } from "~/lib/format";
 import {
   isResupply,
   PLACE_CATEGORY_COLOURS,
@@ -158,10 +158,6 @@ function placesInLists(places: PlaceAlongRoute[]): { alongRoute: PlaceAlongRoute
       .filter((place) => isResupply(place.category))
       .toSorted((a, b) => a.distanceOffRouteM - b.distanceOffRouteM),
   };
-}
-
-function countOf(count: number, noun: string): string {
-  return `${count} ${count === 1 ? noun : `${noun}s`}`;
 }
 
 function placesSummary(state: PlacesState, units: DistanceUnits, stretch: PlacesStretch | null): string | null {

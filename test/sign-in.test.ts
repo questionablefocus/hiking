@@ -11,8 +11,8 @@ async function headerOf(jar: CookieJar, path = "/books"): Promise<string> {
   return textOf(await (await fetchAs(jar, path)).text(), "header");
 }
 
-/** As in production before go-live, and on PR previews. */
-const SIGN_IN_NOT_SET_UP = { AUTH_ISSUER: "", HIKING_CLIENT_SECRET: "" };
+/** As on PR previews, which may still hold a client secret from an earlier deployment. */
+const AS_ON_PREVIEWS = { AUTH_ISSUER: "", HIKING_CLIENT_SECRET: "a-client-secret-a-preview-might-hold-0123456789" };
 
 describe("signing in", () => {
   it("offers a signed-out visitor a sign-in that comes back to the page they were on", async () => {
@@ -116,21 +116,22 @@ describe("signing out", () => {
   });
 });
 
-describe("where sign-in isn't set up (production before go-live, PR previews)", () => {
-  it("is how production and previews are deployed until go-live", () => {
-    expect(deployedSettings("AUTH_ISSUER")).toEqual(["", ""]);
-    expect(deployedSettings("LOCAL_HIKING_CLIENT_SECRET")).toEqual(["", ""]);
+describe("as deployed", () => {
+  it("signs in with the shared sign-in in production, and never on previews", () => {
+    expect(deployedSettings("AUTH_ISSUER")).toEqual(["https://auth.questionablefocus.com", ""]);
   });
 
-  it("never uses the local runs' client secret with a sign-in that isn't on this machine", async () => {
+  it("offers no sign-in, rather than a broken one, if production's client secret were missing", async () => {
     const header = await withSettings(
-      { ...SIGN_IN_NOT_SET_UP, AUTH_ISSUER: "https://auth.example", LOCAL_HIKING_CLIENT_SECRET: "x".repeat(40) },
+      { AUTH_ISSUER: "https://auth.questionablefocus.com", HIKING_CLIENT_SECRET: "" },
       () => headerOf(new CookieJar()),
     );
 
     expect(header).not.toContain("Sign in");
   });
+});
 
+describe("where sign-in is off (PR previews, or settings that are wrong)", () => {
   it("turns sign-in off, rather than breaking pages, when its settings are wrong", async () => {
     const page = await withSettings(
       { AUTH_ISSUER: "https://auth.example/not-an-origin", HIKING_CLIENT_SECRET: "short" },
@@ -141,8 +142,8 @@ describe("where sign-in isn't set up (production before go-live, PR previews)", 
     expect(await textOf(await page.text(), "header")).not.toContain("Sign in");
   });
 
-  it("offers no sign-in, and its routes say it's unavailable", async () => {
-    await withSettings(SIGN_IN_NOT_SET_UP, async () => {
+  it("offers no sign-in, and its routes say it's unavailable, even with a client secret", async () => {
+    await withSettings(AS_ON_PREVIEWS, async () => {
       const header = await headerOf(new CookieJar());
       const signInRoute = await fetchAs(new CookieJar(), "/auth/sign-in");
 

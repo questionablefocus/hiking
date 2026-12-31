@@ -18,7 +18,7 @@ export function meta(): Route.MetaDescriptors {
 export async function loader({ request }: Route.LoaderArgs) {
   const auth = await requireAuthClient();
   try {
-    return await auth.handleCallback(request);
+    return (await auth.handleCallback(request)).response;
   } catch (error) {
     if (error instanceof SignInError) return { problem: error.problem };
     throw error;

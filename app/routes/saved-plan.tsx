@@ -3,11 +3,20 @@ import { useMemo } from "react";
 import { data, isRouteErrorResponse, redirect, useLoaderData, useLocation } from "react-router";
 
 import { SECONDARY_BUTTON_CLASS_NAME } from "~/components/button-styles";
+import { FoldGroup } from "~/components/Fold";
 import { HikingMap } from "~/components/HikingMap";
-import { PlanPage } from "~/components/planner/PlanPage";
+import { PlanPage, PlanProfile } from "~/components/planner/PlanPage";
 import { PlanSummary } from "~/components/planner/PlanSummary";
 import { TripExports } from "~/components/planner/TripExports";
-import { CopyLinkButton, OwnPlan, PlanAction, SharedPlan } from "~/components/plans/PlanControls";
+import {
+  CopyLinkButton,
+  DeletePlan,
+  LeavePlan,
+  OwnPlan,
+  PlanAction,
+  SharedPlan,
+  WhoCanSeeIt,
+} from "~/components/plans/PlanControls";
 import { PlanLabel } from "~/components/plans/PlanLabel";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
 import { TextLink } from "~/components/TextLink";
@@ -246,23 +255,6 @@ export default function SavedPlan() {
           <p className="text-sm text-stone-700">{`Saved ${formatDate(saved.updatedAt)}`}</p>
         </>
       }
-      profileChart={
-        routeProfile ? (
-          <ElevationProfileChart
-            profile={routeProfile.profile}
-            highlightDistanceM={highlightDistanceM}
-            onHighlight={setHighlightDistanceM}
-            days={profileBands}
-          />
-        ) : profileStatus === "failed" ? (
-          <div role="alert" className="space-y-2 rounded-md bg-red-50 p-3 text-sm text-red-900">
-            <p>Couldn&apos;t load the elevation profile, climbing stats or GPX export.</p>
-            <button type="button" onClick={retryProfile} className={`${SECONDARY_BUTTON_CLASS_NAME} bg-white`}>
-              Try again
-            </button>
-          </div>
-        ) : null
-      }
       map={
         <HikingMap
           focusBounds={route.bbox}
@@ -276,30 +268,56 @@ export default function SavedPlan() {
         />
       }
     >
-      <div className="flex gap-2 print:hidden">
-        <CopyLinkButton url={pageUrl} />
-        <PlanAction viewer={viewer} planId={id} routeSlug={route.slug} />
+      <div className="space-y-1 print:hidden">
+        <div className="flex gap-2">
+          <CopyLinkButton url={pageUrl} />
+          <PlanAction viewer={viewer} planId={id} routeSlug={route.slug} />
+        </div>
+        <WhoCanSeeIt viewer={viewer} />
       </div>
       {viewer === "owner" && sharing && <OwnPlan planId={id} sharing={sharing} siteOrigin={siteOrigin} />}
       {viewer === "collaborator" && <SharedPlan />}
+      {routeProfile ? (
+        <PlanProfile>
+          <ElevationProfileChart
+            profile={routeProfile.profile}
+            highlightDistanceM={highlightDistanceM}
+            onHighlight={setHighlightDistanceM}
+            days={profileBands}
+          />
+        </PlanProfile>
+      ) : profileStatus === "failed" ? (
+        <PlanProfile>
+          <div role="alert" className="space-y-2 rounded-md bg-red-50 p-3 text-sm text-red-900">
+            <p>Couldn&apos;t load the elevation profile, climbing stats or GPX export.</p>
+            <button type="button" onClick={retryProfile} className={`${SECONDARY_BUTTON_CLASS_NAME} bg-white`}>
+              Try again
+            </button>
+          </div>
+        </PlanProfile>
+      ) : null}
       <PlanSummary days={days} starred={starred} />
-      {routeProfile && locator && dayStats && (
-        <TripExports
-          slug={route.slug}
-          gpxFor={(form) =>
-            plannedTripGpx({
-              title,
-              pageUrl,
-              days: dayStats,
-              starred,
-              profile: routeProfile.profile,
-              locator,
-              form,
-              generatedAt: new Date(),
-            })
-          }
-        />
-      )}
+      <FoldGroup>
+        {routeProfile && locator && dayStats && (
+          <TripExports
+            slug={route.slug}
+            gpxFor={(form) =>
+              plannedTripGpx({
+                title,
+                pageUrl,
+                days: dayStats,
+                starred,
+                profile: routeProfile.profile,
+                locator,
+                form,
+                generatedAt: new Date(),
+              })
+            }
+          />
+        )}
+        {viewer === "owner" && <DeletePlan />}
+        {viewer === "collaborator" && <LeavePlan />}
+      </FoldGroup>
     </PlanPage>
   );
 }

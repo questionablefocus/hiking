@@ -1,8 +1,8 @@
 import { memo, useState } from "react";
 
 import { type DistanceUnits, DISTANCE_UNITS, useDistanceUnits } from "~/lib/distance-units";
-import { formatDistance } from "~/lib/format";
-import { placeKindGroupsFor } from "~/lib/place-data";
+import { formatDistance, formatRoundDistance } from "~/lib/format";
+import { PLACE_KIND_PLURALS, placeKindGroupsFor } from "~/lib/place-data";
 import type { RouteDetail } from "~/lib/route-data";
 import { mostWalkingDaysFor, SHORTEST_DAY_KM, walkingDaysOf } from "~/lib/trip-plan";
 import type { TripStretch } from "~/lib/trip-track";
@@ -10,10 +10,12 @@ import { type PointingStore, useLastPointedKm } from "~/lib/use-pointing";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 
 import { LINK_BUTTON_CLASS_NAME, SECONDARY_BUTTON_CLASS_NAME } from "../button-styles";
+import { Fold, FoldGroup } from "../Fold";
 import { INPUT_CLASS_NAME } from "../form-styles";
 import { DistanceField, NumberField } from "../NumberField";
 import { PlaceKindChips, PlacesRadiusChoice } from "../PlaceKindChips";
 import { SegmentedControl } from "../SegmentedControl";
+import { TextLink } from "../TextLink";
 
 const DIRECTION_OPTIONS = [
   { value: "forward" as const, label: "Official direction" },
@@ -189,7 +191,25 @@ function StretchControl({
   );
 }
 
-/** The trip's shape, set by the person: how many days, which way, which stretch, and which places to show. */
+function stretchDetail(route: RouteDetail, { direction, fromKm, toKm }: TripStretch, units: DistanceUnits): string {
+  const isWholeRoute = fromKm <= 0 && toKm >= route.distanceM / 1000 - 0.05;
+  const stretch = isWholeRoute
+    ? "Whole route"
+    : `${formatDistance(fromKm * 1000, units)} to ${formatDistance(toKm * 1000, units)}`;
+  return `${stretch}, ${direction === "forward" ? "official direction" : "reverse"}`;
+}
+
+/** "Campsites, Hostels and albergues · within 2 km", or what to do when nothing is switched on. */
+function placesDetail(plan: TripPlanState, units: DistanceUnits): string {
+  if (plan.shownCategories.size === 0) return "None switched on";
+  const kinds = [...plan.shownCategories].map((category) => PLACE_KIND_PLURALS[category]).join(", ");
+  return `${kinds} · within ${formatRoundDistance(plan.radiusM, units)}`;
+}
+
+/**
+ * The trip's shape, set by the person: how many days first, then which stretch and which way, and which places to show
+ * near each night, each folded away behind what's chosen.
+ */
 export const TripSettings = memo(function TripSettings({
   route,
   plan,
@@ -206,32 +226,40 @@ export const TripSettings = memo(function TripSettings({
   return (
     <section aria-label="Trip settings" className="space-y-4 print:hidden">
       <DaysControl plan={plan} stretch={inputs} units={units} />
-      <SegmentedControl
-        legend="Direction"
-        name="direction"
-        options={DIRECTION_OPTIONS}
-        value={inputs.direction}
-        onChange={plan.setDirection}
-      />
-      <StretchControl
-        route={route}
-        stretch={inputs}
-        units={units}
-        pointingStore={pointingStore}
-        onChange={plan.setStretch}
-      />
-      <div className="space-y-1">
-        <h3 className="font-semibold text-stone-900">Places near each night</h3>
-        <p className="text-sm text-stone-700">
-          Switch on the kinds of place you'd like to see near where each day ends, then star the ones you like.
-        </p>
-      </div>
-      <PlaceKindChips
-        shownCategories={plan.shownCategories}
-        onToggle={plan.toggleCategory}
-        groups={placeKindGroupsFor(route.countries)}
-      />
-      <PlacesRadiusChoice radiusM={plan.radiusM} onChange={plan.setRadiusM} units={units} />
+      <FoldGroup>
+        <Fold title="Stretch and direction" detail={stretchDetail(route, inputs, units)}>
+          <div className="space-y-4">
+            <SegmentedControl
+              legend="Direction"
+              name="direction"
+              options={DIRECTION_OPTIONS}
+              value={inputs.direction}
+              onChange={plan.setDirection}
+            />
+            <StretchControl
+              route={route}
+              stretch={inputs}
+              units={units}
+              pointingStore={pointingStore}
+              onChange={plan.setStretch}
+            />
+          </div>
+        </Fold>
+        <Fold title="Places near each night" detail={placesDetail(plan, units)}>
+          <div className="space-y-3">
+            <p className="text-sm text-stone-700">
+              Switch on the kinds of place you&apos;d like near where each day ends, then star the ones you like. New
+              plans start with <TextLink href="/settings">your settings</TextLink>.
+            </p>
+            <PlaceKindChips
+              shownCategories={plan.shownCategories}
+              onToggle={plan.toggleCategory}
+              groups={placeKindGroupsFor(route.countries)}
+            />
+            <PlacesRadiusChoice radiusM={plan.radiusM} onChange={plan.setRadiusM} units={units} />
+          </div>
+        </Fold>
+      </FoldGroup>
     </section>
   );
 });

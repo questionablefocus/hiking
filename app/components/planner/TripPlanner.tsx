@@ -1,9 +1,10 @@
 import { type ReactNode, useMemo } from "react";
 
 import { SECONDARY_BUTTON_CLASS_NAME } from "~/components/button-styles";
+import { FoldGroup } from "~/components/Fold";
 import { HikingMap } from "~/components/HikingMap";
 import { PlannedDays } from "~/components/planner/PlannedDays";
-import { PlanPage } from "~/components/planner/PlanPage";
+import { PlanPage, PlanProfile } from "~/components/planner/PlanPage";
 import { TripExports } from "~/components/planner/TripExports";
 import { TripSettings } from "~/components/planner/TripSettings";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
@@ -27,7 +28,7 @@ interface TripPlannerProps {
   pageUrl: string;
   /** The panel's heading, given the trip once the route's profile has loaded (null until then). */
   renderHeading: (plan: TripPlanState | null) => ReactNode;
-  /** What follows the trip, such as saving it as a new plan. */
+  /** The next step, kept in view at the panel's foot: saving it as a new plan, or being done editing it. */
   renderFooter?: (plan: TripPlanState) => ReactNode;
 }
 
@@ -101,7 +102,7 @@ function LoadedTripPlanner({
     <PlanPage
       route={route}
       heading={renderHeading(plan)}
-      profileChart={<PlannerProfileChart profile={profile} days={profileBands} pointingStore={pointingStore} />}
+      footer={renderFooter?.(plan)}
       map={
         <PlannerMap
           focusBounds={route.bbox}
@@ -114,25 +115,29 @@ function LoadedTripPlanner({
       }
     >
       <TripSettings route={route} plan={plan} pointingStore={pointingStore} />
+      <PlanProfile>
+        <PlannerProfileChart profile={profile} days={profileBands} pointingStore={pointingStore} />
+      </PlanProfile>
       <PlannedDays plan={plan} profile={profile} />
       {locator && (
-        <TripExports
-          slug={route.slug}
-          gpxFor={(form) =>
-            plannedTripGpx({
-              title: tripTitle(plan.days, route.name),
-              pageUrl,
-              days: plan.days,
-              starred: plan.starredGroups,
-              profile,
-              locator,
-              form,
-              generatedAt: new Date(),
-            })
-          }
-        />
+        <FoldGroup>
+          <TripExports
+            slug={route.slug}
+            gpxFor={(form) =>
+              plannedTripGpx({
+                title: tripTitle(plan.days, route.name),
+                pageUrl,
+                days: plan.days,
+                starred: plan.starredGroups,
+                profile,
+                locator,
+                form,
+                generatedAt: new Date(),
+              })
+            }
+          />
+        </FoldGroup>
       )}
-      {renderFooter?.(plan)}
     </PlanPage>
   );
 }
@@ -148,12 +153,7 @@ export function TripPlanner(props: TripPlannerProps) {
   if (routeProfile) return <LoadedTripPlanner {...props} routeProfile={routeProfile} />;
   if (status === "failed") {
     return (
-      <PlanPage
-        route={route}
-        heading={renderHeading(null)}
-        profileChart={null}
-        map={<HikingMap focusBounds={route.bbox} />}
-      >
+      <PlanPage route={route} heading={renderHeading(null)} map={<HikingMap focusBounds={route.bbox} />}>
         <div role="alert" className="space-y-3 rounded-lg bg-red-50 p-4 text-sm text-red-900">
           <p>Couldn&apos;t load the route&apos;s elevation profile, which the planner needs to split the trip.</p>
           <button type="button" onClick={retry} className={SECONDARY_BUTTON_CLASS_NAME}>
@@ -164,13 +164,9 @@ export function TripPlanner(props: TripPlannerProps) {
     );
   }
   return (
-    <PlanPage
-      route={route}
-      heading={renderHeading(null)}
-      profileChart={<div className="h-40 animate-pulse rounded-md bg-stone-100" />}
-      map={<HikingMap focusBounds={route.bbox} />}
-    >
+    <PlanPage route={route} heading={renderHeading(null)} map={<HikingMap focusBounds={route.bbox} />}>
       <output className="block text-sm text-stone-700">Planning your trip…</output>
+      <div className="h-40 animate-pulse rounded-md bg-stone-100" />
     </PlanPage>
   );
 }

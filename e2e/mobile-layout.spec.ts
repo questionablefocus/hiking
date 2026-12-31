@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { openPlannerSignedIn } from "./support/accounts.ts";
 import { haveChosenPlaces } from "./support/places.ts";
+import { openDays, openFold } from "./support/planner.ts";
 
 /** A published book of three seed routes, loaded locally by `pnpm db:seed:local`. */
 const TEST_BOOK_PATH = "/books/test-three-national-trails";
@@ -29,7 +30,7 @@ function itinerary(page: Page) {
 }
 
 function day(page: Page, dayNumber: number) {
-  return itinerary(page).getByRole("listitem", { name: `Day ${dayNumber}`, exact: true });
+  return itinerary(page).getByRole("listitem", { name: `Day ${dayNumber}`, exact: true, includeHidden: true });
 }
 
 async function pageMeasurements(page: Page) {
@@ -131,6 +132,7 @@ test.describe("on a phone", () => {
     });
 
     await test.step("choose to walk in reverse", async () => {
+      await openFold(page, "Stretch and direction");
       const reverse = settings(page).getByText("Reverse", { exact: true });
       await reverse.tap();
       await expect(day(page, 1)).toContainText("163.6 km to");
@@ -138,6 +140,7 @@ test.describe("on a phone", () => {
     });
 
     await test.step("switch on a kind of place and a wider distance", async () => {
+      await openFold(page, "Places near each night");
       const campsites = settings(page).getByRole("button", { name: "Campsites" });
       await campsites.tap();
       await expectPageToStayPut(page, campsites);
@@ -147,6 +150,7 @@ test.describe("on a phone", () => {
     });
 
     await test.step("star a place", async () => {
+      await openDays(page, 1);
       const firstStar = itinerary(page)
         .getByRole("button", { name: /^Star / })
         .first();
@@ -159,13 +163,19 @@ test.describe("on a phone", () => {
     });
 
     await test.step("add a rest day", async () => {
+      await openDays(page, 2);
       const restDay = day(page, 2).getByLabel("Rest day after this night");
+      // The night's places come in above the checkbox as it comes into view: wait for them, as a reader would.
+      await restDay.scrollIntoViewIfNeeded();
+      await expect(day(page, 2).getByText("Looking for places…")).toBeHidden();
+      await restDay.scrollIntoViewIfNeeded();
       await restDay.tap();
       await expect(itinerary(page)).toContainText("including 1 rest day");
       await expectPageToStayPut(page, restDay);
     });
 
     await test.step("type a day's distance", async () => {
+      await openDays(page, 4);
       const distanceToday = day(page, 4).getByRole("spinbutton", { name: "km today" });
       await typeIntoField(distanceToday, "15");
       await expect(distanceToday).toHaveValue("15");
@@ -179,6 +189,7 @@ test.describe("on a phone", () => {
     });
 
     await test.step("drag a day's end", async () => {
+      await openDays(page, 6);
       const dayEnd = day(page, 6).getByRole("slider", { name: /^Move this day's end/ });
       await dayEnd.scrollIntoViewIfNeeded();
       const box = await boundingBoxOf(dayEnd);
@@ -242,6 +253,7 @@ test.describe("on desktop", () => {
     await daysField.press("Enter");
     await expectPageToStayPut(page, daysField);
 
+    await openFold(page, "Stretch and direction");
     const reverse = settings(page).getByText("Reverse", { exact: true });
     await reverse.click();
     await expectPageToStayPut(page, reverse);

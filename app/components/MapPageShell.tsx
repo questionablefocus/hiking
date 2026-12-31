@@ -9,11 +9,13 @@ import type { SheetPosition } from "./use-bottom-sheet-drag";
 export function MapPageShell({
   header,
   initialSheetPosition,
+  footer,
   panel,
   map,
 }: {
   header?: ReactNode;
   initialSheetPosition?: SheetPosition;
+  footer?: ReactNode;
   panel: ReactNode;
   map: ReactNode;
 }) {
@@ -21,7 +23,9 @@ export function MapPageShell({
     <div className={MAP_PAGE_CLASS_NAME}>
       {header ?? <AppHeader />}
       <div className={MAP_PAGE_BODY_CLASS_NAME}>
-        <RoutePanel initialSheetPosition={initialSheetPosition}>{panel}</RoutePanel>
+        <RoutePanel initialSheetPosition={initialSheetPosition} footer={footer}>
+          {panel}
+        </RoutePanel>
         <main className={MAP_PANE_CLASS_NAME}>{map}</main>
       </div>
     </div>

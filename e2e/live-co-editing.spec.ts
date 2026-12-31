@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { openPlannerSignedIn, signInAsNewAccount } from "./support/accounts.ts";
+import { openFold } from "./support/planner.ts";
 
 function daysField(page: Page) {
   return page.getByRole("region", { name: "Trip settings" }).getByRole("spinbutton", { name: "Days" });
@@ -17,6 +18,7 @@ async function twoEditorsOnASharedPlan(owner: Page, friend: Page) {
   await expect(owner).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });
   const planPath = new URL(owner.url()).pathname;
   const sharing = owner.getByRole("region", { name: "Invite people to edit" });
+  await openFold(owner, "Invite people to edit");
   await sharing.getByRole("button", { name: "Make an invite link" }).click();
   const inviteUrl = await sharing.getByLabel("Invite link").inputValue();
 

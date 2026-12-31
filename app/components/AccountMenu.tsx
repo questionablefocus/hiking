@@ -1,6 +1,9 @@
 import { useLocation } from "react-router";
 
 import { type SignedInPerson, signInPath, useAccount } from "~/lib/account";
+import { useIsHydrated } from "~/lib/use-is-hydrated";
+
+import { QUIET_BUTTON_CLASS_NAME, QUIET_ICON_BUTTON_CLASS_NAME } from "./button-styles";
 
 const MENU_ITEM_CLASS_NAME =
   "flex min-h-11 w-full items-center px-4 text-left text-sm font-semibold text-stone-800 hover:bg-stone-100";
@@ -8,10 +11,17 @@ const MENU_ITEM_CLASS_NAME =
 /**
  * The page to come back to after signing in or out: this one, unless it's part of signing in (a sign-in that didn't
  * finish), which would only fail again.
+ *
+ * The server's HTML names the page by its path alone. The page cache keeps a signed-out page for everyone whose
+ * address differs only in a query it ignores (`?utm_source=…`), so a query in the kept HTML would be the first
+ * visitor's, sending everyone else back to their address. Once the page has hydrated, the browser adds this visitor's
+ * own query.
  */
 function useReturnPath(): string {
   const { pathname, search } = useLocation();
-  return pathname.startsWith("/auth/") ? "/" : `${pathname}${search}`;
+  const isHydrated = useIsHydrated();
+  if (pathname.startsWith("/auth/")) return "/";
+  return isHydrated ? `${pathname}${search}` : pathname;
 }
 
 function Avatar({ person }: { person: SignedInPerson }) {
@@ -40,10 +50,10 @@ function SignOutButton({ action, returnTo, children }: { action: string; returnT
 function SignedInMenu({ person }: { person: SignedInPerson }) {
   const returnTo = useReturnPath();
   return (
-    <details className="relative">
+    <details className="group relative">
       <summary
         aria-label={`Account: ${person.name}`}
-        className="flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center rounded-full [&::-webkit-details-marker]:hidden"
+        className={`${QUIET_ICON_BUTTON_CLASS_NAME} cursor-pointer list-none group-open:bg-stone-100 [&::-webkit-details-marker]:hidden`}
       >
         <Avatar person={person} />
       </summary>
@@ -71,10 +81,7 @@ export function AccountMenu() {
   if (!account.canSignIn) return null;
   if (account.signedIn) return <SignedInMenu person={account.signedIn} />;
   return (
-    <a
-      href={signInPath(returnTo)}
-      className="flex min-h-11 items-center px-1 text-sm font-semibold text-accent-700 hover:text-accent-800"
-    >
+    <a href={signInPath(returnTo)} className={QUIET_BUTTON_CLASS_NAME}>
       Sign in
     </a>
   );

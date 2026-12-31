@@ -2,11 +2,11 @@ import { useMemo, useState } from "react";
 import { data, Link, useLoaderData } from "react-router";
 
 import { SECONDARY_BUTTON_CLASS_NAME } from "~/components/button-styles";
+import { Fold } from "~/components/Fold";
 import { HikingMap } from "~/components/HikingMap";
 import { MapPageShell } from "~/components/MapPageShell";
 import { DataFreshness } from "~/components/route-page/DataFreshness";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
-import { FoldedRouteSection } from "~/components/route-page/FoldedRouteSection";
 import { LengthShareBreakdown, shownBreakdownRows } from "~/components/route-page/LengthShareBreakdown";
 import { PlacesAlongRouteSection } from "~/components/route-page/PlacesAlongRoute";
 import { RouteActions } from "~/components/route-page/RouteActions";
@@ -201,28 +201,28 @@ export default function RoutePage() {
             onHighlight={highlightAt}
           />
           <div>
-            <FoldedRouteSection title="More about the route">
+            <Fold title="More about the route">
               <RouteMoreFacts route={route} />
-            </FoldedRouteSection>
+            </Fold>
             {hasTerrainBreakdown(route) && (
-              <FoldedRouteSection title="Difficulty and surface" section="terrain">
+              <Fold title="Difficulty and surface" section="terrain">
                 <div className="space-y-4">
                   <LengthShareBreakdown title="Difficulty" shares={route.sacScaleShare} labelFor={difficultyLabel} />
                   <LengthShareBreakdown title="Surface" shares={route.surfaceShare} labelFor={surfaceLabel} />
                 </div>
-              </FoldedRouteSection>
+              </Fold>
             )}
             {route.stages.length > 0 && (
-              <FoldedRouteSection title={stagesTitle} count={route.stages.length} section="stages">
+              <Fold title={stagesTitle} count={route.stages.length} section="stages">
                 <StageList title={stagesTitle} stages={route.stages} />
-              </FoldedRouteSection>
+              </Fold>
             )}
             {route.variants.length > 0 && (
-              <FoldedRouteSection title="Alternatives and links" count={route.variants.length} section="alternatives">
+              <Fold title="Alternatives and links" count={route.variants.length} section="alternatives">
                 <div className="-mx-4">
                   <RouteList routes={route.variants} label="Alternatives and links" walkingEstimate="days-or-hours" />
                 </div>
-              </FoldedRouteSection>
+              </Fold>
             )}
           </div>
           <PlacesAlongRouteSection
@@ -233,10 +233,10 @@ export default function RoutePage() {
             selectedPlaceId={selectedPlaceId}
             onSelectPlace={selectPlace}
           />
-          <FoldedRouteSection title="Links and data" section="linksAndData">
+          <Fold title="Links and data" section="linksAndData">
             <RouteLinks route={route} />
             <DataFreshness route={route} routesImport={routesImport} />
-          </FoldedRouteSection>
+          </Fold>
         </article>
       }
       map={

@@ -123,6 +123,9 @@ export function DayEndSlider({
   );
 }
 
+/** How deep a day's heading is: under a saved plan's title (h3), an itinerary heading (h4), or a 10-day block (h5). */
+export type DayHeadingLevel = "h3" | "h4" | "h5";
+
 /**
  * A walking day's number, where it goes, and how hard it is: distance, climb and walking time. Without the profile
  * yet (a saved plan's page before it loads), the climb and time are placeholders in the same places.
@@ -130,13 +133,12 @@ export function DayEndSlider({
 export function DayHeading({
   day,
   units,
-  headingLevel = "h4",
+  headingLevel: Heading = "h4",
 }: {
   day: WalkingDayOutline;
   units: DistanceUnits;
-  headingLevel?: "h3" | "h4";
+  headingLevel?: DayHeadingLevel;
 }) {
-  const Heading = headingLevel;
   const effort = hasEffort(day) ? day : null;
   const facts = [
     formatDistance(day.distanceM, units),
@@ -159,13 +161,12 @@ export function DayHeading({
 export function RestDayHeading({
   dayNumber,
   afterNight,
-  headingLevel = "h4",
+  headingLevel: Heading = "h4",
 }: {
   dayNumber: number;
   afterNight: number;
-  headingLevel?: "h3" | "h4";
+  headingLevel?: DayHeadingLevel;
 }) {
-  const Heading = headingLevel;
   return (
     <>
       <Heading className="font-bold text-stone-900">{`Day ${dayNumber}: rest day`}</Heading>

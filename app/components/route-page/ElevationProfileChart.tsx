@@ -24,7 +24,24 @@ interface ElevationProfileChartProps {
   days?: { fromM: number; toM: number }[];
 }
 
-/** A trip's days drawn behind the profile: alternate days shaded, and a numbered line at each night's stop. */
+/** Night numbers are drawn at least this far apart, so they never run into each other. */
+const LEAST_PX_BETWEEN_NIGHT_LABELS = 24;
+const NIGHTS_PER_LABEL_CHOICES = [1, 2, 5, 10, 20, 50, 100];
+
+/** How many nights go to each label (and each shaded band) for the days to be told apart at this width. */
+function nightsPerLabel(dayCount: number, plotWidthPx: number): number {
+  const pxPerDay = plotWidthPx / Math.max(1, dayCount);
+  return (
+    NIGHTS_PER_LABEL_CHOICES.find((nights) => nights * pxPerDay >= LEAST_PX_BETWEEN_NIGHT_LABELS) ??
+    NIGHTS_PER_LABEL_CHOICES.at(-1)!
+  );
+}
+
+/**
+ * A trip's days drawn behind the profile: days shaded alternately, and a numbered line at each night's stop. On a trip
+ * with more days than fit (a long trail), only every 2nd, 5th, 10th… night is numbered, and the bands shade that many
+ * days at a time.
+ */
 function DayBands({
   days,
   scale,
@@ -34,15 +51,17 @@ function DayBands({
   scale: ChartScale;
   baseline: number;
 }) {
+  const step = nightsPerLabel(days.length, scale.x(scale.totalM) - scale.x(0));
   return (
     <g data-testid="elevation-profile-days">
       {days.map(({ fromM, toM }, index) => {
         const left = scale.x(Math.min(fromM, toM));
         const right = scale.x(Math.max(fromM, toM));
-        const isLastDay = index === days.length - 1;
+        const night = index + 1;
+        const isLabelled = night % step === 0 && index !== days.length - 1;
         return (
           <g key={`${fromM}-${toM}`}>
-            {index % 2 === 1 && (
+            {Math.floor(index / step) % 2 === 1 && (
               <rect
                 x={left}
                 y={PLOT_INSET.top}
@@ -51,7 +70,7 @@ function DayBands({
                 className="fill-stone-200/60"
               />
             )}
-            {!isLastDay && (
+            {isLabelled && (
               <>
                 <line
                   x1={scale.x(toM)}
@@ -67,7 +86,7 @@ function DayBands({
                   textAnchor="middle"
                   className="fill-stone-900 text-[10px] font-semibold"
                 >
-                  {index + 1}
+                  {night}
                 </text>
               </>
             )}
