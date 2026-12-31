@@ -83,9 +83,9 @@ describe("route page", () => {
     const multiDay = (await fetchRoutePage("south-downs-way")).html;
     const dayWalk = (await fetchRoutePage("west-highland-way-milngavie-to-drymen")).html;
 
-    expect(await textsOf(multiDay, "article > div.flex a")).toEqual(["Plan a trip", "GPX"]);
+    expect(await textsOf(multiDay, '[aria-label="Next step"] a')).toEqual(["Plan a trip", "GPX"]);
     expect(await attributeOf(multiDay, 'a[aria-label="Download GPX"]', "href")).toBe("/api/routes/south-downs-way/gpx");
-    expect(await textsOf(dayWalk, "article > div.flex a")).toEqual(["Download GPX"]);
+    expect(await textsOf(dayWalk, '[aria-label="Next step"] a')).toEqual(["Download GPX"]);
   });
 
   it("folds everything after the elevation profile away, closed, saying how many stages and alternatives", async () => {

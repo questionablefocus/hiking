@@ -42,14 +42,14 @@ describe("thru-hikes", () => {
     const text = await routeStatsText(CREST.slug);
 
     expect(text).toContain("Thru-hike");
-    expect(text).toContain("about 5 months");
+    expect(text).toContain("Thru-hike 5 months");
     expect(text).toContain("138 walking days and 19 rest days");
   });
 
   it("take longer where the trail's own time factor says its tread is slow, like the Appalachian Trail's", async () => {
     const text = await routeStatsText(ROCKY.slug);
 
-    expect(text).toContain("about 5½ months");
+    expect(text).toContain("Thru-hike 5½ months");
     expect(text).toContain("144 walking days and 20 rest days");
   });
 

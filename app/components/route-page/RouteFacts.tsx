@@ -1,7 +1,7 @@
 import { type DistanceUnits, useDistanceUnits } from "~/lib/distance-units";
-import { formatDistance, formatHeight, formatMonths, formatWalkingTime } from "~/lib/format";
+import { formatDistance, formatHeight, formatMonthsShort, formatWalkingTime } from "~/lib/format";
 import type { RouteDetail } from "~/lib/route-data";
-import { isMultiDay, isThruHike, recommendedDays, thruHikeOf } from "~/lib/walking-time";
+import { type WalkingEffort, walkingEffortOf } from "~/lib/walking-time";
 
 /** Official distances within this share of ours are treated as the same and not shown separately. */
 const SAME_DISTANCE_TOLERANCE = 0.005;
@@ -18,39 +18,42 @@ function officialDistanceDiffers(route: RouteDetail): route is RouteDetail & { d
   );
 }
 
-/** How long the route takes, in a word or two: days, a thru-hike's months, or a day walk's hours. */
-function timeFact(route: RouteDetail): Fact {
-  if (route.walkingSeconds === null) return { label: "Walking time", value: "Unknown" };
-  if (isThruHike(route.walkingSeconds)) {
-    return {
-      label: "Thru-hike",
-      value: formatMonths(thruHikeOf(route.walkingSeconds, route.thruHikeTimeFactor).months),
-    };
-  }
-  if (isMultiDay(route.walkingSeconds)) return { label: "Days", value: `${recommendedDays(route.walkingSeconds)}` };
-  // "About" is in the fold below: the cell is narrow on a phone.
-  return { label: "Walking time", value: formatWalkingTime(route.walkingSeconds) };
+function effortOf(route: RouteDetail): WalkingEffort | null {
+  return route.walkingSeconds === null ? null : walkingEffortOf(route.walkingSeconds, route.thruHikeTimeFactor);
 }
 
-/** The rest of the time: how it's worked out, in a sentence or two. */
-function timeDetails(route: RouteDetail, units: DistanceUnits): Fact[] {
-  if (route.walkingSeconds === null) return [];
-  const walking = `about ${formatWalkingTime(route.walkingSeconds)}`;
-  if (isThruHike(route.walkingSeconds)) {
-    const { walkingDays, restDays } = thruHikeOf(route.walkingSeconds, route.thruHikeTimeFactor);
-    return [
-      { label: "As a thru-hike", value: `${walkingDays} walking days and ${restDays} rest days` },
-      { label: "Walking time", value: walking },
-    ];
+/**
+ * How long the route takes: in a word or two for the key facts (the cells are narrow on a phone), and then how that's
+ * worked out, for "More about the route".
+ */
+function timeFacts(
+  effort: WalkingEffort | null,
+  route: RouteDetail,
+  units: DistanceUnits,
+): { key: Fact; more: Fact[] } {
+  if (effort === null) return { key: { label: "Walking time", value: "Unknown" }, more: [] };
+  const walking = { label: "Walking time", value: `about ${formatWalkingTime(effort.walkingSeconds)}` };
+  switch (effort.kind) {
+    case "thru-hike": {
+      const { walkingDays, restDays, months } = effort.thruHike;
+      return {
+        key: { label: "Thru-hike", value: formatMonthsShort(months) },
+        more: [{ label: "As a thru-hike", value: `${walkingDays} walking days and ${restDays} rest days` }, walking],
+      };
+    }
+    case "multi-day": {
+      const aDay = formatDistance(route.distanceM / effort.days, units);
+      return {
+        key: { label: "Days", value: `${effort.days}` },
+        more: [{ label: "Recommended", value: `${effort.days} days, about ${aDay} a day` }, walking],
+      };
+    }
+    case "day":
+      return {
+        key: { label: "Walking time", value: formatWalkingTime(effort.walkingSeconds) },
+        more: [{ ...walking, value: `${walking.value}, without breaks` }],
+      };
   }
-  if (isMultiDay(route.walkingSeconds)) {
-    const days = recommendedDays(route.walkingSeconds);
-    return [
-      { label: "Recommended", value: `${days} days, about ${formatDistance(route.distanceM / days, units)} a day` },
-      { label: "Walking time", value: walking },
-    ];
-  }
-  return [{ label: "Walking time", value: `${walking}, without breaks` }];
 }
 
 /** The three facts that matter most, at the top of the page: distance, how long it takes, and the climb. */
@@ -58,7 +61,7 @@ export function RouteKeyFacts({ route }: { route: RouteDetail }) {
   const [units] = useDistanceUnits();
   const facts: Fact[] = [
     { label: "Distance", value: formatDistance(route.distanceM, units) },
-    timeFact(route),
+    timeFacts(effortOf(route), route, units).key,
     { label: "Ascent", value: route.ascentM === null ? "Unknown" : formatHeight(route.ascentM, units) },
   ];
   return (
@@ -83,7 +86,7 @@ export function RouteMoreFacts({ route }: { route: RouteDetail }) {
     ...(officialDistanceDiffers(route)
       ? [{ label: "Official distance", value: formatDistance(route.distanceOfficialM, units) }]
       : []),
-    ...timeDetails(route, units),
+    ...timeFacts(effortOf(route), route, units).more,
     { label: "Descent", value: height(route.descentM) },
     { label: "Highest point", value: height(route.maxEleM) },
     { label: "Lowest point", value: height(route.minEleM) },

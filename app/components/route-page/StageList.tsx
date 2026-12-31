@@ -6,12 +6,11 @@ function sectionCount(count: number): string {
 }
 
 /**
- * A route's stages in walking order. A stage with sections inside it (smaller routes of its own, such as the
+ * A route's stages in walking order, under their fold's title (FoldedRouteSection), which `title` names the list
+ * after. A stage with sections inside it (smaller routes of its own, such as the
  * Three Choirs Way's sections within its three legs) shows them behind a disclosure, so the list stays one level.
  */
-/** Under its fold's title (FoldedRouteSection), which `title` names the list after. */
 export function StageList({ title, stages }: { title: string; stages: StageSummary[] }) {
-  if (stages.length === 0) return null;
   return (
     <section className="-mx-4">
       <ul aria-label={title} className="divide-y divide-stone-200">

@@ -6,27 +6,27 @@ import { HikingMap } from "~/components/HikingMap";
 import { MAP_PAGE_BODY_CLASS_NAME, MAP_PAGE_CLASS_NAME, MAP_PANE_CLASS_NAME } from "~/components/map-page-layout";
 import { DataFreshness } from "~/components/route-page/DataFreshness";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
-import { isBreakdownWorthShowing, LengthShareBreakdown } from "~/components/route-page/LengthShareBreakdown";
+import { FoldedRouteSection } from "~/components/route-page/FoldedRouteSection";
+import { LengthShareBreakdown, shownBreakdownRows } from "~/components/route-page/LengthShareBreakdown";
 import { PlacesAlongRouteSection } from "~/components/route-page/PlacesAlongRoute";
 import { RouteActions } from "~/components/route-page/RouteActions";
+import { RouteKeyFacts, RouteMoreFacts } from "~/components/route-page/RouteFacts";
 import { RouteLinks } from "~/components/route-page/RouteLinks";
-import { FoldedRouteSection } from "~/components/route-page/RouteSection";
-import { RouteKeyFacts, RouteMoreFacts } from "~/components/route-page/RouteStats";
 import { StageList } from "~/components/route-page/StageList";
-import { RouteList, type WalkingEstimate } from "~/components/RouteList";
+import { RouteList } from "~/components/RouteList";
 import { RoutePanel } from "~/components/RoutePanel";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { formatDistance, formatHeight, formatMonths, formatWalkingTime } from "~/lib/format";
 import { latestImportRunForRoute } from "~/lib/import-runs.server";
 import { difficultyLabel, surfaceLabel } from "~/lib/osm-tag-labels";
 import { placesStretchesOf } from "~/lib/places-stretches";
-import type { ParentLink, RouteDetail, RouteSummary } from "~/lib/route-data";
+import type { ParentLink, RouteDetail } from "~/lib/route-data";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { findRouteBySlug } from "~/lib/routes.server";
 import { usePlacesAlongRoute } from "~/lib/use-places-along-route";
 import { useRouteLines } from "~/lib/use-route-lines";
 import { type RouteProfile, useRouteProfile } from "~/lib/use-route-profile";
-import { isMultiDay, isThruHike, recommendedDays, thruHikeOf } from "~/lib/walking-time";
+import { walkingEffortOf } from "~/lib/walking-time";
 
 import type { Route } from "./+types/route";
 
@@ -54,10 +54,9 @@ export function headers({ loaderHeaders }: Route.HeadersArgs): Headers {
 
 function walkingSummary(walkingSeconds: number, thruHikeTimeFactor?: number): string {
   const hours = `about ${formatWalkingTime(walkingSeconds)} of walking`;
-  if (isThruHike(walkingSeconds)) {
-    return `${formatMonths(thruHikeOf(walkingSeconds, thruHikeTimeFactor).months)} as a thru-hike (${hours})`;
-  }
-  return isMultiDay(walkingSeconds) ? `${recommendedDays(walkingSeconds)} days (${hours})` : hours;
+  const effort = walkingEffortOf(walkingSeconds, thruHikeTimeFactor);
+  if (effort.kind === "thru-hike") return `${formatMonths(effort.thruHike.months)} as a thru-hike (${hours})`;
+  return effort.kind === "multi-day" ? `${effort.days} days (${hours})` : hours;
 }
 
 /** One sentence for search results and link previews, in kilometres (the server doesn't know the reader's units). */
@@ -130,23 +129,6 @@ function RouteHeading({ route }: { route: RouteDetail }) {
   );
 }
 
-function ChildRoutes({
-  title,
-  routes,
-  walkingEstimate,
-}: {
-  title: string;
-  routes: RouteSummary[];
-  walkingEstimate: WalkingEstimate;
-}) {
-  if (routes.length === 0) return null;
-  return (
-    <section className="-mx-4">
-      <RouteList routes={routes} label={title} walkingEstimate={walkingEstimate} />
-    </section>
-  );
-}
-
 function ElevationProfileSection({
   routeProfile,
   highlightDistanceM,
@@ -174,7 +156,7 @@ function ElevationProfileSection({
 
 /** Whether the route has a difficulty or surface breakdown worth showing. */
 function hasTerrainBreakdown(route: RouteDetail): boolean {
-  return isBreakdownWorthShowing(route.sacScaleShare) || isBreakdownWorthShowing(route.surfaceShare);
+  return shownBreakdownRows(route.sacScaleShare).length > 0 || shownBreakdownRows(route.surfaceShare).length > 0;
 }
 
 export default function RoutePage() {
@@ -202,7 +184,8 @@ export default function RoutePage() {
       <AppHeader />
       <div className={MAP_PAGE_BODY_CLASS_NAME}>
         <RoutePanel initialSheetPosition="half">
-          <article className="space-y-5 p-4">
+          {/* Keyed by route, so moving to another route (a stage, say) starts with its folds closed. */}
+          <article key={route.slug} className="space-y-5 p-4">
             <RouteHeading route={route} />
             <RouteKeyFacts route={route} />
             <RouteActions route={route} />
@@ -230,7 +213,9 @@ export default function RoutePage() {
               )}
               {route.variants.length > 0 && (
                 <FoldedRouteSection title="Alternatives and links" count={route.variants.length}>
-                  <ChildRoutes title="Alternatives and links" routes={route.variants} walkingEstimate="days-or-hours" />
+                  <div className="-mx-4">
+                    <RouteList routes={route.variants} label="Alternatives and links" walkingEstimate="days-or-hours" />
+                  </div>
                 </FoldedRouteSection>
               )}
             </div>

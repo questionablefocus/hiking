@@ -124,3 +124,32 @@ test("a day walk's one next step is its GPX download; a multi-day route's is pla
 
   await expect(page).toHaveURL(/\/routes\/south-downs-way\/plan$/);
 });
+
+test("printing a route page prints what's in its folds", async ({ page }) => {
+  await page.goto("/routes/west-highland-way");
+  const stages = page.getByRole("list", { name: "Stages" });
+  await expect(stages).toBeHidden();
+
+  await page.emulateMedia({ media: "print" });
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  await expect(stages).toBeVisible();
+  await expect(page.getByLabel("More route stats")).toBeVisible();
+
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await page.emulateMedia({ media: "screen" });
+  await expect(stages).toBeHidden();
+});
+
+test("moving to another route starts with its folds closed", async ({ page }) => {
+  await page.goto("/routes/west-highland-way");
+  await openFold(page, "Stages");
+  await openFold(page, "More about the route");
+
+  await page
+    .getByRole("list", { name: "Stages" })
+    .getByRole("link", { name: /Milngavie to Drymen/ })
+    .click();
+
+  await expect(page.getByText("Part of West Highland Way")).toBeVisible();
+  await expect(page.getByLabel("More route stats")).toBeHidden();
+});
