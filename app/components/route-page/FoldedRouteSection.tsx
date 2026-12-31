@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
 
+import type { RouteSection } from "~/lib/route-sections";
+
 /**
  * Opens a fold for printing, so the paper has what's inside it, and closes it again afterwards if it was closed.
  * Browsers print a closed `<details>` closed.
@@ -30,10 +32,21 @@ function useOpenForPrinting() {
  * A part of the route page folded away behind its title, so the page stays short: closed until someone opens it,
  * and open on paper. `count` says how many things are inside without opening it.
  */
-export function FoldedRouteSection({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
+export function FoldedRouteSection({
+  title,
+  count,
+  section,
+  children,
+}: {
+  title: string;
+  count?: number;
+  /** Which section it is, for someone who hides it in settings; always shown if not given. */
+  section?: RouteSection;
+  children: ReactNode;
+}) {
   const foldRef = useOpenForPrinting();
   return (
-    <details ref={foldRef} className="group -mx-4 border-t border-stone-200 px-4">
+    <details ref={foldRef} data-route-section={section} className="group -mx-4 border-t border-stone-200 px-4">
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 focus-visible:outline-2 focus-visible:outline-accent-600 [&::-webkit-details-marker]:hidden">
         <h3 className="font-semibold text-stone-900">{title}</h3>
         <span className="flex items-center gap-2 text-sm text-stone-600">

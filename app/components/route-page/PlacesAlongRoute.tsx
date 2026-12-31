@@ -266,7 +266,7 @@ export function PlacesAlongRouteSection({
   const [units] = useDistanceUnits();
 
   return (
-    <section aria-label="Places along the route" className="space-y-3">
+    <section aria-label="Places along the route" data-route-section="places" className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-semibold text-stone-900">Places along the route</h3>
         {state.chosenCategories.length > 0 && (

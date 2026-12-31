@@ -173,6 +173,25 @@ describe("settings", () => {
     ]);
   });
 
+  it("hides the route page sections a signed-in person switched off, from the server's page on", async () => {
+    const ada = await signIn({ email: "ada.sections@example.com" });
+
+    await keepSettings(ada.jar, { hiddenRouteSections: ["stages", "terrain", "lunch"] });
+
+    const signedIn = await (await fetchAs(ada.jar, "/routes/west-highland-way")).text();
+    const signedOut = await (await fetchAs(new CookieJar(), "/routes/west-highland-way")).text();
+    expect(await attributesOf(signedIn, "html", "data-hide-route-sections")).toEqual(["terrain stages"]);
+    expect(await attributesOf(signedIn, '[data-route-section="stages"]', "data-route-section")).toEqual(["stages"]);
+    // Signed out, the page is everyone's: the device's choice is applied by the browser, before the page is drawn.
+    expect(await attributesOf(signedOut, "html", "data-hide-route-sections")).toEqual([null]);
+    expect(signedOut).toContain('localStorage.getItem("hiking:settings")');
+
+    const settingsPage = await (await fetchAs(ada.jar, "/settings")).text();
+    const sections = await textsOf(settingsPage, '[aria-labelledby="route-sections-setting"] label');
+    const shown = await attributesOf(settingsPage, '[aria-labelledby="route-sections-setting"] input', "checked");
+    expect(sections.filter((_, index) => shown[index] === null)).toEqual(["Difficulty and surface", "Stages"]);
+  });
+
   it("says where settings are kept", async () => {
     const ada = await signIn({ email: "ada.where@example.com" });
 

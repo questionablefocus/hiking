@@ -1,7 +1,7 @@
 import { type ChosenSettings, settingsIn, settingsInJson } from "./settings";
 
 /** The settings chosen on this device, as one JSON object in the same shape as an account's. */
-const STORAGE_KEY = "hiking:settings";
+export const DEVICE_SETTINGS_KEY = "hiking:settings";
 /** Where distance units were kept before the settings page (A11): still read, so an earlier choice carries over. */
 const EARLIER_UNITS_KEY = "hiking:distance-units";
 
@@ -21,7 +21,7 @@ function stored(key: string): string | null {
 
 /** This device's settings: the same object until they change, as React's useSyncExternalStore needs. */
 export function readDeviceSettings(): ChosenSettings {
-  const settingsJson = stored(STORAGE_KEY);
+  const settingsJson = stored(DEVICE_SETTINGS_KEY);
   const earlierUnits = stored(EARLIER_UNITS_KEY);
   const source = JSON.stringify([settingsJson, earlierUnits, unstorableChanges]);
   if (latestRead?.source !== source) {
@@ -50,7 +50,7 @@ export function subscribeToDeviceSettings(onChange: () => void): () => void {
 export function changeDeviceSettings(change: ChosenSettings) {
   const next = { ...readDeviceSettings(), ...change };
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    window.localStorage.setItem(DEVICE_SETTINGS_KEY, JSON.stringify(next));
   } catch {
     unstorableChanges = { ...unstorableChanges, ...change };
   }

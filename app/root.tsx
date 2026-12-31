@@ -1,13 +1,26 @@
 import { addSessionCookies } from "@questionablefocus/auth-client/cookies";
-import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData } from "react-router";
+import { useEffect } from "react";
+import {
+  isRouteErrorResponse,
+  Links,
+  Meta,
+  Outlet,
+  Scripts,
+  ScrollRestoration,
+  useLoaderData,
+  useRouteLoaderData,
+} from "react-router";
 
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import { accountOf } from "~/lib/account";
 import { settingsFor } from "~/lib/account-preferences.server";
 import { authClient } from "~/lib/auth.server";
 import { requestedBasemap } from "~/lib/basemap.server";
+import { DEVICE_SETTINGS_KEY } from "~/lib/device-settings";
+import { HIDDEN_ROUTE_SECTIONS_ATTRIBUTE, hiddenRouteSectionsScript } from "~/lib/route-sections";
 import { sessionContext } from "~/lib/session-context";
-import { SettingsProvider } from "~/lib/use-settings";
+import type { ChosenSettings } from "~/lib/settings";
+import { SettingsProvider, useSettings } from "~/lib/use-settings";
 
 import type { Route } from "./+types/root";
 
@@ -53,11 +66,25 @@ export function shouldRevalidate() {
   return false;
 }
 
+/**
+ * A signed-in person's hidden route sections, rendered on `<html>` by the server (their pages skip the page cache), when
+ * their account has chosen some; otherwise the device's are set before the page is drawn (hiddenRouteSectionsScript).
+ */
+function hiddenRouteSectionsAttribute(settings: ChosenSettings | null | undefined) {
+  const hidden = settings?.hiddenRouteSections;
+  return hidden === undefined ? {} : { [HIDDEN_ROUTE_SECTIONS_ATTRIBUTE]: hidden.join(" ") };
+}
+
 export function Layout({ children }: { children: React.ReactNode }) {
+  // Error pages render without the root loader's data.
+  const settings = useRouteLoaderData<typeof loader>("root")?.settings;
   return (
-    <html lang="en-GB">
+    // The head script may set the hidden sections before hydration: that's expected, not a mismatch.
+    <html lang="en-GB" suppressHydrationWarning {...hiddenRouteSectionsAttribute(settings)}>
       <head>
         <meta charSet="utf-8" />
+        {/* oxlint-disable-next-line react/no-danger -- our own fixed script, with no input from anyone */}
+        <script dangerouslySetInnerHTML={{ __html: hiddenRouteSectionsScript(DEVICE_SETTINGS_KEY) }} />
         {/* On Android the on-screen keyboard shrinks the page, and so the screen-high map page and its sheet, instead of
             covering it, so the field being typed in stays in view above the keyboard. */}
         <meta
@@ -77,10 +104,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Keeps the hidden route sections on `<html>` up to date as settings change during the visit. */
+function HiddenRouteSectionsKeptUpToDate() {
+  const [{ hiddenRouteSections }] = useSettings();
+  useEffect(() => {
+    document.documentElement.setAttribute(HIDDEN_ROUTE_SECTIONS_ATTRIBUTE, hiddenRouteSections.join(" "));
+  }, [hiddenRouteSections]);
+  return null;
+}
+
 export default function App() {
   const { settings } = useLoaderData<typeof loader>();
   return (
     <SettingsProvider fromServer={settings}>
+      <HiddenRouteSectionsKeptUpToDate />
       <Outlet />
     </SettingsProvider>
   );
