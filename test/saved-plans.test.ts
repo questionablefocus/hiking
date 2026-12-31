@@ -6,6 +6,11 @@ import type { SavePlanRequest } from "~/lib/saved-plan";
 import { evenDays, nightKmsOf, type StarredPlace, starredPlaceFrom, type TripInputs } from "~/lib/trip-plan";
 
 import seedRoutes from "../fixtures/seed/routes/routes.json";
+import { settingsForEveryTest } from "./support/site";
+
+// Saving as anyone, after a Turnstile check, as production does until signing in goes live (PLAN A9). With signing in
+// on, only a signed-in person can save: test/sign-in-to-plan.test.ts.
+settingsForEveryTest({ AUTH_ISSUER: "" });
 
 const TOKEN_THAT_PASSES = "a-human";
 const southDownsWay = seedRoutes.find((route) => route.slug === "south-downs-way")!;

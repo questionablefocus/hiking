@@ -8,6 +8,7 @@ import { TripExports } from "~/components/planner/TripExports";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
 import { TextLink } from "~/components/TextLink";
 import { TextPage } from "~/components/TextPage";
+import { signInPath, useAccount } from "~/lib/account";
 import { SAVED_PLAN_CACHE_CONTROL } from "~/lib/cache-control";
 import { useDistanceUnits } from "~/lib/distance-units";
 import { formatDate, formatDistance } from "~/lib/format";
@@ -155,8 +156,12 @@ function DeletePlan() {
   );
 }
 
-/** Where the plan stands for a signed-in person: in their My plans (and theirs to delete), or theirs to copy. */
-function MyPlansStatus({ viewer }: { viewer: Viewer }) {
+/**
+ * Where the plan stands for a signed-in person: in their My plans (and theirs to delete), or theirs to copy. Someone
+ * signed out is asked to sign in to copy it, where signing in is on.
+ */
+function MyPlansStatus({ viewer, planPath }: { viewer: Viewer; planPath: string }) {
+  const account = useAccount();
   if (viewer === "owner") {
     return (
       <div className="space-y-2 print:hidden">
@@ -175,6 +180,15 @@ function MyPlansStatus({ viewer }: { viewer: Viewer }) {
           Save a copy to My plans
         </button>
       </Form>
+    );
+  }
+  if (account.canSignIn) {
+    return (
+      <div className="flex print:hidden">
+        <Link to={signInPath(planPath)} reloadDocument className={SECONDARY_BUTTON_CLASS_NAME}>
+          Sign in to save a copy
+        </Link>
+      </div>
     );
   }
   return null;
@@ -258,7 +272,7 @@ export default function SavedPlan() {
           Edit a copy
         </Link>
       </div>
-      <MyPlansStatus viewer={viewer} />
+      <MyPlansStatus viewer={viewer} planPath={`/plans/${id}`} />
       <PlanSummary days={days} starred={starred} />
       {routeProfile && locator && dayStats && (
         <TripExports

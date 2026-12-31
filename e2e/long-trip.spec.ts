@@ -1,5 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { signInAsNewAccount } from "./support/accounts.ts";
+
+test.beforeEach(async ({ page }) => {
+  await signInAsNewAccount(page);
+});
+
 /** A made-up route as long as the Pacific Crest Trail (4,265 km), loaded locally by `pnpm db:seed:local`. */
 const LONG_ROUTE_PLANNER = "/routes/long-test-trail/plan";
 const WALKING_DAYS = 150;

@@ -125,7 +125,7 @@ Index `import_runs_dataset_finished_at (dataset, finished_at)`. The latest compl
 
 ### `plans`
 
-Saved trip plans from the multi-day planner (`/routes/<slug>/plan`), shared by link at `/plans/<id>`. A plan saved while signed in belongs to that account ("My plans"); one saved while signed out belongs to nobody. Editing a shared plan saves a new one, so rows are never updated, but an owner can delete theirs. Written by `POST /api/plans`, which needs a Cloudflare Turnstile token and allows 10 saves a minute from one IP address, and by "Save a copy to My plans" (`POST /plans/<id>`), which copies a row to the signed-in account (10 a minute per account). Migrations: [`0006_plans.sql`](../migrations/core/0006_plans.sql) and [`0009_plan_owners.sql`](../migrations/core/0009_plan_owners.sql).
+Saved trip plans from the multi-day planner (`/routes/<slug>/plan`), shared by link at `/plans/<id>`. A plan saved while signed in belongs to that account ("My plans"); one saved while signed out belongs to nobody. Editing a shared plan saves a new one, so rows are never updated, but an owner can delete theirs. Written by `POST /api/plans`, which, where signing in is on, takes saves only from a signed-in person (10 a minute per account), and where it's off (production until go-live), from anyone with a Cloudflare Turnstile token (10 a minute from one IP address), and by "Save a copy to My plans" (`POST /plans/<id>`), which copies a row to the signed-in account (10 a minute per account). Migrations: [`0006_plans.sql`](../migrations/core/0006_plans.sql) and [`0009_plan_owners.sql`](../migrations/core/0009_plan_owners.sql).
 
 | Column | Type | Meaning |
 |---|---|---|

@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { afterAll, beforeAll } from "vitest";
 
 import wranglerConfig from "../../wrangler.jsonc?raw";
 
@@ -19,4 +20,16 @@ export async function withSettings<T>(settings: Partial<Record<keyof Env, string
   } finally {
     Object.assign(env, before);
   }
+}
+
+/** Runs every test in the file (or `describe` block) with some Worker settings changed, as if deployed with them. */
+export function settingsForEveryTest(settings: Partial<Record<keyof Env, string>>): void {
+  let before: Record<string, unknown> = {};
+  beforeAll(() => {
+    before = Object.fromEntries(Object.keys(settings).map((name) => [name, env[name as keyof Env]]));
+    Object.assign(env, settings);
+  });
+  afterAll(() => {
+    Object.assign(env, before);
+  });
 }

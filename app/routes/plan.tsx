@@ -14,6 +14,7 @@ import type { RouteDetail } from "~/lib/route-data";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { findRouteBySlug } from "~/lib/routes.server";
 import { findStoredPlan } from "~/lib/saved-plans.server";
+import { requireSignInToPlan } from "~/lib/sign-in-to-plan.server";
 import { plannedTripGpx } from "~/lib/trip-gpx";
 import { tripOverlayOfDays } from "~/lib/trip-overlay";
 import { profileBandsOf, tripTitle } from "~/lib/trip-summary";
@@ -45,9 +46,10 @@ function plannerHeaders(startingPlan: PlanToStartFrom | null): HeadersInit {
   return { "Cache-Control": SAVED_PLAN_CACHE_CONTROL, [SHOWS_PLAN_HEADER]: startingPlan.id };
 }
 
-export async function loader({ params, request }: Route.LoaderArgs) {
+export async function loader({ params, request, context }: Route.LoaderArgs) {
   const route = await findRouteBySlug(params.slug);
   if (!route) throw (await redirectFromOldSlug(request, params.slug)) ?? data(null, { status: 404 });
+  await requireSignInToPlan(request, context);
   const startingPlan = await startingPlanFrom(request, route.id);
   return data(
     {

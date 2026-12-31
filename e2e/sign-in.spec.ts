@@ -29,3 +29,15 @@ test("signing out of all apps comes back to the home page, signed out", async ({
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("banner").getByRole("link", { name: "Sign in" })).toBeVisible();
 });
+
+test("planning a trip asks someone signed out to sign in first, then opens the planner", async ({ page }) => {
+  await page.goto("/routes/south-downs-way");
+  await expect(page.getByRole("banner").getByRole("link", { name: "Sign in" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Plan a trip" }).click();
+
+  // The fake sign-in signs its Test Person in at once, and comes back to the planner.
+  await expect(page).toHaveURL(/\/routes\/south-downs-way\/plan$/);
+  await expect(accountMenu(page)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Itinerary" })).toBeVisible({ timeout: 20_000 });
+});

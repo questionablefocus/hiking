@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import { signInAsNewAccount } from "./support/accounts.ts";
+
 /** A published book of three seed routes, loaded locally by `pnpm db:seed:local`. */
 const TEST_BOOK_PATH = "/books/test-three-national-trails";
 
@@ -105,7 +107,9 @@ async function expectSheetOnScreenBelowMapCredits(page: Page) {
   );
 }
 
+/** Opens the planner, signed in, as planning needs. */
 async function openPlanner(page: Page) {
+  await signInAsNewAccount(page);
   await page.goto("/routes/south-downs-way/plan");
   await expect(itinerary(page)).toBeVisible({ timeout: 20_000 });
 }
@@ -261,14 +265,14 @@ test.describe("on desktop", () => {
   });
 });
 
-for (const [pageName, path] of [
-  ["home page", "/"],
-  ["route page", "/routes/south-downs-way"],
-  ["planner", "/routes/south-downs-way/plan"],
-  ["route book", TEST_BOOK_PATH],
-]) {
+for (const [pageName, open] of [
+  ["home page", (page: Page) => page.goto("/")],
+  ["route page", (page: Page) => page.goto("/routes/south-downs-way")],
+  ["planner", openPlanner],
+  ["route book", (page: Page) => page.goto(TEST_BOOK_PATH)],
+] as const) {
   test(`nothing inside the ${pageName} can make the page itself scroll`, async ({ page }) => {
-    await page.goto(path);
+    await open(page);
     await routePanel(page).evaluate((panel) => {
       const strayContent = document.createElement("div");
       strayContent.style.cssText = "position: absolute; top: 5000px; width: 1px; height: 1px;";

@@ -2,7 +2,12 @@ import { readFile } from "node:fs/promises";
 
 import { expect, type Page, test } from "@playwright/test";
 
+import { signInAsNewAccount } from "./support/accounts.ts";
 import { chooseDistanceUnits } from "./support/settings.ts";
+
+test.beforeEach(async ({ page }) => {
+  await signInAsNewAccount(page);
+});
 
 function itinerary(page: Page) {
   return page.getByRole("region", { name: "Itinerary" });

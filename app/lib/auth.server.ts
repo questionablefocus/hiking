@@ -63,3 +63,8 @@ export async function requireAuthClient(): Promise<AuthClient> {
   if (!client) throw new Response("Signing in isn't available here", { status: 503 });
   return client;
 }
+
+/** Whether signing in is on here: set up, and set up rightly. Where it's off, no page needs an account. */
+export async function isSignInOn(): Promise<boolean> {
+  return (await authClient()) !== null;
+}
