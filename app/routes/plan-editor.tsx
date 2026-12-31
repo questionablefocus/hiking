@@ -2,8 +2,10 @@ import { useMemo } from "react";
 import { data, redirect, useLoaderData, useNavigate } from "react-router";
 
 import { TripPlanner } from "~/components/planner/TripPlanner";
+import { PlanLabel } from "~/components/plans/PlanLabel";
 import { signInPath } from "~/lib/account";
 import { useDistanceUnits } from "~/lib/distance-units";
+import { type PlanPeople, type Viewer, viewerOf } from "~/lib/plan-viewer";
 import { findRouteById } from "~/lib/routes.server";
 import { findStoredPlan } from "~/lib/saved-plans.server";
 import { requireSignInToPlan } from "~/lib/sign-in-to-plan.server";
@@ -14,14 +16,16 @@ import type { TripPlanState } from "~/lib/use-trip-plan";
 import type { Route } from "./+types/plan-editor";
 
 /**
- * Editing a saved plan at its own link (PLAN A10b): only its owner, signed in. Anyone else is shown the plan's page,
- * where they can save a copy. Where signing in is off, no plan has anyone who can edit it.
+ * Editing a saved plan at its own link (PLAN A10b): its owner and the people they invited (A10c), signed in. Anyone
+ * else is shown the plan's page, where they can save a copy. Where signing in is off, no plan has anyone who can edit
+ * it.
  */
 export async function loader({ params, request, context }: Route.LoaderArgs) {
   const session = await requireSignInToPlan(request, context);
-  const stored = session ? await findStoredPlan(params.id) : null;
+  const stored = session ? await findStoredPlan(params.id, session.accountId) : null;
   if (!session || !stored) throw data(null, { status: 404 });
-  if (stored.ownerAccountId !== session.accountId) throw redirect(`/plans/${params.id}`);
+  const viewer = viewerOf(stored, session.accountId);
+  if (viewer !== "owner" && viewer !== "collaborator") throw redirect(`/plans/${params.id}`);
   const route = await findRouteById(stored.plan.route.id);
   if (!route) throw data(null, { status: 404 });
   return data(
@@ -30,6 +34,8 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
       route,
       startingPlan: { inputs: stored.plan.inputs, starred: stored.plan.starred },
       savedAt: stored.updatedAt,
+      viewer,
+      people: { ownerName: stored.ownerName, copiedFrom: stored.copiedFrom },
       pageUrl: new URL(`/plans/${params.id}`, request.url).href,
     },
     { headers: { "Cache-Control": "private, no-store" } },
@@ -82,11 +88,15 @@ function EditorHeading({
   savedAt,
   routeName,
   plan,
+  viewer,
+  people,
 }: {
   planId: string;
   savedAt: string;
   routeName: string;
   plan: TripPlanState;
+  viewer: Viewer;
+  people: PlanPeople;
 }) {
   const [units] = useDistanceUnits();
   const navigate = useNavigate();
@@ -95,6 +105,7 @@ function EditorHeading({
 
   return (
     <>
+      <PlanLabel viewer={viewer} people={people} />
       <h2 className="text-2xl font-bold text-stone-900">{tripTitle(plan.days, routeName)}</h2>
       <p className="text-sm text-stone-700">{formatTripSummary(plan.days, units)}</p>
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
@@ -116,7 +127,7 @@ function EditorHeading({
 }
 
 export default function PlanEditor() {
-  const { id, route, startingPlan, savedAt, pageUrl } = useLoaderData<typeof loader>();
+  const { id, route, startingPlan, savedAt, viewer, people, pageUrl } = useLoaderData<typeof loader>();
   return (
     <TripPlanner
       key={id}
@@ -125,9 +136,19 @@ export default function PlanEditor() {
       pageUrl={pageUrl}
       renderHeading={(plan) =>
         plan ? (
-          <EditorHeading planId={id} savedAt={savedAt} routeName={route.name} plan={plan} />
+          <EditorHeading
+            planId={id}
+            savedAt={savedAt}
+            routeName={route.name}
+            plan={plan}
+            viewer={viewer}
+            people={people}
+          />
         ) : (
-          <h2 className="text-2xl font-bold text-stone-900">Your plan</h2>
+          <>
+            <PlanLabel viewer={viewer} people={people} />
+            <h2 className="text-2xl font-bold text-stone-900">Opening the plan…</h2>
+          </>
         )
       }
     />

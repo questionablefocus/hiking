@@ -628,6 +628,7 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | **Collaborators join by an invite link** the owner shares, not by email (no email service needed). | 2026-12-31 |
 | — | **Live co-editing** for collaborators, with Durable Objects, rather than save-and-warn. | 2026-12-31 |
 | — | **Edited plans save as you go**: the editor saves a plan's days and stars to its own link a couple of seconds after the last change (one row written per save, at most 60 a minute per account), rather than with a Save button. The format (version 2) is unchanged. | 2026-12-31 |
+| — | **Joining a plan asks first**: an invite link opens a page offering "Join and edit" or "Save a copy to My plans instead", so it's clear which is which. At most 50 collaborators a plan. | 2026-12-31 |
 | — | **A settings page** holds km or miles, the place types shown, planner defaults and which route page sections show. | 2026-12-31 |
 | — | **Settings work signed out**, kept on the device; signed in, they're kept with the account and win over the device's. Signed-out pages stay the same for everyone (the page cache); settings apply in the browser. | 2026-12-31 |
 | — | **The route page's layout** (A11b audit): three facts, "Plan a trip" as the one filled button with a small GPX button beside it, and everything else after the elevation profile folded into closed disclosures, on mobile and desktop. Difficulty and surface are folded, not hidden, by default. | 2026-12-31 |

@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 
 import { PLAN_ID } from "./plan-pages.server";
+import type { PlanPerson } from "./plan-people";
 import type { RouteDetail } from "./route-data";
 import { findRouteById } from "./routes.server";
 import {
@@ -14,8 +15,8 @@ import { type DayOutline, dayOutlinesOf } from "./trip-plan";
 
 const PLAN_ID_BYTES = 16;
 
-/** 128 random bits in URL-safe base64: 22 characters, unguessable. */
-function newPlanId(): string {
+/** 128 random bits in URL-safe base64: 22 characters, unguessable. Plan IDs and invite links' secrets. */
+export function newPlanId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(PLAN_ID_BYTES));
   return btoa(String.fromCharCode(...bytes))
     .replaceAll("+", "-")
@@ -24,13 +25,13 @@ function newPlanId(): string {
 }
 
 /**
- * Saves a new plan and returns its ID, belonging to the signed-in person's account if there is one. Its owner can then
- * change it in place (`updatePlan`); a plan saved while signed out never changes.
+ * Saves a new plan and returns its ID, belonging to the signed-in person if there is one. Its owner can then change it
+ * in place (`updatePlan`), and invite others to; a plan saved while signed out never changes.
  */
 export async function savePlan(
   request: SavePlanRequest,
   route: RouteDetail,
-  ownerAccountId: string | null,
+  owner: PlanPerson | null,
 ): Promise<string> {
   const id = newPlanId();
   const now = new Date().toISOString();
@@ -43,10 +44,20 @@ export async function savePlan(
     updatedAt: now,
   };
   await env.CORE_DB.prepare(
-    `INSERT INTO plans (id, route_id, route_slug, version, plan, created_at, updated_at, owner_account_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO plans (id, route_id, route_slug, version, plan, created_at, updated_at, owner_account_id, owner_name)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(id, route.id, route.slug, plan.version, JSON.stringify(plan), now, now, ownerAccountId)
+    .bind(
+      id,
+      route.id,
+      route.slug,
+      plan.version,
+      JSON.stringify(plan),
+      now,
+      now,
+      owner?.accountId ?? null,
+      owner?.name ?? null,
+    )
     .run();
   return id;
 }
@@ -55,46 +66,78 @@ export interface StoredPlan {
   plan: SavedPlan;
   /** The account it belongs to, or null for a plan saved by someone signed out. */
   ownerAccountId: string | null;
+  /** The owner's name, null if they have none (or there's no owner). */
+  ownerName: string | null;
+  /** For a copy of a plan: whose it was ("Your copy of Alex's plan"), null if they had no name. */
+  copiedFrom: { name: string | null } | null;
+  /** Whether the account it was looked up for collaborates on it (was invited to edit it). */
+  isCollaborator: boolean;
   /** When it was last saved (`plans.updated_at`), which names the save a page shows. */
   updatedAt: string;
 }
 
-/**
- * A saved plan and who owns it, if there is one with this ID in the current format. Plans from the first planner
- * aren't shown, and anything that can't be a plan ID isn't looked up.
- */
-export async function findStoredPlan(id: string): Promise<StoredPlan | null> {
-  if (!PLAN_ID.test(id)) return null;
-  const row = await env.CORE_DB.prepare(
-    "SELECT plan, owner_account_id, updated_at FROM plans WHERE id = ? AND version = ?",
-  )
-    .bind(id, PLAN_VERSION)
-    .first<{ plan: string; owner_account_id: string | null; updated_at: string }>();
-  if (!row) return null;
-  return { plan: JSON.parse(row.plan) as SavedPlan, ownerAccountId: row.owner_account_id, updatedAt: row.updated_at };
+interface StoredPlanRow {
+  plan: string;
+  owner_account_id: string | null;
+  owner_name: string | null;
+  copied_from_plan_id: string | null;
+  copied_from_name: string | null;
+  is_collaborator: number;
+  updated_at: string;
 }
 
-/** Who may change a plan: its owner. A plan saved while signed out has none, so nobody can. Binds the account. */
-const EDITABLE_BY_ACCOUNT = "plans.owner_account_id = ?";
+/**
+ * A saved plan, who owns it, and whether `accountId` (the person looking, if signed in) collaborates on it, if there's
+ * a plan with this ID in the current format. Plans from the first planner aren't shown, and anything that can't be a
+ * plan ID isn't looked up. One row read (and one more to look for the collaborator).
+ */
+export async function findStoredPlan(id: string, accountId: string | null = null): Promise<StoredPlan | null> {
+  if (!PLAN_ID.test(id)) return null;
+  const row = await env.CORE_DB.prepare(
+    `SELECT plan, owner_account_id, owner_name, copied_from_plan_id, copied_from_name, updated_at,
+       EXISTS (SELECT 1 FROM plan_collaborators WHERE plan_id = plans.id AND account_id = ?) AS is_collaborator
+     FROM plans WHERE id = ? AND version = ?`,
+  )
+    .bind(accountId ?? "", id, PLAN_VERSION)
+    .first<StoredPlanRow>();
+  if (!row) return null;
+  return {
+    plan: JSON.parse(row.plan) as SavedPlan,
+    ownerAccountId: row.owner_account_id,
+    ownerName: row.owner_name,
+    copiedFrom: row.copied_from_plan_id === null ? null : { name: row.copied_from_name },
+    isCollaborator: row.is_collaborator === 1,
+    updatedAt: row.updated_at,
+  };
+}
+
+/**
+ * Who may change a plan: its owner and the people they invited (PLAN A10c). A plan saved while signed out has neither,
+ * so nobody can. Binds the account twice.
+ */
+const EDITABLE_BY_ACCOUNT = `(plans.owner_account_id = ? OR EXISTS (
+  SELECT 1 FROM plan_collaborators WHERE plan_collaborators.plan_id = plans.id AND plan_collaborators.account_id = ?))`;
 
 /** Why changes to a plan weren't saved (`api.plan.ts` says which to the editor). */
 export type PlanUpdateRefusal = "gone" | "not-editor" | "changed-elsewhere" | "beyond-route";
 
 /**
- * Replaces a plan's days and starred places, keeping its ID (and so its link), route and creation date, if this
- * account may change it, the changes were made to its latest save (`basedOn`), and they stay within its route. Gives
- * when it was saved. One row written, and no other read: D1 changes the plan in its JSON, so the Worker never parses
- * the plan saved before. Only if nothing was saved does it read why.
+ * Replaces a plan's days and starred places, keeping its ID (and so its link), route and creation date, if this person
+ * may change it, the changes were made to its latest save (`basedOn`), and they stay within its route. Gives when it
+ * was saved. One row written, and no other read: D1 changes the plan in its JSON, so the Worker never parses the plan
+ * saved before. Only if nothing was saved does it read why. An owner's save also keeps their name up to date.
  */
 export async function updatePlan(
   id: string,
-  accountId: string,
+  editor: PlanPerson,
   { inputs, starred, basedOn }: PlanChanges,
 ): Promise<{ updatedAt: string } | { refused: PlanUpdateRefusal }> {
+  const { accountId } = editor;
   const now = new Date().toISOString();
   const { meta } = await env.CORE_DB.prepare(
     `UPDATE plans
-     SET plan = json_set(plan, '$.inputs', json(?), '$.starred', json(?), '$.updatedAt', ?), updated_at = ?
+     SET plan = json_set(plan, '$.inputs', json(?), '$.starred', json(?), '$.updatedAt', ?), updated_at = ?,
+       owner_name = CASE WHEN owner_account_id = ? THEN ? ELSE owner_name END
      WHERE id = ? AND version = ? AND ${EDITABLE_BY_ACCOUNT} AND updated_at = ?
        AND ? <= (SELECT distance_m / 1000.0 FROM routes WHERE routes.id = plans.route_id) + ?`,
   )
@@ -103,8 +146,11 @@ export async function updatePlan(
       JSON.stringify(starred),
       now,
       now,
+      accountId,
+      editor.name,
       id,
       PLAN_VERSION,
+      accountId,
       accountId,
       basedOn,
       inputs.toKm,
@@ -122,7 +168,7 @@ async function whyNotUpdated(id: string, accountId: string, basedOn: string): Pr
      FROM plans JOIN routes ON routes.id = plans.route_id
      WHERE plans.id = ? AND plans.version = ?`,
   )
-    .bind(accountId, id, PLAN_VERSION)
+    .bind(accountId, accountId, id, PLAN_VERSION)
     .first<{ canEdit: number | null; updatedAt: string }>();
   if (!row) return "gone";
   if (row.canEdit !== 1) return "not-editor";
@@ -130,19 +176,20 @@ async function whyNotUpdated(id: string, accountId: string, basedOn: string): Pr
 }
 
 /**
- * Copies a plan to an account ("Save a copy to My plans"), as of now, and gives the copy's ID, or null if there's no
- * such plan. The original, and whoever owns it, are untouched.
+ * Copies a plan to someone's account ("Save a copy to My plans"), as of now, noting whose it was, and gives the copy's
+ * ID, or null if there's no such plan. The original, and whoever owns it, are untouched.
  */
-export async function copyPlanTo(id: string, ownerAccountId: string): Promise<string | null> {
+export async function copyPlanTo(id: string, owner: PlanPerson): Promise<string | null> {
   if (!PLAN_ID.test(id)) return null;
   const copyId = newPlanId();
   const now = new Date().toISOString();
   const { meta } = await env.CORE_DB.prepare(
-    `INSERT INTO plans (id, route_id, route_slug, version, plan, created_at, updated_at, owner_account_id)
-     SELECT ?, route_id, route_slug, version, json_set(plan, '$.createdAt', ?, '$.updatedAt', ?), ?, ?, ?
+    `INSERT INTO plans (id, route_id, route_slug, version, plan, created_at, updated_at, owner_account_id, owner_name,
+       copied_from_plan_id, copied_from_name)
+     SELECT ?, route_id, route_slug, version, json_set(plan, '$.createdAt', ?, '$.updatedAt', ?), ?, ?, ?, ?, id, owner_name
      FROM plans WHERE id = ? AND version = ?`,
   )
-    .bind(copyId, now, now, now, now, ownerAccountId, id, PLAN_VERSION)
+    .bind(copyId, now, now, now, now, owner.accountId, owner.name, id, PLAN_VERSION)
     .run();
   return meta.changes === 1 ? copyId : null;
 }

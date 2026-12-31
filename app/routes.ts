@@ -19,6 +19,7 @@ export default [
   route("settings", "routes/settings.tsx"),
   route("plans/:id", "routes/saved-plan.tsx"),
   route("plans/:id/edit", "routes/plan-editor.tsx"),
+  route("plans/:id/join/:token", "routes/plan-join.tsx"),
   route("my-plans", "routes/my-plans.tsx"),
   route("books", "routes/books.tsx"),
   route("books/:slug", "routes/book.tsx"),
