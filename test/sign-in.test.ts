@@ -11,8 +11,8 @@ async function headerOf(jar: CookieJar, path = "/books"): Promise<string> {
   return textOf(await (await fetchAs(jar, path)).text(), "header");
 }
 
-/** As on PR previews: no sign-in origin, even with a client secret carried over to the preview. */
-const AS_ON_PREVIEWS = { AUTH_ISSUER: "" };
+/** As on PR previews, which may still hold a client secret from an earlier deployment. */
+const AS_ON_PREVIEWS = { AUTH_ISSUER: "", HIKING_CLIENT_SECRET: "a-client-secret-a-preview-might-hold-0123456789" };
 
 describe("signing in", () => {
   it("offers a signed-out visitor a sign-in that comes back to the page they were on", async () => {
