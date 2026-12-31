@@ -373,7 +373,7 @@ Steps:
   - labels: "Hostels and albergues" (albergues are plain `tourism=hostel` in OSM), and the bothy category renamed for outside the UK
   - huts for the TMB refuges
 
-**D6. The USA's long trails** *(live 2026-12-30; follow-ups in progress)*
+**D6. The USA's long trails** ✅ *(live 2026-12-30; follow-ups PRs #180–#183)*
 The user's choice for the next country: the big US long-distance trails, starting with the **Pacific Crest Trail**. Default set (amendable, Q37): the Triple Crown — **Pacific Crest Trail** (~4,270 km), **Appalachian Trail** (~3,520 km), **Continental Divide Trail** (~5,000 km) — plus the **John Muir Trail** as a PCT-linked route if it joins cleanly.
 - [x] **Spike** *(PR #149, `data-spike/d6/FINDINGS.md`)*: all four trails join into one line with no gaps (PCT −1.3%, CDT −0.8%, JMT −0.9%, AT −4.0% against official figures). A 5 km places corridor is about 4.7k rows; the first load is about 22k rows over 2–3 days.
 - [x] **Built and live** *(PRs #153, #155, #156, #158–#160, #162, #163, #166, #168, #171, #176–#178)*:
@@ -381,11 +381,13 @@ The user's choice for the next country: the big US long-distance trails, startin
   - places: a 5 km corridor for places to stay, Shelters and water, and 20 km for shops and post offices (9,260 places). The corridor is only an import filter; places store no route IDs. A partial index keeps US lookups off the European rows (a whole-PCT water lookup reads 1,372 rows, not 12k+).
   - long rows are also written as 50 km sections, so a lookup near a night reads only 1–2 of them (under 1 ms CPU)
   - km stays the default unit everywhere
-- [ ] Load the remaining 4,261 US places (the scheduled job, within the daily budget).
-- [ ] Long routes (over ~1,000 km): the route page looks places up a stretch at a time, never the whole route (a whole-PCT lookup took ~220 ms CPU).
-- [ ] Resupply: shops and post offices shown up to 20 km from the trail, with their distance off it.
-- [ ] Slugs: dashes become hyphens ("A–B" → "a-b"); old slugs redirect.
-- [ ] Planner: offer Shelters and Post offices on US routes.
+- [x] All 9,260 US places loaded over two days (37,047 rows written), the second day's 4,261 by a manual run within the daily budget.
+- [x] Long routes (over 1,000 km): the route page looks places up a stage or a 50 km stretch at a time, and a whole-route lookup is refused. Switching a place type on the PCT costs 10–16 ms CPU, not 90–220 ms. *(PR #180)*
+- [x] Resupply: shops and post offices are looked up 20 km from every route, nearest first, with their distance off it. A US lookup reads about 38 rows. *(PR #181)*
+- [x] Slugs: en and em dashes become hyphens ("A–B" → "a-b"). No live slug changed, and all 23 routes in the three books resolve. *(PR #182)*
+- [x] Planner: offers Shelters and Post offices on US routes. *(PR #183; no automated test yet, as the e2e seed has no US route)*
+- [x] Places endpoint CPU profile: the production profiler found no recent executions, and a local profile showed about 9 ms per lookup spread over routing, D1 calls and Response handling. Nothing cheap to fix, so parked like A1.1.
+- [ ] Scheduled imports: no scheduled run has fired yet. The only one due so far was the places job at 04:17 UTC on 2026-12-31, and every import has been run by hand. Check the 2027-01-01 places run and the 2027-01-04 routes run; if they don't fire, fix the schedules before relying on the weekly imports.
 - Later: other US National Scenic Trails, Ireland and others as needed. All routes go into `core`, all places into the shared places database.
 
 ### App track
@@ -478,7 +480,7 @@ The user decides; the app shows the options.
 - [x] Data: the three E2 fragments are stages of "European long distance path E2 west", the UK's E2 relation in OSM. *(PR #150)*
 - [x] Browsing: main routes under 8 km are hidden from the home list, map and search (21 routes; one setting in `config/route-browsing.json`). Stages and variants are unaffected, and route pages stay reachable by link. *(PR #157)*
 - [x] Planner: no fixed day limit *(PRs #161, #164, #167)*. Places are looked up only for nights in view; saved plans are sized for 200 days and no longer parse the profile on the server; long itineraries scroll smoothly on phones.
-- [ ] Places near a night on very long routes: the lookup parses the whole route on a cache miss (~8 ms+ on the PCT). Read only the stretch around the night (D6 worker).
+- [x] Places near a night on very long routes read only the 1–2 sections around the night (under 1 ms CPU). *(PR #171)*
 - [x] CI: changes to `config/` run the app and routes checks. *(PR #170)*
 
 **A9. Accounts** *(the shared Questionable Focus sign-in at `auth.questionablefocus.com`)*
