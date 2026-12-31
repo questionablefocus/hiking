@@ -469,7 +469,7 @@ Version URL details:
 **The current way to get per-PR previews is Workers Previews**, a separate product:
 - "Each Preview is configured with its own variables, secrets, and bindings, served on its own URL".
 - `npx wrangler preview [--name pr-42]` needs **Wrangler 4.135.0 or later**.
-- "Previews do not inherit production settings. Define them in the `previews` block". D1, R2 and KV are isolated by binding each Preview to separate resources ("Two Previews sharing the same `database_id` share rows").
+- "Previews do not inherit production settings. Define them in the `previews` block". Secrets are the exception within a Preview: each `wrangler preview` upload keeps the secrets of that Preview's latest deployment (wrangler 4.177, `assemblePreviewDeploymentSettings`), and a new Preview starts with the Preview base config's secrets; wrangler doesn't read production's Worker secrets for a Preview. D1, R2 and KV are isolated by binding each Preview to separate resources ("Two Previews sharing the same `database_id` share rows").
 - URLs: `<preview>-<worker>.<subdomain>.workers.dev`, or `<preview>.app.example.com` on a custom domain with `previews_enabled`. Only the workers.dev URL gets `X-Robots-Tag: noindex`.
 - Limits: 500 Previews per Worker and 100 deployments per Preview (oldest deleted automatically). Clean up with `wrangler preview delete --name <name>`.
 - Limitations: "Routes and Cron Triggers target production". Service bindings call the deployed Worker. Queue consumers can't target a Preview.
