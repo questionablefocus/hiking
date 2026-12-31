@@ -1,7 +1,10 @@
-import { env, exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import starterBooksSql from "../scripts/route-books/starter-books.sql?raw";
+import { adminPage, submitAdminForm } from "./support/admin";
+import { attributesOf, textOf, textsOf } from "./support/html";
+import { fetchPage } from "./support/site";
 
 /** Runs the seed as Wrangler does: its statements one after another. */
 async function applyStarterBooks() {
@@ -13,42 +16,58 @@ async function applyStarterBooks() {
   await env.CORE_DB.batch(statements.map((statement) => env.CORE_DB.prepare(statement)));
 }
 
-async function startingBooks() {
-  const { results } = await env.CORE_DB.prepare(
-    `SELECT route_books.slug, route_books.status, count(route_book_routes.route_id) AS routes
-     FROM route_books LEFT JOIN route_book_routes ON route_book_routes.book_id = route_books.id
-     GROUP BY route_books.id ORDER BY route_books.position`,
-  ).all<{ slug: string; status: string; routes: number }>();
-  return results;
-}
+beforeEach(async () => {
+  await env.CORE_DB.batch([
+    env.CORE_DB.prepare("DELETE FROM route_books"),
+    env.CORE_DB.prepare("DELETE FROM route_book_slug_aliases"),
+  ]);
+});
 
 describe("the starter route books", () => {
   it("are added as drafts, so none of them is public yet", async () => {
     await applyStarterBooks();
 
-    expect(await startingBooks()).toEqual([
-      { slug: "englands-national-trails", status: "draft", routes: 15 },
-      { slug: "caminos-to-santiago", status: "draft", routes: 6 },
-      { slug: "londons-capital-ring-and-loop", status: "draft", routes: 2 },
+    const admin = await adminPage("/admin/books");
+    expect(admin.response.status).toBe(200);
+    expect(await textsOf(admin.html, '[aria-label="Route books"] > li')).toEqual([
+      expect.stringMatching(/^England's National Trails Draft England · 15 routes/),
+      expect.stringMatching(/^The Caminos to Santiago Draft Spain and Portugal · 6 routes/),
+      expect.stringMatching(/^London's Capital Ring and LOOP Draft London · 2 routes/),
     ]);
-    const booksPage = await (await exports.default.fetch("https://hiking.test/books")).text();
-    expect(booksPage).toContain("There are no route books yet.");
-    expect((await exports.default.fetch("https://hiking.test/books/englands-national-trails")).status).toBe(404);
+
+    const booksPage = await fetchPage("/books");
+    expect(await textOf(booksPage.html, "main")).toContain("There are no route books yet.");
+    expect((await fetchPage("/books/englands-national-trails")).response.status).toBe(404);
   });
 
   it("leave books that are already there alone if applied again", async () => {
     await applyStarterBooks();
-    await env.CORE_DB.prepare(
-      "UPDATE route_books SET title = 'Edited', status = 'published' WHERE slug = 'caminos-to-santiago'",
-    ).run();
-    await env.CORE_DB.prepare("DELETE FROM route_book_routes WHERE route_id = 'osm:relation:385098'").run();
+
+    const initialAdmin = await adminPage("/admin/books");
+    const bookLinks = await attributesOf(initialAdmin.html, '[aria-label="Route books"] > li a', "href");
+    const caminosPath = bookLinks[1]!;
+
+    await submitAdminForm(caminosPath, {
+      intent: "save",
+      title: "Edited",
+      slug: "caminos-to-santiago",
+      area: "Spain and Portugal",
+      intro: "",
+      status: "published",
+    });
+    await submitAdminForm(caminosPath, { intent: "remove-route", routeId: "osm:relation:385098" });
 
     await applyStarterBooks();
 
-    const caminos = await env.CORE_DB.prepare(
-      "SELECT title, status FROM route_books WHERE slug = 'caminos-to-santiago'",
-    ).first();
-    expect(caminos).toEqual({ title: "Edited", status: "published" });
-    expect((await startingBooks()).map((book) => book.routes)).toEqual([15, 5, 2]);
+    const afterReapply = await adminPage("/admin/books");
+    expect(await textsOf(afterReapply.html, '[aria-label="Route books"] > li')).toEqual([
+      expect.stringMatching(/^England's National Trails Draft England · 15 routes/),
+      expect.stringMatching(/^Edited Published Spain and Portugal · 5 routes/),
+      expect.stringMatching(/^London's Capital Ring and LOOP Draft London · 2 routes/),
+    ]);
+
+    const publicCaminos = await fetchPage("/books/caminos-to-santiago");
+    expect(publicCaminos.response.status).toBe(200);
+    expect(await textOf(publicCaminos.html, "article h2")).toBe("Edited");
   });
 });

@@ -1,8 +1,11 @@
-import { exports } from "cloudflare:workers";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
+import type { PlaceAlongRoute } from "~/lib/place-data";
+
+import { countPlacesDbReadsDuring } from "./support/d1-reads";
 import { insertLongTrail, NORTH_LAT, SOUTH_LAT, TRAIL_LON } from "./support/long-trail";
 import { fixturePlace, insertPlaces } from "./support/places";
+import { fetchFromSite } from "./support/site";
 
 /**
  * A long north-south trail in the US, like the Pacific Crest Trail, whose latitudes (41-47 N here) are also Europe's.
@@ -35,40 +38,21 @@ async function insertWaterPoints() {
   await insertPlaces([...european, ...byTheTrail]);
 }
 
-interface PlacesLookup {
-  event?: string;
-  cache: "hit" | "miss";
-  rowsRead: number;
-  places: number;
-}
-
-async function placesLookupDuring(act: () => Promise<unknown>): Promise<PlacesLookup> {
-  const log = vi.spyOn(console, "log");
-  await act();
-  const lookups = log.mock.calls.flatMap(([line]) => {
-    if (typeof line !== "string" || !line.startsWith("{")) return [];
-    const entry = JSON.parse(line) as PlacesLookup;
-    return entry.event === "places-along-route" ? [entry] : [];
-  });
-  return lookups[0];
-}
-
 beforeAll(async () => {
   await insertLongTrail(TRAIL);
   await insertWaterPoints();
 });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
 describe("D1 reads for places along a US trail (PLAN D6)", () => {
   it("finds the trail's water points and reads none of Europe's at the same latitudes", async () => {
-    const lookup = await placesLookupDuring(() =>
-      exports.default.fetch(`https://hiking.test/api/routes/${TRAIL.slug}/places?radius=2000&categories=water`),
-    );
+    const { result, rowsRead } = await countPlacesDbReadsDuring(async () => {
+      const response = await fetchFromSite(`/api/routes/${TRAIL.slug}/places?radius=2000&categories=water`);
+      return { status: response.status, body: await response.json<{ places: PlaceAlongRoute[] }>() };
+    });
 
-    expect(lookup).toMatchObject({ cache: "miss", places: US_WATER_POINTS_BY_THE_TRAIL });
-    expect(lookup.rowsRead).toBeLessThan(EUROPEAN_WATER_POINTS / 5);
+    expect(result.status).toBe(200);
+    expect(result.body.places).toHaveLength(US_WATER_POINTS_BY_THE_TRAIL);
+    expect(rowsRead).toBeGreaterThan(0);
+    expect(rowsRead).toBeLessThan(EUROPEAN_WATER_POINTS / 5);
   });
 });

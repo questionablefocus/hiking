@@ -1,21 +1,16 @@
-import { env, exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { signedInHeaders } from "./support/access-tokens";
 import { adminPage, submitAdminForm } from "./support/admin";
-import { textOf, textsOf } from "./support/html";
+import { attributeOf, attributesOf, textOf, textsOf } from "./support/html";
 import { insertBook } from "./support/route-books";
-import { seedRoute } from "./support/routes";
-
-const idOf = (slug: string) => seedRoute(slug).id;
+import { seedRouteId } from "./support/routes";
+import { fetchFromSite, fetchWithoutFollowing, SITE } from "./support/site";
 
 async function publicPage(path: string) {
-  const response = await exports.default.fetch(`https://hiking.test${path}`, { redirect: "manual" });
+  const response = await fetchWithoutFollowing(path);
   return { response, html: await response.text() };
-}
-
-function bookWithSlug(slug: string) {
-  return env.CORE_DB.prepare("SELECT * FROM route_books WHERE slug = ?").bind(slug).first<Record<string, unknown>>();
 }
 
 const bookFields = (fields: Record<string, string>) => ({
@@ -26,6 +21,13 @@ const bookFields = (fields: Record<string, string>) => ({
   intro: "",
   status: "draft",
   ...fields,
+});
+
+beforeEach(async () => {
+  await env.CORE_DB.batch([
+    env.CORE_DB.prepare("DELETE FROM route_books"),
+    env.CORE_DB.prepare("DELETE FROM route_book_slug_aliases"),
+  ]);
 });
 
 describe("the admin's list of route books", () => {
@@ -42,7 +44,7 @@ describe("the admin's list of route books", () => {
 
     expect(response.status).toBe(200);
     const rows = await textsOf(html, '[aria-label="Route books"] > li');
-    expect(rows.slice(-2)).toEqual([
+    expect(rows).toEqual([
       expect.stringMatching(/^Listed first Draft 0 routes/),
       expect.stringMatching(/^Listed second Published 1 route 1 route can't be shown publicly/),
     ]);
@@ -56,10 +58,15 @@ describe("the admin's list of route books", () => {
       area: "Scotland",
     });
 
-    const book = await bookWithSlug("scotlands-great-trails");
     expect(response.status).toBe(302);
-    expect(location).toBe(`/admin/books/${book?.id}`);
-    expect(book).toMatchObject({ title: "Scotland's Great Trails", area: "Scotland", status: "draft" });
+    expect(location).toMatch(/^\/admin\/books\/\d+$/);
+
+    const editor = await adminPage(location!);
+    expect(editor.response.status).toBe(200);
+    expect(await textOf(editor.html, "h2")).toBe("Scotland's Great Trails");
+    expect(await attributeOf(editor.html, 'input[name="slug"]', "value")).toBe("scotlands-great-trails");
+    expect(await attributeOf(editor.html, 'input[name="area"]', "value")).toBe("Scotland");
+    expect(await attributeOf(editor.html, 'input[name="status"][checked]', "value")).toBe("draft");
     expect(await textOf((await publicPage("/books")).html, "main")).not.toContain("Scotland's Great Trails");
   });
 
@@ -70,10 +77,13 @@ describe("the admin's list of route books", () => {
     const taken = await submitAdminForm("/admin/books", { intent: "create", title: "Clash", slug: "taken" });
 
     expect(badForm.response.status).toBe(400);
-    expect(await textOf(badForm.html, "#slug-error")).toMatch(/lower-case letters, digits and single hyphens/);
+    expect(await attributeOf(badForm.html, 'input[name="slug"]', "aria-invalid")).toBe("true");
+    expect(await textOf(badForm.html, "form")).toMatch(/lower-case letters, digits and single hyphens/);
+
     expect(taken.response.status).toBe(400);
-    expect(await textOf(taken.html, "#slug-error")).toBe("Another book already has the slug taken.");
-    expect(taken.html).toContain('value="Clash"');
+    expect(await attributeOf(taken.html, 'input[name="slug"]', "aria-invalid")).toBe("true");
+    expect(await textOf(taken.html, "form")).toContain("Another book already has the slug taken.");
+    expect(await attributeOf(taken.html, 'input[name="title"]', "value")).toBe("Clash");
   });
 
   it("moves a book up the order /books lists them in", async () => {
@@ -82,8 +92,8 @@ describe("the admin's list of route books", () => {
 
     await submitAdminForm("/admin/books", { intent: "move", bookId: String(second), direction: "up" });
 
-    const titles = await textsOf((await publicPage("/books")).html, '[aria-label="Route books"] li span:first-child');
-    expect(titles.indexOf("Order B")).toBeLessThan(titles.indexOf("Order A"));
+    const hrefs = await attributesOf((await publicPage("/books")).html, '[aria-label="Route books"] a', "href");
+    expect(hrefs).toEqual(["/books/order-b", "/books/order-a"]);
   });
 
   it("rejects unknown intents and invalid move parameters on /admin/books with 400", async () => {
@@ -114,15 +124,13 @@ describe("editing a route book", () => {
 
     expect(response.status).toBe(302);
     expect(location).toBe(`/admin/books/${bookId}`);
-    expect(await bookWithSlug("to-publish")).toMatchObject({
-      title: "Published now",
-      area: "Wales",
-      intro: "First.\n\nSecond.",
-      status: "published",
-      published_at: expect.any(String),
-    });
+
     expect(await textOf((await publicPage("/books")).html, "main")).toContain("Published now");
-    expect((await publicPage("/books/to-publish")).response.status).toBe(200);
+    const published = await publicPage("/books/to-publish");
+    expect(published.response.status).toBe(200);
+    expect(await textOf(published.html, "article h2")).toBe("Published now");
+    expect(await textOf(published.html, "article header p")).toContain("Wales");
+    expect(await textsOf(published.html, '[aria-label="About this book"] p')).toEqual(["First.", "Second."]);
   });
 
   it("keeps the old address working when the slug changes", async () => {
@@ -135,7 +143,69 @@ describe("editing a route book", () => {
 
     const old = await publicPage("/books/before-rename");
     expect(old.response.status).toBe(301);
-    expect(old.response.headers.get("location")).toBe("https://hiking.test/books/after-rename");
+    expect(old.response.headers.get("location")).toBe(`${SITE}/books/after-rename`);
+  });
+
+  it("renaming a book A -> B -> A renders 200 on A with no redirect loop and redirects B -> A", async () => {
+    const bookId = await insertBook({ slug: "slug-a", title: "Back and Forth" });
+
+    await submitAdminForm(
+      `/admin/books/${bookId}`,
+      bookFields({ title: "Back and Forth", slug: "slug-b", status: "published" }),
+    );
+    await submitAdminForm(
+      `/admin/books/${bookId}`,
+      bookFields({ title: "Back and Forth", slug: "slug-a", status: "published" }),
+    );
+
+    const atA = await publicPage("/books/slug-a");
+    expect(atA.response.status).toBe(200);
+    expect(await textOf(atA.html, "article h2")).toBe("Back and Forth");
+
+    const atB = await publicPage("/books/slug-b");
+    expect(atB.response.status).toBe(301);
+    expect(atB.response.headers.get("location")).toBe(`${SITE}/books/slug-a`);
+  });
+
+  it("allows creating and publishing a new book using a former alias slug", async () => {
+    const firstId = await insertBook({ slug: "recycled-slug", title: "First Book" });
+    await submitAdminForm(
+      `/admin/books/${firstId}`,
+      bookFields({ title: "First Book", slug: "first-book-moved", status: "published" }),
+    );
+
+    const created = await submitAdminForm("/admin/books", {
+      intent: "create",
+      title: "Second Book",
+      slug: "recycled-slug",
+      area: "England",
+    });
+    expect(created.response.status).toBe(302);
+    await submitAdminForm(
+      created.location!,
+      bookFields({ title: "Second Book", slug: "recycled-slug", area: "England", status: "published" }),
+    );
+
+    const reused = await publicPage("/books/recycled-slug");
+    expect(reused.response.status).toBe(200);
+    expect(await textOf(reused.html, "article h2")).toBe("Second Book");
+  });
+
+  it("returns 404 for an old slug after a renamed book is turned back into a draft", async () => {
+    const bookId = await insertBook({ slug: "once-public", title: "Once Public" });
+    await submitAdminForm(
+      `/admin/books/${bookId}`,
+      bookFields({ title: "Once Public", slug: "renamed-public", status: "published" }),
+    );
+    expect((await publicPage("/books/once-public")).response.status).toBe(301);
+
+    await submitAdminForm(
+      `/admin/books/${bookId}`,
+      bookFields({ title: "Once Public", slug: "renamed-public", status: "draft" }),
+    );
+
+    expect((await publicPage("/books/once-public")).response.status).toBe(404);
+    expect((await publicPage("/books/renamed-public")).response.status).toBe(404);
   });
 
   it("refuses details that are too long or missing, saving nothing", async () => {
@@ -147,9 +217,12 @@ describe("editing a route book", () => {
     );
 
     expect(response.status).toBe(400);
-    expect(await textOf(html, "#title-error")).toBe("Give the book a title.");
-    expect(await textOf(html, "#intro-error")).toBe("The intro can be at most 5000 characters.");
-    expect(await bookWithSlug("unchanged")).toMatchObject({ title: "Unchanged" });
+    expect(await attributeOf(html, 'input[name="title"]', "aria-invalid")).toBe("true");
+    expect(await attributeOf(html, 'textarea[name="intro"]', "aria-invalid")).toBe("true");
+    const formText = await textOf(html, 'form[aria-label="Book details"]');
+    expect(formText).toContain("Give the book a title.");
+    expect(formText).toContain("The intro can be at most 5000 characters.");
+    expect(await textOf((await adminPage(`/admin/books/${bookId}`)).html, "h2")).toBe("Unchanged");
   });
 
   it("flags the routes that the public page can't show", async () => {
@@ -157,9 +230,9 @@ describe("editing a route book", () => {
       slug: "flagged",
       title: "Flagged",
       routes: [
-        { id: idOf("south-downs-way") },
+        { id: seedRouteId("south-downs-way") },
         { id: "osm:relation:1" },
-        { id: idOf("west-highland-way-milngavie-to-drymen") },
+        { id: seedRouteId("west-highland-way-milngavie-to-drymen") },
       ],
     });
 
@@ -173,20 +246,22 @@ describe("editing a route book", () => {
   });
 
   it("deletes a book only once the deletion is confirmed", async () => {
-    const bookId = await insertBook({ slug: "doomed", title: "Doomed", routes: [{ id: idOf("pennine-way") }] });
+    const bookId = await insertBook({ slug: "doomed", title: "Doomed", routes: [{ id: seedRouteId("pennine-way") }] });
 
     const unconfirmed = await submitAdminForm(`/admin/books/${bookId}`, { intent: "delete" });
     expect(unconfirmed.response.status).toBe(400);
-    expect(await bookWithSlug("doomed")).not.toBeNull();
+    expect(await textOf(unconfirmed.html, '[role="alert"]')).toContain("Tick the box to confirm");
+    expect((await adminPage(`/admin/books/${bookId}`)).response.status).toBe(200);
 
     const confirmed = await submitAdminForm(`/admin/books/${bookId}`, { intent: "delete", confirm: "yes" });
     expect(confirmed.location).toBe("/admin/books");
-    expect(await bookWithSlug("doomed")).toBeNull();
+    expect((await adminPage(`/admin/books/${bookId}`)).response.status).toBe(404);
+    expect((await publicPage("/books/doomed")).response.status).toBe(404);
+    // FK cascade deletion invariant (not directly observable via HTTP):
     const leftOver = await env.CORE_DB.prepare("SELECT count(*) AS rows FROM route_book_routes WHERE book_id = ?")
       .bind(bookId)
       .first<{ rows: number }>();
     expect(leftOver?.rows).toBe(0);
-    expect((await publicPage("/books/doomed")).response.status).toBe(404);
   });
 
   it("is not found for a book that doesn't exist, including confirmed deletes", async () => {
@@ -205,7 +280,7 @@ describe("the admin's book pages", () => {
     const paths = ["/admin/books", `/admin/books/${bookId}`];
     const responses = await Promise.all(
       paths.map(async (path) => {
-        const response = await exports.default.fetch(`https://hiking.test${path}`);
+        const response = await fetchFromSite(path);
         return { status: response.status, body: await response.text() };
       }),
     );
@@ -216,15 +291,23 @@ describe("the admin's book pages", () => {
     }
   });
 
-  it("refuse a form posted from another site", async () => {
+  it("refuse a form posted from another site or with Origin: null", async () => {
     const bookId = await insertBook({ slug: "cross-site", title: "Cross site" });
-    const response = await exports.default.fetch(`https://hiking.test/admin/books/${bookId}`, {
+    const headers = await signedInHeaders();
+
+    const crossSite = await fetchFromSite(`/admin/books/${bookId}`, {
       method: "POST",
-      headers: { ...(await signedInHeaders()), Origin: "https://evil.test" },
+      headers: { ...headers, Origin: "https://evil.test" },
       body: new URLSearchParams({ intent: "delete", confirm: "yes" }),
     });
+    const nullOrigin = await fetchFromSite("/admin/books", {
+      method: "POST",
+      headers: { ...headers, Origin: "null" },
+      body: new URLSearchParams({ intent: "create", title: "Sandboxed" }),
+    });
 
-    expect(response.status).toBe(403);
-    expect(await bookWithSlug("cross-site")).not.toBeNull();
+    expect(crossSite.status).toBe(403);
+    expect(nullOrigin.status).toBe(403);
+    expect((await adminPage(`/admin/books/${bookId}`)).response.status).toBe(200);
   });
 });

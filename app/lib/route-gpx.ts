@@ -1,3 +1,5 @@
+import { SITE_ORIGIN } from "~/site-config";
+
 import type { Position, RouteGeometry } from "./route-data";
 import { heightsOfPoints } from "./route-measure";
 import type { ElevationProfile } from "./walking-time";
@@ -10,8 +12,7 @@ export interface RouteGpxInput {
   generatedAt: Date;
 }
 
-const SITE_URL = "https://hiking.questionablefocus.com";
-const DATA_SOURCES_URL = `${SITE_URL}/data`;
+const DATA_SOURCES_URL = `${SITE_ORIGIN}/data`;
 const ODBL_URL = "https://opendatacommons.org/licenses/odbl/1-0/";
 const OSM_COPYRIGHT_URL = "https://www.openstreetmap.org/copyright";
 
@@ -48,7 +49,7 @@ function metadata(name: string, generatedAt: Date): string {
   return `<metadata>
 <name>${escapeXml(name)}</name>
 <desc>${escapeXml(LICENCE_NOTICE)}</desc>
-<author><name>Hiking</name><link href="${SITE_URL}"/></author>
+<author><name>Hiking</name><link href="${SITE_ORIGIN}"/></author>
 <copyright author="OpenStreetMap contributors"><license>${ODBL_URL}</license></copyright>
 <link href="${OSM_COPYRIGHT_URL}"><text>© OpenStreetMap contributors (ODbL)</text></link>
 <link href="${DATA_SOURCES_URL}"><text>Data sources and licences</text></link>
@@ -59,7 +60,7 @@ function metadata(name: string, generatedAt: Date): string {
 /** A GPX 1.1 document: the metadata with the licence notices, then `body` (waypoints first, then tracks). */
 export function gpxDocument(name: string, generatedAt: Date, body: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Hiking (${SITE_URL})" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="Hiking (${SITE_ORIGIN})" xmlns="http://www.topografix.com/GPX/1/1">
 ${metadata(name, generatedAt)}
 ${body}
 </gpx>

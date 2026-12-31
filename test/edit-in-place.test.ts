@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 
 import { evenDays, type TripInputs } from "~/lib/trip-plan";
 
-import seedRoutes from "../fixtures/seed/routes/routes.json";
 import { CookieJar, fetchAs, signIn, type SignedIn } from "./support/accounts";
 import { textOf } from "./support/html";
+import { seedRoute } from "./support/routes";
 import { SITE, withSettings } from "./support/site";
 
-const southDownsWay = seedRoutes.find((route) => route.slug === "south-downs-way")!;
+const southDownsWay = seedRoute("south-downs-way");
 const stretch = { direction: "forward" as const, fromKm: 0, toKm: southDownsWay.distance_m / 1000 };
 const ANONYMOUS = new CookieJar();
 

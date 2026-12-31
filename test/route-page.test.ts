@@ -1,39 +1,22 @@
-import { env, exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { attributesOf, textsOf } from "./support/html";
+import { attributeOf, attributesOf, textOf, textsOf } from "./support/html";
+import { recordImportRun } from "./support/import-runs";
 import { fixtureRoute, insertRoutes, seedRoute } from "./support/routes";
+import { fetchPage, SITE } from "./support/site";
 
-async function fetchRoutePage(slug: string) {
-  const response = await exports.default.fetch(`https://hiking.test/routes/${slug}`);
-  return { response, html: await response.text() };
+function fetchRoutePage(slug: string) {
+  return fetchPage(`/routes/${slug}`);
 }
 
-async function textOf(html: string, selector: string): Promise<string> {
-  let text = "";
-  await new HTMLRewriter()
-    .on(selector, {
-      text(chunk) {
-        text += chunk.text;
-      },
-    })
-    .transform(new Response(html))
-    .text();
-  return text.replaceAll("<!-- -->", "").replaceAll(/\s+/g, " ").trim();
-}
-
-async function attributeOf(html: string, selector: string, attribute: string): Promise<string | null> {
-  let value: string | null = null;
-  await new HTMLRewriter()
-    .on(selector, {
-      element(element) {
-        value ??= element.getAttribute(attribute);
-      },
-    })
-    .transform(new Response(html))
-    .text();
-  return value;
-}
+afterEach(async () => {
+  await env.CORE_DB.batch([
+    env.CORE_DB.prepare("DELETE FROM import_runs"),
+    env.CORE_DB.prepare("DELETE FROM routes WHERE id IN ('osm:relation:2163573', 'osm:relation:900001')"),
+  ]);
+  await insertRoutes([seedRoute("pennine-way"), seedRoute("west-highland-way")]);
+});
 
 describe("route page", () => {
   it("shows the route's common name, with OSM's name in the local language under it", async () => {
@@ -58,20 +41,22 @@ describe("route page", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toMatch(/public, max-age=\d+/);
     expect(await textOf(html, "h2")).toBe("South Downs Way");
-    expect(await textOf(html, '[aria-label="Route stats"] dl')).toBe("Distance163.6 kmDays7Ascent3,929 m");
+    expect(await textOf(html, '[aria-label="Route stats"] dl')).toBe("Distance 163.6 km Days 7 Ascent 3,929 m");
     const moreStats = await textOf(html, '[aria-label="More route stats"]');
-    expect(moreStats).toContain("Recommended7 days, about 23.4 km a day");
-    expect(moreStats).toContain("Walking timeabout 36 h");
-    expect(moreStats).toContain("Descent3,908 m");
-    expect(moreStats).toContain("Highest point246 m");
-    expect(moreStats).toContain("Lowest point0 m");
+    expect(moreStats).toContain("Recommended 7 days, about 23.4 km a day");
+    expect(moreStats).toContain("Walking time about 36 h");
+    expect(moreStats).toContain("Descent 3,908 m");
+    expect(moreStats).toContain("Highest point 246 m");
+    expect(moreStats).toContain("Lowest point 0 m");
   });
 
   it("shows a day route's walking time instead of a number of days, as do the stages of a route", async () => {
     const stagePage = await fetchRoutePage("west-highland-way-milngavie-to-drymen");
-    expect(await textOf(stagePage.html, '[aria-label="Route stats"] dl')).toMatch(/Walking time\d h( \d+ min)?Ascent/);
+    expect(await textOf(stagePage.html, '[aria-label="Route stats"] dl')).toMatch(
+      /Walking time \d h( \d+ min)? Ascent/,
+    );
     expect(await textOf(stagePage.html, '[aria-label="More route stats"]')).toMatch(
-      /Walking timeabout \d h( \d+ min)?, without breaks/,
+      /Walking time about \d h( \d+ min)?, without breaks/,
     );
 
     const stages = await textOf((await fetchRoutePage("west-highland-way")).html, '[aria-label="Stages"]');
@@ -110,9 +95,7 @@ describe("route page", () => {
     expect(await attributeOf(html, 'meta[name="description"]', "content")).toContain(description);
     expect(await attributeOf(html, 'meta[property="og:title"]', "content")).toBe("South Downs Way");
     expect(await attributeOf(html, 'meta[property="og:description"]', "content")).toContain(description);
-    expect(await attributeOf(html, 'meta[property="og:url"]', "content")).toBe(
-      "https://hiking.test/routes/south-downs-way",
-    );
+    expect(await attributeOf(html, 'meta[property="og:url"]', "content")).toBe(`${SITE}/routes/south-downs-way`);
   });
 
   it("links to the GPX download, the operator's website and the route on OpenStreetMap", async () => {
@@ -125,8 +108,6 @@ describe("route page", () => {
   });
 
   it("says how fresh the data is, before any import has been recorded", async () => {
-    await env.CORE_DB.exec("DELETE FROM import_runs");
-
     const { html } = await fetchRoutePage("west-highland-way");
 
     expect(await textOf(html, "article")).toContain(
@@ -135,10 +116,12 @@ describe("route page", () => {
   });
 
   it("names the extract the route data was built from, once an import has been recorded", async () => {
-    await env.CORE_DB.prepare(
-      `INSERT INTO import_runs (dataset, source, source_timestamp, started_at, finished_at, row_count, status)
-       VALUES ('routes', 'geofabrik:europe/united-kingdom', '2026-12-27T21:21:02Z', '2026-12-28T16:30:00Z', '2026-12-28T16:40:11Z', 99, 'succeeded')`,
-    ).run();
+    await recordImportRun(env.CORE_DB, {
+      dataset: "routes",
+      sourceTimestamp: "2026-12-27T21:21:02Z",
+      startedAt: "2026-12-28T16:30:00Z",
+      finishedAt: "2026-12-28T16:40:11Z",
+    });
 
     const { html } = await fetchRoutePage("west-highland-way");
 
@@ -149,11 +132,20 @@ describe("route page", () => {
 
   it("names the extracts of the import that wrote the route, even after another config's import ran", async () => {
     // The seed rows were imported by a UK run that started at 2026-12-28T16:22:34Z; the routes abroad ran later.
-    await env.CORE_DB.prepare(
-      `INSERT INTO import_runs (dataset, source, source_timestamp, started_at, finished_at, row_count, status) VALUES
-       ('routes', 'geofabrik:europe/united-kingdom', '2026-12-27T21:21:02Z', '2026-12-28T16:22:34Z', '2026-12-28T16:40:11Z', 99, 'succeeded'),
-       ('routes', 'geofabrik:europe/portugal + geofabrik:europe/spain/galicia', '2026-12-29T21:00:00Z', '2026-12-30T05:17:00Z', '2026-12-30T05:30:00Z', 160, 'succeeded')`,
-    ).run();
+    await recordImportRun(env.CORE_DB, {
+      dataset: "routes",
+      sourceTimestamp: "2026-12-27T21:21:02Z",
+      startedAt: "2026-12-28T16:22:34Z",
+      finishedAt: "2026-12-28T16:40:11Z",
+    });
+    await recordImportRun(env.CORE_DB, {
+      dataset: "routes",
+      source: "geofabrik:europe/portugal + geofabrik:europe/spain/galicia",
+      sourceTimestamp: "2026-12-29T21:00:00Z",
+      startedAt: "2026-12-30T05:17:00Z",
+      finishedAt: "2026-12-30T05:30:00Z",
+      rowCount: 160,
+    });
 
     const { html } = await fetchRoutePage("west-highland-way");
 
@@ -165,7 +157,7 @@ describe("route page", () => {
   it("shows the official distance when it differs from the measured one", async () => {
     // Official 154 km against 153.6 km measured: the same, give or take. Official 160 km against 163.6 km: not.
     expect(await textOf((await fetchRoutePage("west-highland-way")).html, "dl")).not.toContain("Official distance");
-    expect(await textOf((await fetchRoutePage("south-downs-way")).html, "dl")).toContain("Official distance160.0 km");
+    expect(await textOf((await fetchRoutePage("south-downs-way")).html, "dl")).toContain("Official distance 160.0 km");
   });
 
   it("breaks down difficulty and surface by share of the route's length, in plain English", async () => {
@@ -180,9 +172,9 @@ describe("route page", () => {
     const { html } = await fetchRoutePage("pennine-way");
 
     expect(await textOf(html, '[aria-label="Difficulty"]')).toBe(
-      "DifficultyEasy walking (T1)70%Mountain walking (T2)20%Not recorded9%",
+      "Difficulty Easy walking (T1) 70% Mountain walking (T2) 20% Not recorded 9%",
     );
-    expect(await textOf(html, '[aria-label="Surface"]')).toBe("SurfaceGround55%Fine gravel25%Asphalt20%");
+    expect(await textOf(html, '[aria-label="Surface"]')).toBe("Surface Ground 55% Fine gravel 25% Asphalt 20%");
   });
 
   it("leaves out a breakdown when the tag isn't recorded for more than half of the route", async () => {
@@ -197,7 +189,7 @@ describe("route page", () => {
     const { html } = await fetchRoutePage("pennine-way");
 
     expect(await textOf(html, '[aria-label="Difficulty"]')).toBe("");
-    expect(await textOf(html, '[aria-label="Surface"]')).toBe("SurfaceNot recorded50%Ground30%Grass20%");
+    expect(await textOf(html, '[aria-label="Surface"]')).toBe("Surface Not recorded 50% Ground 30% Grass 20%");
   });
 
   it("keeps the unrecorded share as its own row when the rest is grouped as Other", async () => {
@@ -220,7 +212,7 @@ describe("route page", () => {
     const { html } = await fetchRoutePage("pennine-way");
 
     expect(await textOf(html, '[aria-label="Surface"]')).toBe(
-      "SurfaceAsphalt30%Not recorded20%Grass15%Ground10%Gravel9%Dirt8%Other8%",
+      "Surface Asphalt 30% Not recorded 20% Grass 15% Ground 10% Gravel 9% Dirt 8% Other 8%",
     );
   });
 
@@ -230,7 +222,7 @@ describe("route page", () => {
       /^West Highland Way \(Milngavie to Drymen\).*West Highland Way \(Drymen to Rowardennan\).*West Highland Way \(Kinlochleven to Fort William\)/,
     );
     expect(await textOf(routePage.html, '[aria-label="Alternatives and links"]')).toMatch(
-      /West Highland Way \(High Route to Fort William\)2\.9 km · 72 m ascent · about 39 min/,
+      /West Highland Way \(High Route to Fort William\) 2\.9 km · 72 m ascent · about 39 min/,
     );
 
     const stagePage = await fetchRoutePage("west-highland-way-milngavie-to-drymen");
@@ -281,6 +273,6 @@ describe("route page", () => {
 
     expect(response.status).toBe(404);
     expect(response.headers.get("cache-control")).toBeNull();
-    expect(html).toContain("Page not found");
+    expect(await textOf(html, "main")).toContain("Page not found");
   });
 });

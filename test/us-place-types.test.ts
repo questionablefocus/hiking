@@ -1,4 +1,3 @@
-import { exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { type CookieJar, fetchAs } from "./support/accounts";
@@ -6,13 +5,14 @@ import { textOf, textsOf } from "./support/html";
 import { insertLongTrail, TRAIL_LON } from "./support/long-trail";
 import { fixturePlace, insertPlaces } from "./support/places";
 import { signedInHaving } from "./support/settings";
+import { fetchFromSite, fetchPage } from "./support/site";
 
 /** Along the US long trails, shelters (the Appalachian Trail's lean-tos) and post offices are places too. */
 const TRAIL = { id: "osm:relation:990301", slug: "test-shelter-trail", name: "Test Shelter Trail" };
 
 /** The kinds of place the settings page offers. */
 async function placeKindsOffered(): Promise<string> {
-  const html = await (await exports.default.fetch("https://hiking.test/settings")).text();
+  const { html } = await fetchPage("/settings");
   return textOf(html, '[aria-labelledby="places-setting"] fieldset');
 }
 
@@ -46,9 +46,7 @@ describe("kinds of place along a US trail", () => {
   });
 
   it("are looked up like any other kind of place", async () => {
-    const response = await exports.default.fetch(
-      `https://hiking.test/api/routes/${TRAIL.slug}/places?categories=shelter`,
-    );
+    const response = await fetchFromSite(`/api/routes/${TRAIL.slug}/places?categories=shelter`);
     const { places } = await response.json<{ places: { name: string }[] }>();
 
     expect(places.map((place) => place.name)).toEqual(["Springer Mountain Shelter"]);

@@ -1,10 +1,11 @@
-import { env, exports } from "cloudflare:workers";
+import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { type BasemapBuild, CURRENT_BASEMAP_BUILD_KEY } from "~/lib/basemap-build";
 
 // Three tiles around Ditchling Beacon on the South Downs, zoom 13–14, cut from a real Protomaps build.
 import fixtureArchiveDataUrl from "../fixtures/basemap/ditchling-beacon.pmtiles?inline";
+import { fetchFromSite, SITE } from "./support/site";
 
 const FIXTURE_BUILD: BasemapBuild = {
   build: "20261228",
@@ -24,10 +25,6 @@ async function publishFixtureBasemap() {
   await env.ASSETS_BUCKET.put(CURRENT_BASEMAP_BUILD_KEY, JSON.stringify(FIXTURE_BUILD));
 }
 
-function fetchFromSite(path: string, init?: RequestInit) {
-  return exports.default.fetch(`https://hiking.test${path}`, init);
-}
-
 describe("basemap tiles", () => {
   it("are not found before a basemap is published", async () => {
     const [tileJson, tile] = await Promise.all([
@@ -39,10 +36,17 @@ describe("basemap tiles", () => {
     expect(tile.status).toBe(404);
   });
 
+  it("rejects non-GET/HEAD methods with 405 and Allow: GET, HEAD", async () => {
+    const response = await fetchFromSite("/tiles/basemap.json", { method: "POST" });
+
+    expect(response.status).toBe(405);
+    expect(response.headers.get("Allow")).toBe("GET, HEAD");
+  });
+
   describe("once a build is published", () => {
     beforeAll(publishFixtureBasemap);
 
-    it("are described by TileJSON, with tile URLs that name the build", async () => {
+    it("are described by TileJSON, with tile URLs that name the build, and support HEAD", async () => {
       const response = await fetchFromSite("/tiles/basemap.json");
       const tileJson = await response.json<Record<string, unknown>>();
 
@@ -50,16 +54,20 @@ describe("basemap tiles", () => {
       expect(response.headers.get("Cache-Control")).toBe("public, max-age=3600, stale-while-revalidate=86400");
       expect(tileJson).toMatchObject({
         tilejson: "3.0.0",
-        tiles: ["https://hiking.test/tiles/basemap/{z}/{x}/{y}.mvt?v=20261228"],
+        tiles: [`${SITE}/tiles/basemap/{z}/{x}/{y}.mvt?v=20261228`],
         minzoom: 13,
         maxzoom: 14,
         bounds: [-0.112, 50.9, -0.108, 50.903],
       });
       expect(tileJson.attribution).toContain("OpenStreetMap");
       expect(tileJson.vector_layers).toEqual(expect.arrayContaining([expect.objectContaining({ id: "roads" })]));
+
+      const head = await fetchFromSite("/tiles/basemap.json", { method: "HEAD" });
+      expect(head.status).toBe(200);
+      expect(head.headers.get("Cache-Control")).toBe("public, max-age=3600, stale-while-revalidate=86400");
     });
 
-    it("serve an uncompressed vector tile, cacheable for good at the URL that names the build", async () => {
+    it("serve an uncompressed vector tile, cacheable for good at the URL that names the build, and support HEAD", async () => {
       const response = await fetchFromSite(`/tiles/basemap/${TILE_WITH_DATA}.mvt?v=20261228`);
       const tile = new Uint8Array(await response.arrayBuffer());
 
@@ -68,17 +76,28 @@ describe("basemap tiles", () => {
       expect(response.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
       expect([tile[0], tile[1]]).not.toEqual([0x1f, 0x8b]); // not gzipped
       expect(new TextDecoder().decode(tile)).toContain("roads");
+
+      const head = await fetchFromSite(`/tiles/basemap/${TILE_WITH_DATA}.mvt?v=20261228`, { method: "HEAD" });
+      expect(head.status).toBe(200);
+      expect(head.headers.get("Content-Type")).toBe("application/x-protobuf");
+      expect(head.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
     });
 
-    it("serve the same tile for a day at a URL without the build", async () => {
-      const [versioned, unversioned] = await Promise.all([
+    it("serve the same tile for a day at a URL without the build or with an outdated build", async () => {
+      const [versioned, unversioned, outdated] = await Promise.all([
         fetchFromSite(`/tiles/basemap/${TILE_WITH_DATA}.mvt?v=20261228`),
         fetchFromSite(`/tiles/basemap/${TILE_WITH_DATA}.mvt`),
+        fetchFromSite(`/tiles/basemap/${TILE_WITH_DATA}.mvt?v=oldbuild`),
       ]);
+      const expectedBytes = await versioned.arrayBuffer();
 
       expect(unversioned.status).toBe(200);
       expect(unversioned.headers.get("Cache-Control")).toBe("public, max-age=86400");
-      expect(await unversioned.arrayBuffer()).toEqual(await versioned.arrayBuffer());
+      expect(await unversioned.arrayBuffer()).toEqual(expectedBytes);
+
+      expect(outdated.status).toBe(200);
+      expect(outdated.headers.get("Cache-Control")).toBe("public, max-age=86400");
+      expect(await outdated.arrayBuffer()).toEqual(expectedBytes);
     });
 
     it("answer 204 No Content where the archive has no tile", async () => {
@@ -140,11 +159,17 @@ describe("basemap fonts and sprites", () => {
     expect(response.headers.get("Cache-Control")).toBe("public, max-age=604800, stale-while-revalidate=2592000");
   });
 
-  it("are not found when R2 doesn't have them", async () => {
-    const response = await fetchFromSite("/tiles/basemap/assets/sprites/v4/missing.json");
-    const head = await fetchFromSite("/tiles/basemap/assets/sprites/v4/missing.json", { method: "HEAD" });
-
-    expect(response.status).toBe(404);
-    expect(head.status).toBe(404);
+  it("are not found when R2 doesn't have them, or for traversal / malformed percent-encoding", async () => {
+    const paths = [
+      "/tiles/basemap/assets/sprites/v4/missing.json",
+      "/tiles/basemap/assets/..%2Fcurrent.json",
+      "/tiles/basemap/assets/%ZZinvalid",
+    ];
+    for (const path of paths) {
+      // oxlint-disable-next-line no-await-in-loop -- a handful of edge paths
+      expect((await fetchFromSite(path)).status).toBe(404);
+      // oxlint-disable-next-line no-await-in-loop -- a handful of edge paths
+      expect((await fetchFromSite(path, { method: "HEAD" })).status).toBe(404);
+    }
   });
 });

@@ -1,27 +1,42 @@
-import { exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { RouteDetail, RouteSummary } from "~/lib/route-data";
 
 import { fixtureRoute, insertRoutes } from "./support/routes";
+import { fetchFromSite } from "./support/site";
 
 const SUSSEX = "-1.4,50.7,0.4,51.1";
 
+const FIXTURE_ROUTE_IDS = [
+  "osm:relation:2163573",
+  "osm:relation:900100",
+  "osm:relation:900101",
+  "osm:relation:900102",
+  "osm:relation:900010",
+];
+
 async function listRoutes(query: string) {
-  const response = await exports.default.fetch(`https://hiking.test/api/routes?${query}`);
+  const response = await fetchFromSite(`/api/routes?${query}`);
   const body = await response.json<{ routes: RouteSummary[]; error?: string }>();
   return { response, body, slugs: body.routes?.map((route) => route.slug) };
 }
 
 async function fetchRoute(slug: string) {
-  const response = await exports.default.fetch(`https://hiking.test/api/routes/${slug}`);
+  const response = await fetchFromSite(`/api/routes/${slug}`);
   return { response, body: await response.json<{ route: RouteDetail; error?: string }>() };
 }
 
 async function listedSlugs(query: string): Promise<string[]> {
-  const response = await exports.default.fetch(`https://hiking.test/api/routes${query}`);
+  const response = await fetchFromSite(`/api/routes${query}`);
   return (await response.json<{ routes: { slug: string }[] }>()).routes.map((route) => route.slug).toSorted();
 }
+
+afterEach(async () => {
+  await env.CORE_DB.prepare(`DELETE FROM routes WHERE id IN (${FIXTURE_ROUTE_IDS.map(() => "?").join(", ")})`)
+    .bind(...FIXTURE_ROUTE_IDS)
+    .run();
+});
 
 describe("GET /api/routes", () => {
   it("finds the South Downs Way by name, with its distance, ascent and walking time", async () => {
@@ -38,6 +53,14 @@ describe("GET /api/routes", () => {
       roundtrip: false,
     });
     expect(body.routes[0].walkingSeconds! / 3600).toBeCloseTo(35.8, 0);
+  });
+
+  it("includes walking times for every route in a long list at once, stages too", async () => {
+    const { response, body } = await listRoutes("kind=stage&limit=50");
+
+    expect(response.status).toBe(200);
+    expect(body.routes).toHaveLength(50);
+    expect(body.routes.every((route) => route.walkingSeconds !== null && route.walkingSeconds > 0)).toBe(true);
   });
 
   it("matches the start of each word, in any case, and ignores punctuation", async () => {
@@ -153,6 +176,7 @@ describe("GET /api/routes", () => {
     expect(response.status).toBe(400);
     expect(body.error).toBeTruthy();
   });
+
   it("narrows routes to national or regional trails, which between them are all the routes", async () => {
     const national = await listedSlugs("?network=national");
     const regional = await listedSlugs("?network=regional");
@@ -160,12 +184,12 @@ describe("GET /api/routes", () => {
     expect(national).toContain("south-downs-way");
     expect(regional).not.toContain("south-downs-way");
     expect([...national, ...regional].toSorted()).toEqual(await listedSlugs(""));
-    expect((await exports.default.fetch("https://hiking.test/api/routes?network=sideways")).status).toBe(400);
+    expect((await fetchFromSite("/api/routes?network=sideways")).status).toBe(400);
   });
 });
 
 describe("GET /api/routes/:slug", () => {
-  it("returns a route with everything its page shows", async () => {
+  it("returns a route with everything its page shows, including its walking time", async () => {
     const { response, body } = await fetchRoute("south-downs-way");
 
     expect(response.status).toBe(200);
@@ -183,9 +207,10 @@ describe("GET /api/routes/:slug", () => {
       parent: null,
       stages: [],
     });
+    expect(body.route.walkingSeconds! / 3600).toBeCloseTo(35.8, 0);
   });
 
-  it("lists a route's stages in walking order and its variants", async () => {
+  it("lists a route's stages in walking order (each with its walking time) and its variants", async () => {
     const { route } = (await fetchRoute("west-highland-way")).body;
 
     expect(route.stages.map((stage) => stage.slug)).toEqual([
@@ -198,6 +223,7 @@ describe("GET /api/routes/:slug", () => {
       "west-highland-way-kingshouse-to-kinlochleven",
       "west-highland-way-kinlochleven-to-fort-william",
     ]);
+    expect(route.stages.every((stage) => stage.walkingSeconds !== null && stage.walkingSeconds > 0)).toBe(true);
     expect(route.variants.map((variant) => variant.slug)).toEqual([
       "west-highland-way-altenatives",
       "west-highland-way-high-route-to-fort-william",

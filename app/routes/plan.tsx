@@ -16,7 +16,7 @@ import {
   useKeptAsDraft,
 } from "~/lib/planner-draft";
 import { redirectFromOldSlug } from "~/lib/route-not-found.server";
-import { findRouteBySlug } from "~/lib/routes.server";
+import { findRouteById, findRouteBySlug } from "~/lib/routes.server";
 import type { PlanContent } from "~/lib/saved-plan";
 import { findStoredPlan } from "~/lib/saved-plans.server";
 import { requireSignInToPlan } from "~/lib/sign-in-to-plan.server";
@@ -35,7 +35,9 @@ interface PlanToStartFrom extends PlanContent {
 async function startingPlanFrom(request: Request, routeId: string): Promise<PlanToStartFrom | null> {
   const fromPlanId = new URL(request.url).searchParams.get("from");
   const stored = fromPlanId ? await findStoredPlan(fromPlanId) : null;
-  if (!fromPlanId || stored?.plan.route.id !== routeId) return null;
+  if (!fromPlanId || !stored) return null;
+  const planRouteId = stored.plan.route.id === routeId ? routeId : (await findRouteById(stored.plan.route.id))?.id;
+  if (planRouteId !== routeId) return null;
   return { id: fromPlanId, updatedAt: stored.updatedAt, inputs: stored.plan.inputs, starred: stored.plan.starred };
 }
 

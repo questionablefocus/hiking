@@ -1,5 +1,6 @@
-import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+
+import { fetchFromSite } from "./support/site";
 
 interface HealthReport {
   status: string;
@@ -10,7 +11,7 @@ interface HealthReport {
 
 describe("GET /api/health", () => {
   it("reports that the app is up, with its environment, the commit it was built from and its version", async () => {
-    const response = await exports.default.fetch("https://hiking.test/api/health");
+    const response = await fetchFromSite("/api/health");
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("application/json");

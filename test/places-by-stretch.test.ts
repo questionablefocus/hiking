@@ -1,4 +1,3 @@
-import { exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { fetchAs } from "./support/accounts";
@@ -6,6 +5,7 @@ import { textsOf } from "./support/html";
 import { insertLongTrail, metresAlongTrailAt, TRAIL_LON } from "./support/long-trail";
 import { fixturePlace, insertPlaces } from "./support/places";
 import { signedInHaving } from "./support/settings";
+import { fetchFromSite } from "./support/site";
 
 /**
  * Places along a route over 1,000 km (the US long trails) are looked up a stretch at a time, never along the whole
@@ -15,7 +15,7 @@ const LONG = { id: "osm:relation:990401", slug: "test-thousand-km-trail", name: 
 const SPRING_LAT = 49.5; // about 945 km along
 
 async function placesOf(query: string): Promise<{ status: number; body: { places?: { id: string }[] } }> {
-  const response = await exports.default.fetch(`https://hiking.test/api/routes/${LONG.slug}/places?${query}`);
+  const response = await fetchFromSite(`/api/routes/${LONG.slug}/places?${query}`);
   return { status: response.status, body: await response.json() };
 }
 

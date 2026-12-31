@@ -1,63 +1,53 @@
-import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
-async function fetchHomePage(query = "") {
-  const response = await exports.default.fetch(`https://hiking.test/${query}`);
-  return { response, html: await response.text() };
-}
+import { attributeOf, attributesOf, textOf } from "./support/html";
+import { fetchPage } from "./support/site";
 
-async function listedRoutesIn(html: string): Promise<string[]> {
-  const routes: string[] = [];
-  await new HTMLRewriter()
-    .on('ul[aria-label="Routes"] a', {
-      element(link) {
-        routes.push(link.getAttribute("href") ?? "");
-      },
-    })
-    .transform(new Response(html))
-    .text();
-  return routes;
+function listedRoutesIn(html: string): Promise<(string | null)[]> {
+  return attributesOf(html, 'ul[aria-label="Routes"] a', "href");
 }
 
 describe("home page", () => {
   it("is server-rendered with the app name, the map and the route panel", async () => {
-    const { response, html } = await fetchHomePage();
+    const { response, html } = await fetchPage("/");
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/html");
-    expect(html).toContain("<title>Hiking: find and plan hikes</title>");
-    expect(html).toMatch(/<h1[^>]*>Hiking<\/h1>/);
-    expect(html).toContain('data-testid="map"');
-    expect(html).toContain('placeholder="Search routes by name"');
+    expect(await textOf(html, "title")).toBe("Hiking: find and plan hikes");
+    expect(await textOf(html, "h1")).toBe("Hiking");
+    expect(await attributeOf(html, '[data-testid="map"]', "data-testid")).toBe("map");
+    expect(await attributeOf(html, 'input[placeholder="Search routes by name"]', "placeholder")).toBe(
+      "Search routes by name",
+    );
   });
 
   it("lists the routes, linking to their pages, before any JavaScript runs", async () => {
-    const { html } = await fetchHomePage();
+    const { html } = await fetchPage("/");
 
     expect(await listedRoutesIn(html)).toContain("/routes/south-downs-way");
-    expect(html).toContain("163.6 km · 3,929 m ascent · 7 days");
+    expect(await textOf(html, 'ul[aria-label="Routes"]')).toContain("163.6 km · 3,929 m ascent · 7 days");
   });
 
   it("searches by route name from the query string", async () => {
-    const { html } = await fetchHomePage("?q=great+glen");
+    const { html } = await fetchPage("/?q=great+glen");
 
     expect(await listedRoutesIn(html)).toEqual(["/routes/great-glen-way"]);
-    expect(html).toContain("1 route matching your search");
+    expect(await textOf(html, '[aria-label="Route panel"]')).toContain("1 route matching your search");
   });
 
   it("narrows the list with the filters in the query string", async () => {
-    const { html } = await fetchHomePage("?maxKm=150&loop=false");
+    const { html } = await fetchPage("/?maxKm=150&loop=false");
 
     expect(await listedRoutesIn(html)).toEqual(["/routes/great-glen-way", "/routes/hadrians-wall-path"]);
-    expect(html).toContain("2 routes");
+    expect(await textOf(html, '[aria-label="Route panel"]')).toContain("2 routes");
   });
 });
 
 describe("unknown pages", () => {
   it("respond with a 404 page", async () => {
-    const response = await exports.default.fetch("https://hiking.test/no-such-page");
+    const { response, html } = await fetchPage("/no-such-page");
 
     expect(response.status).toBe(404);
-    expect(await response.text()).toContain("Page not found");
+    expect(await textOf(html, "main")).toContain("Page not found");
   });
 });

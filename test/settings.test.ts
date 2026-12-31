@@ -19,17 +19,8 @@ async function usualDayDistanceOn(jar: CookieJar): Promise<string> {
 }
 
 /** The distance units checked on a server-rendered /settings page. */
-async function checkedDistanceUnitsIn(html: string): Promise<string[]> {
-  const checkedUnits: string[] = [];
-  await new HTMLRewriter()
-    .on('input[name="distance-units"][checked]', {
-      element(input) {
-        checkedUnits.push(input.getAttribute("value") ?? "");
-      },
-    })
-    .transform(new Response(html))
-    .text();
-  return checkedUnits;
+function checkedDistanceUnitsIn(html: string): Promise<(string | null)[]> {
+  return attributesOf(html, 'input[name="distance-units"][checked]', "value");
 }
 
 /** The South Downs Way's distance, as the server renders its page. */

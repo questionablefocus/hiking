@@ -1,30 +1,27 @@
-import { env, exports } from "cloudflare:workers";
-import { describe, expect, it, vi } from "vitest";
+import { env } from "cloudflare:workers";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { verifyAccessToken } from "../workers/access-jwt";
 import {
   ADMIN_EMAIL,
   accessToken,
+  base64UrlJson,
   impostorSigningKey,
   nowInSeconds,
   signedInHeaders,
   type TokenOptions,
 } from "./support/access-tokens";
-import { deployedSettings, SITE, withSettings } from "./support/site";
+import { deployedWranglerConfig, fetchFromSite, SITE, withSettings } from "./support/site";
 
-function base64UrlJson(value: unknown): string {
-  return btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
 const TWO_HOURS = 2 * 60 * 60;
-
-function fetchFromSite(path: string, init?: RequestInit, site = SITE) {
-  return exports.default.fetch(`${site}${path}`, init);
-}
 
 async function adminPageWith(options: TokenOptions) {
   const response = await fetchFromSite("/admin", { headers: await signedInHeaders(options) });
   return { status: response.status, body: await response.text() };
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("the admin home page", () => {
   it("shows the signed-in admin who they are, with a way to sign out", async () => {
@@ -68,6 +65,7 @@ describe("requests without a genuine Access token", () => {
     ["a token without an email", async () => ({ claims: { email: undefined } })],
     ["a token whose type isn't app", async () => ({ claims: { type: "session" } })],
     ["a token with a forged signature", async () => ({ signingKey: await impostorSigningKey() })],
+    ["a token with an unknown signing key ID", async () => ({ kid: "unknown-key-id" })],
   ])("are refused with %s", async (_, tokenOptions) => {
     const { status, body } = await adminPageWith(await tokenOptions());
 
@@ -98,10 +96,64 @@ describe("requests without a genuine Access token", () => {
     "/Admin/Books",
     "/%61dmin",
     "//admin",
+    "/admin/%ZZ",
     "/api/admin",
     "/api/admin/books",
   ])("are refused on every admin path, however it's written: %s", async (path) => {
     expect((await fetchFromSite(path)).status).toBe(403);
+  });
+
+  it("handles malformed percent-encoding before admin without leaking admin content", async () => {
+    const response = await fetchFromSite("/%ZZadmin");
+
+    expect(response.status).toBe(404);
+    expect(await response.text()).not.toContain("Signed in as");
+  });
+
+  it("fails closed with 403 when the Access JWKS endpoint returns 500", async () => {
+    const teamDomain = "jwks-500-test.cloudflareaccess.com";
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(() => Promise.resolve(new Response("error", { status: 500 })));
+    try {
+      const headers = await signedInHeaders({ claims: { iss: `https://${teamDomain}` } });
+      const response = await withSettings({ ACCESS_TEAM_DOMAIN: teamDomain }, () =>
+        fetchFromSite("/admin", { headers }),
+      );
+
+      expect(response.status).toBe(403);
+      expect(await response.text()).not.toContain("Signed in as");
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("ignores non-signing (use: enc) and broken JWKS entries when verifying Access tokens", async () => {
+    const teamDomain = "jwks-tolerance-test.cloudflareaccess.com";
+    const teamPublicKey = JSON.parse(env.TEST_ACCESS_SIGNING_KEY) as JsonWebKey;
+    const { d: _d, p: _p, q: _q, dp: _dp, dq: _dq, qi: _qi, ...publicHalf } = teamPublicKey;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementationOnce(() =>
+      Promise.resolve(
+        Response.json({
+          keys: [
+            { ...publicHalf, kid: "enc-key", use: "enc", alg: "RSA-OAEP" },
+            { kty: "RSA", kid: "broken-sig-key", use: "sig", alg: "RS256", n: "not-valid", e: "AQAB" },
+            { ...publicHalf, kid: env.TEST_ACCESS_SIGNING_KEY_ID, use: "sig", alg: "RS256" },
+          ],
+        }),
+      ),
+    );
+    try {
+      const headers = await signedInHeaders({ claims: { iss: `https://${teamDomain}` } });
+      const response = await withSettings({ ACCESS_TEAM_DOMAIN: teamDomain }, () =>
+        fetchFromSite("/admin", { headers }),
+      );
+
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain(`Signed in as ${ADMIN_EMAIL}`);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it("leave the public pages alone", async () => {
@@ -122,15 +174,33 @@ describe("the admin without Access configured", () => {
   );
 });
 
-describe("admin form posts", () => {
-  it("are refused from another site, or with no Origin at all", async () => {
+describe("admin form posts and unsafe methods", () => {
+  it("are refused from another site, with Origin: null, or with no Origin at all", async () => {
     const headers = await signedInHeaders();
 
     const crossSite = await fetchFromSite("/admin", {
       method: "POST",
       headers: { ...headers, Origin: "https://evil.test" },
     });
+    const nullOrigin = await fetchFromSite("/admin/books", {
+      method: "POST",
+      headers: { ...headers, Origin: "null" },
+    });
     const noOrigin = await fetchFromSite("/admin", { method: "POST", headers });
+
+    expect(crossSite.status).toBe(403);
+    expect(nullOrigin.status).toBe(403);
+    expect(noOrigin.status).toBe(403);
+  });
+
+  it.each(["PUT", "DELETE", "PATCH"])("refuses cross-site or originless %s requests with 403", async (method) => {
+    const headers = await signedInHeaders();
+
+    const crossSite = await fetchFromSite("/admin/books", {
+      method,
+      headers: { ...headers, Origin: "https://evil.test" },
+    });
+    const noOrigin = await fetchFromSite("/admin/books", { method, headers });
 
     expect(crossSite.status).toBe(403);
     expect(noOrigin.status).toBe(403);
@@ -150,14 +220,17 @@ describe("admin form posts", () => {
 describe("local development's admin sign-in", () => {
   const LOCAL_SITE = "http://localhost:5173";
 
-  it("signs in the ADMIN_DEV_EMAIL address on localhost, without Access", async () => {
-    const response = await withSettings({ ADMIN_DEV_EMAIL: "dev@localhost", ACCESS_AUD: "" }, () =>
-      fetchFromSite("/admin", undefined, LOCAL_SITE),
-    );
+  it.each(["http://localhost:5173", "http://127.0.0.1:5173", "http://[::1]:5173"])(
+    "signs in the ADMIN_DEV_EMAIL address on %s, without Access",
+    async (localOrigin) => {
+      const response = await withSettings({ ADMIN_DEV_EMAIL: "dev@localhost", ACCESS_AUD: "" }, () =>
+        fetchFromSite("/admin", undefined, localOrigin),
+      );
 
-    expect(response.status).toBe(200);
-    expect(await response.text()).toContain("Signed in as dev@localhost");
-  });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain("Signed in as dev@localhost");
+    },
+  );
 
   it("does nothing without the setting", async () => {
     const response = await fetchFromSite("/admin", undefined, LOCAL_SITE);
@@ -165,35 +238,18 @@ describe("local development's admin sign-in", () => {
     expect(response.status).toBe(403);
   });
 
-  it("does nothing on any host but localhost, so a deployed Worker can't be signed in by it", async () => {
-    const response = await withSettings({ ADMIN_DEV_EMAIL: "dev@localhost" }, () => fetchFromSite("/admin"));
+  it("does nothing on non-local hosts including localhost.evil.test, so a deployed Worker can't be signed in by it", async () => {
+    const deployed = await withSettings({ ADMIN_DEV_EMAIL: "dev@localhost" }, () => fetchFromSite("/admin"));
+    const spoofed = await withSettings({ ADMIN_DEV_EMAIL: "dev@localhost" }, () =>
+      fetchFromSite("/admin", undefined, "http://localhost.evil.test"),
+    );
 
-    expect(response.status).toBe(403);
+    expect(deployed.status).toBe(403);
+    expect(spoofed.status).toBe(403);
   });
 
   it("is never set in the deployed configuration, for production or previews", () => {
-    expect(deployedSettings("ADMIN_DEV_EMAIL")).toEqual(["", ""]);
-  });
-
-  it("ignores non-signing (use: enc) and broken JWKS entries when importing Access signing keys", async () => {
-    const teamDomain = "jwks-tolerance-test.cloudflareaccess.com";
-    const teamPublicKey = JSON.parse(env.TEST_ACCESS_SIGNING_KEY) as JsonWebKey;
-    const { d: _d, p: _p, q: _q, dp: _dp, dq: _dq, qi: _qi, ...publicHalf } = teamPublicKey;
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      Response.json({
-        keys: [
-          { ...publicHalf, kid: "enc-key", use: "enc", alg: "RSA-OAEP" },
-          { kty: "RSA", kid: "broken-sig-key", use: "sig", alg: "RS256", n: "not-valid", e: "AQAB" },
-          { ...publicHalf, kid: env.TEST_ACCESS_SIGNING_KEY_ID, use: "sig", alg: "RS256" },
-        ],
-      }),
-    );
-    try {
-      const token = await accessToken({ claims: { iss: `https://${teamDomain}` } });
-      const identity = await verifyAccessToken(token, { teamDomain, audience: env.ACCESS_AUD });
-      expect(identity).toEqual({ email: ADMIN_EMAIL });
-    } finally {
-      fetchSpy.mockRestore();
-    }
+    const config = deployedWranglerConfig();
+    expect(!config.vars?.ADMIN_DEV_EMAIL && !config.previews?.vars?.ADMIN_DEV_EMAIL).toBe(true);
   });
 });

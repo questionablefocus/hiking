@@ -1,8 +1,9 @@
-import { env, exports } from "cloudflare:workers";
+import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { textOf } from "./support/html";
 import { insertLongTrail } from "./support/long-trail";
+import { fetchPage } from "./support/site";
 
 /**
  * Routes too long to walk at the daily walking budget (the US long trails) show how long a thru-hike takes, in months:
@@ -23,7 +24,7 @@ async function addWalkingTimes(entries: { id: string; walkingSeconds: number; th
 }
 
 async function routeStatsText(slug: string): Promise<string> {
-  const html = await (await exports.default.fetch(`https://hiking.test/routes/${slug}`)).text();
+  const { html } = await fetchPage(`/routes/${slug}`);
   // The key facts, then the rest, folded under "More about the route".
   return `${await textOf(html, '[aria-label="Route stats"] dl')} ${await textOf(html, '[aria-label="More route stats"]')}`;
 }
