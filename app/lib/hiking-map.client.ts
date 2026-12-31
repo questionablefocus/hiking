@@ -28,13 +28,30 @@ const SMALL_SCREEN_QUERY = "(width < 48rem)";
 /** On small screens the bottom sheet covers the lower part of the map; route pages open it half way. */
 const SHARE_OF_MAP_UNDER_OPEN_SHEET = 0.5;
 
+/** Minimum map space left inside padding so fitBounds never throws on short landscape viewports. */
+const MIN_FIT_VIEWPORT_PX = 40;
+
 /** Padding that keeps a route clear of the map's edges, its credits and, on small screens, the bottom sheet. */
 export function routeFitOptions(container: HTMLElement): FitBoundsOptions {
   const isSmallScreen = window.matchMedia(SMALL_SCREEN_QUERY).matches;
+  const { clientWidth: width, clientHeight: height } = container;
+  if (!isSmallScreen) {
+    const maxPadding = width > 0 && height > 0 ? Math.max(0, (Math.min(width, height) - MIN_FIT_VIEWPORT_PX) / 2) : 48;
+    return { padding: Math.min(48, maxPadding), animate: false };
+  }
+  let top = 56;
+  let bottom = height * SHARE_OF_MAP_UNDER_OPEN_SHEET + 24;
+  if (height > 0) {
+    const maxVertical = Math.max(0, height - MIN_FIT_VIEWPORT_PX);
+    if (top + bottom > maxVertical) {
+      const scale = maxVertical / (top + bottom);
+      top = Math.floor(top * scale);
+      bottom = Math.floor(bottom * scale);
+    }
+  }
+  const horizontal = width > 0 ? Math.min(24, Math.max(0, Math.floor((width - MIN_FIT_VIEWPORT_PX) / 2))) : 24;
   return {
-    padding: isSmallScreen
-      ? { top: 56, right: 24, left: 24, bottom: container.clientHeight * SHARE_OF_MAP_UNDER_OPEN_SHEET + 24 }
-      : 48,
+    padding: { top, right: horizontal, left: horizontal, bottom },
     animate: false,
   };
 }

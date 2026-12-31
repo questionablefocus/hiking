@@ -7,8 +7,8 @@ import type { PlaceAlongRoute } from "./place-data";
  * dragged back, a night scrolled back into view, a return to a route) costs nothing. Nothing is kept between visits.
  */
 let placesByPath: ReadonlyMap<string, PlaceAlongRoute[]> = new Map();
-/** Paths being fetched now, so a path asked for again before its answer arrives isn't fetched twice. */
-const pathsInFlight = new Set<string>();
+/** Promises for paths being fetched now, so callers share one in-flight request and all see its outcome. */
+const pathsInFlight = new Map<string, Promise<void>>();
 /** Told whenever an answer arrives, whichever component asked for it. */
 const arrivalListeners = new Set<() => void>();
 
@@ -32,15 +32,20 @@ async function fetchPlaces(path: string): Promise<PlaceAlongRoute[]> {
  * Fetches a path once, keeping its answer for the visit. A lookup is never cancelled when the paths asked for change
  * (a night scrolled past, a kind switched off): its answer is kept for when it's asked for again.
  */
-async function lookUpPlaces(path: string): Promise<void> {
-  pathsInFlight.add(path);
-  try {
-    const places = await fetchPlaces(path);
-    placesByPath = new Map(placesByPath).set(path, places);
-    for (const notify of arrivalListeners) notify();
-  } finally {
-    pathsInFlight.delete(path);
+function lookUpPlaces(path: string): Promise<void> {
+  let request = pathsInFlight.get(path);
+  if (!request) {
+    request = fetchPlaces(path)
+      .then((places) => {
+        placesByPath = new Map(placesByPath).set(path, places);
+        for (const notify of arrivalListeners) notify();
+      })
+      .finally(() => {
+        pathsInFlight.delete(path);
+      });
+    pathsInFlight.set(path, request);
   }
+  return request;
 }
 
 export interface PlacesLookups {
@@ -48,8 +53,10 @@ export interface PlacesLookups {
   placesFor: (path: string) => PlaceAlongRoute[] | undefined;
   /** Whether a path asked for is still on its way. */
   isLoading: boolean;
-  /** Whether a lookup failed. It's tried again when it's next asked for. */
+  /** Whether a lookup failed. It's tried again when it's next asked for or via `retry`. */
   hasFailed: boolean;
+  /** Tries any failed paths again. */
+  retry: () => void;
 }
 
 /**
@@ -59,28 +66,37 @@ export interface PlacesLookups {
 export function usePlacesLookups(paths: string[]): PlacesLookups {
   const fetched = useSyncExternalStore(subscribeToArrivals, placesFetchedSoFar, placesFetchedSoFar);
   const placesFor = useCallback((path: string) => fetched.get(path), [fetched]);
-  // Failures count only for the paths asked for when they failed: a new set of paths tries them again.
-  const [failures, setFailures] = useState<{ pathsKey: string; paths: ReadonlySet<string> } | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
+  // Failures count only for the current set of paths and retry attempt: a new set or retry tries them again.
+  const [failures, setFailures] = useState<{ key: string; paths: ReadonlySet<string> } | null>(null);
   const pathsKey = paths.join("\n");
+  const requestKey = `${retryCount}:${pathsKey}`;
 
   useEffect(() => {
-    const wanted = pathsKey.split("\n").filter((path) => path && !placesByPath.has(path) && !pathsInFlight.has(path));
+    let isCurrent = true;
+    const wanted = pathsKey.split("\n").filter((path) => path && !placesByPath.has(path));
     for (const path of wanted) {
       lookUpPlaces(path).catch((error: unknown) => {
+        if (!isCurrent) return;
         console.warn(error);
         setFailures((earlier) => ({
-          pathsKey,
-          paths: new Set([...(earlier?.pathsKey === pathsKey ? earlier.paths : []), path]),
+          key: requestKey,
+          paths: new Set([...(earlier?.key === requestKey ? earlier.paths : []), path]),
         }));
       });
     }
-  }, [pathsKey]);
+    return () => {
+      isCurrent = false;
+    };
+  }, [pathsKey, requestKey]);
 
-  const failed = failures?.pathsKey === pathsKey ? failures.paths : new Set<string>();
+  const retry = useCallback(() => setRetryCount((count) => count + 1), []);
+  const failed = failures?.key === requestKey ? failures.paths : new Set<string>();
   const isPending = (path: string) => placesFor(path) === undefined && !failed.has(path);
   return {
     placesFor,
     isLoading: paths.some(isPending),
     hasFailed: paths.some((path) => failed.has(path)),
+    retry,
   };
 }

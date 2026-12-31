@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Form, Link } from "react-router";
 
 import {
@@ -18,15 +18,29 @@ const NOTE_CLASS_NAME = "text-sm text-stone-600";
 
 /** What a plan's page offers each person (PLAN A10b, A10c): edit, copy, share, leave or delete. Posted to the page. */
 
+const COPIED_RESET_MS = 2500;
+
 function CopyButton({ text, label, copiedLabel }: { text: string; label: string; copiedLabel: string }) {
-  const [isCopied, setIsCopied] = useState(false);
+  const [copiedText, setCopiedText] = useState<string | null>(null);
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(resetTimerRef.current), []);
+
+  function copy() {
+    const clipboard = navigator.clipboard;
+    if (!clipboard?.writeText) return;
+    clipboard
+      .writeText(text)
+      .then(() => {
+        setCopiedText(text);
+        clearTimeout(resetTimerRef.current);
+        resetTimerRef.current = setTimeout(() => setCopiedText(null), COPIED_RESET_MS);
+      })
+      .catch(() => {});
+  }
+
   return (
-    <button
-      type="button"
-      onClick={() => navigator.clipboard.writeText(text).then(() => setIsCopied(true))}
-      className={`${SECONDARY_BUTTON_CLASS_NAME} flex-1`}
-    >
-      {isCopied ? copiedLabel : label}
+    <button type="button" onClick={copy} className={`${SECONDARY_BUTTON_CLASS_NAME} flex-1`}>
+      {copiedText === text ? copiedLabel : label}
     </button>
   );
 }

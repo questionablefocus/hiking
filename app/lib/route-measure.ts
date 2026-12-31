@@ -14,7 +14,7 @@ function metresBetween([lon1, lat1]: Position, [lon2, lat2]: Position): number {
   const deltaLon = toRadians(lon2 - lon1);
   const a =
     Math.sin(deltaLat / 2) ** 2 + Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(deltaLon / 2) ** 2;
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(a));
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(Math.min(1, a)));
 }
 
 /** Sample indexes of one piece of the profile: the first, and the last (inclusive). */
@@ -42,18 +42,29 @@ export function lastIndexAtMost(values: number[], target: number, first: number,
   return low;
 }
 
+/** Linear interpolation of `outputs` at `target` along non-decreasing `inputs`, clamped to `[first, last]`. */
+export function interpolateAlong(
+  inputs: number[],
+  outputs: number[],
+  target: number,
+  first = 0,
+  last = inputs.length - 1,
+): number {
+  if (inputs.length === 0 || last < first) return 0;
+  const index = lastIndexAtMost(inputs, target, first, last);
+  if (index >= last) return outputs[last];
+  const span = inputs[index + 1] - inputs[index];
+  const fraction = span > 0 ? Math.min(1, Math.max(0, (target - inputs[index]) / span)) : 0;
+  return outputs[index] + fraction * (outputs[index + 1] - outputs[index]);
+}
+
 /** Height at a distance along the profile, interpolated between samples, within one piece or the whole route. */
 export function heightAt(
   profile: ElevationProfile,
   distanceM: number,
   range: SampleRange = { first: 0, last: profile.distances_m.length - 1 },
 ): number {
-  const { distances_m: distances, elevations_m: elevations } = profile;
-  const index = lastIndexAtMost(distances, distanceM, range.first, range.last);
-  if (index >= range.last) return elevations[range.last];
-  const span = distances[index + 1] - distances[index];
-  const fraction = span > 0 ? Math.min(1, Math.max(0, (distanceM - distances[index]) / span)) : 0;
-  return elevations[index] + fraction * (elevations[index + 1] - elevations[index]);
+  return interpolateAlong(profile.distances_m, profile.elevations_m, distanceM, range.first, range.last);
 }
 
 /**
@@ -137,7 +148,8 @@ export function createRouteLocator(geometry: RouteGeometry, profile: ElevationPr
     const index = lastIndexAtMost(distances, distanceM, 0, distances.length - 1);
     if (index === distances.length - 1) return points[index];
     const span = distances[index + 1] - distances[index];
-    return interpolate(points[index], points[index + 1], span > 0 ? (distanceM - distances[index]) / span : 0);
+    const fraction = span > 0 ? Math.min(1, Math.max(0, (distanceM - distances[index]) / span)) : 0;
+    return interpolate(points[index], points[index + 1], fraction);
   };
 
   const stretchBetween = (fromM: number, toM: number): LineStretch[] => {

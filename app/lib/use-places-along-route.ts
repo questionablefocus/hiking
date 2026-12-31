@@ -9,6 +9,8 @@ export interface PlacesAlongRoute extends ChosenPlaces {
   /** Places of the kinds shown, in the order you reach them. Null while none are. */
   places: PlaceAlongRoute[] | null;
   isLoading: boolean;
+  hasFailed: boolean;
+  retry: () => void;
 }
 
 /**
@@ -45,7 +47,7 @@ export function usePlacesAlongRoute(
       ),
     [slug, stretch, radiusM, shownCategories],
   );
-  const { placesFor, isLoading } = usePlacesLookups(paths);
+  const { placesFor, isLoading, hasFailed, retry } = usePlacesLookups(paths);
 
   const places = useMemo(
     () =>
@@ -55,5 +57,5 @@ export function usePlacesAlongRoute(
     [paths, placesFor],
   );
 
-  return { ...chosen, places, isLoading };
+  return { ...chosen, places, isLoading, hasFailed, retry };
 }

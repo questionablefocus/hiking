@@ -10,12 +10,14 @@ import {
   useRouteLoaderData,
 } from "react-router";
 
+import { AppHeader } from "~/components/AppHeader";
 import { DataSourcesFooter } from "~/components/DataSourcesFooter";
 import {
   HiddenRouteSectionsHead,
   hiddenRouteSectionsAttribute,
   HiddenRouteSectionsKeptUpToDate,
 } from "~/components/HiddenRouteSections";
+import { TextLink } from "~/components/TextLink";
 import { accountOf } from "~/lib/account";
 import { settingsFor } from "~/lib/account-preferences.server";
 import { authClient } from "~/lib/auth.server";
@@ -120,9 +122,13 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <main className="container mx-auto flex-1 p-4 pt-16">
-        <h1 className="text-2xl font-semibold">{message}</h1>
-        <p className="mt-2">{details}</p>
+      <AppHeader />
+      <main className="container mx-auto flex-1 space-y-3 p-4 pt-12">
+        <h2 className="text-2xl font-semibold">{message}</h2>
+        <p>{details}</p>
+        <p>
+          <TextLink href="/">Back to the map</TextLink>
+        </p>
         {stack && (
           <pre className="mt-4 w-full overflow-x-auto p-4">
             <code>{stack}</code>

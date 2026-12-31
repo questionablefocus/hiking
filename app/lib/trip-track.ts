@@ -1,3 +1,4 @@
+import { heightAt, interpolateAlong, lastIndexAtMost } from "./route-measure";
 import { climbOver, type ElevationProfile, segmentWalkingSeconds } from "./walking-time";
 
 /**
@@ -28,17 +29,50 @@ export interface TripTrack {
 
 export function tripTrack(profile: ElevationProfile, { direction, fromKm, toKm }: TripStretch): TripTrack {
   const fromM = fromKm * 1000;
-  const toM = toKm * 1000;
-  const indexes = profile.distances_m.flatMap((distanceM, index) =>
-    distanceM >= fromM && distanceM <= toM ? [index] : [],
-  );
-  if (direction === "reverse") indexes.reverse();
-  const alongM = indexes.map((index) =>
-    direction === "forward" ? profile.distances_m[index] - fromM : toM - profile.distances_m[index],
-  );
-  const elevations = indexes.map((index) => profile.elevations_m[index]);
+  const toM = Math.max(fromM, toKm * 1000);
+  const routeDistances: number[] = [];
+  const rawElevations: number[] = [];
+
+  if (profile.distances_m.length > 0) {
+    const lastProfileIndex = profile.distances_m.length - 1;
+    const atOrBeforeFrom = lastIndexAtMost(profile.distances_m, fromM, 0, lastProfileIndex);
+    const firstInside = profile.distances_m[atOrBeforeFrom] < fromM ? atOrBeforeFrom + 1 : atOrBeforeFrom;
+    const lastInside = lastIndexAtMost(profile.distances_m, toM, 0, lastProfileIndex);
+
+    // Anchor both ends at `fromM` and `toM` so `alongM[0]` is always 0 and short stretches between samples stay valid.
+    const hasStartSample = firstInside <= lastInside && profile.distances_m[firstInside] === fromM;
+    if (!hasStartSample) {
+      routeDistances.push(fromM);
+      rawElevations.push(heightAt(profile, fromM));
+    }
+    for (let index = firstInside; index <= lastInside; index++) {
+      const distanceM = profile.distances_m[index];
+      if (distanceM < fromM || distanceM > toM) continue;
+      routeDistances.push(distanceM);
+      rawElevations.push(profile.elevations_m[index]);
+    }
+    if (routeDistances.length === 0 || routeDistances[routeDistances.length - 1] < toM) {
+      routeDistances.push(toM);
+      rawElevations.push(heightAt(profile, toM));
+    }
+  } else {
+    routeDistances.push(fromM);
+    rawElevations.push(0);
+    if (toM > fromM) {
+      routeDistances.push(toM);
+      rawElevations.push(0);
+    }
+  }
+
+  if (direction === "reverse") {
+    routeDistances.reverse();
+    rawElevations.reverse();
+  }
+
+  const alongM = routeDistances.map((distanceM) => (direction === "forward" ? distanceM - fromM : toM - distanceM));
+  const elevations = rawElevations;
   const seconds = [0];
-  for (let index = 1; index < indexes.length; index++) {
+  for (let index = 1; index < alongM.length; index++) {
     seconds.push(
       seconds[index - 1] +
         segmentWalkingSeconds(alongM[index] - alongM[index - 1], elevations[index] - elevations[index - 1]),
@@ -54,37 +88,13 @@ export function tripTrack(profile: ElevationProfile, { direction, fromKm, toKm }
   };
 }
 
-/** The last index whose value is at most `target` (values never decrease). */
-function lastIndexAtMost(values: number[], target: number): number {
-  let low = 0;
-  let high = values.length - 1;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (values[middle] <= target) low = middle;
-    else high = middle - 1;
-  }
-  return low;
-}
-
-/** Linear interpolation of `outputs` at `input` along `inputs` (which never decrease). */
-function interpolate(inputs: number[], outputs: number[], input: number): number {
-  const index = lastIndexAtMost(inputs, input);
-  if (index >= inputs.length - 1) return outputs[inputs.length - 1];
-  const span = inputs[index + 1] - inputs[index];
-  const fraction = span > 0 ? (input - inputs[index]) / span : 0;
-  return outputs[index] + fraction * (outputs[index + 1] - outputs[index]);
-}
-
 export function secondsAt(track: TripTrack, alongM: number): number {
-  return interpolate(track.alongM, track.seconds, alongM);
-}
-
-export function alongMAfterSeconds(track: TripTrack, seconds: number): number {
-  return seconds >= track.seconds.at(-1)! ? track.lengthM : interpolate(track.seconds, track.alongM, seconds);
+  return interpolateAlong(track.alongM, track.seconds, alongM);
 }
 
 /** Climb between two points, never counting the jump across a gap or ferry (where distance doesn't move). */
 export function climbBetween(track: TripTrack, fromM: number, toM: number) {
+  if (track.alongM.length === 0 || toM < fromM) return { ascentM: 0, descentM: 0 };
   let ascentM = 0;
   let descentM = 0;
   let pieceHeights: number[] = [];
@@ -95,7 +105,7 @@ export function climbBetween(track: TripTrack, fromM: number, toM: number) {
     pieceHeights = [];
   };
   // Start where the stretch starts, so measuring every day of a long trip doesn't rescan the track from the start.
-  const firstIndex = track.alongM[0] >= fromM ? 0 : lastIndexAtMost(track.alongM, fromM);
+  const firstIndex = track.alongM[0] >= fromM ? 0 : lastIndexAtMost(track.alongM, fromM, 0, track.alongM.length - 1);
   for (let index = firstIndex; index < track.alongM.length && track.alongM[index] <= toM; index++) {
     if (track.alongM[index] < fromM) continue;
     if (pieceHeights.length > 0 && track.alongM[index] === track.alongM[index - 1]) addPiece();

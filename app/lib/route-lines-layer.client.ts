@@ -1,13 +1,26 @@
-import type { ExpressionSpecification, GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap } from "maplibre-gl";
+import type {
+  ExpressionSpecification,
+  GeoJSONSource,
+  MapLayerMouseEvent,
+  Map as MapLibreMap,
+  PointLike,
+} from "maplibre-gl";
 
-import { addOverlayLayer, OSM_ATTRIBUTION } from "./map-overlays.client";
+import {
+  addOverlayLayer,
+  EMPTY_FEATURE_COLLECTION,
+  hasRenderedFeaturesAt,
+  OSM_ATTRIBUTION,
+  PLACE_LAYER_IDS,
+  ROUTE_TAP_TARGET_LAYER_ID,
+} from "./map-overlays.client";
 import { HIGHLIGHTED_ROUTE_LINE_COLOUR, ROUTE_LINE_COLOUR } from "./route-colours";
 import type { Position, RouteLines } from "./route-data";
 
 // Browser-only (.client), like hiking-map.client.ts.
 
 const SOURCE_ID = "route-lines";
-const TAP_TARGET_LAYER_ID = "route-lines-tap-target";
+const TAP_TARGET_LAYER_ID = ROUTE_TAP_TARGET_LAYER_ID;
 const HIGHLIGHTED_LINE_LAYER_ID = "route-lines-highlighted";
 const HIGHLIGHT_SOURCE_ID = "route-highlight";
 
@@ -85,11 +98,14 @@ function addRouteLinesLayers(map: MapLibreMap, lines: RouteLines) {
   });
 }
 
-/** Draws these route lines on the map, replacing any drawn before. */
-export function showRouteLines(map: MapLibreMap, lines: RouteLines) {
+/** Draws these route lines on the map, replacing any drawn before, or clears them for null. */
+export function showRouteLines(map: MapLibreMap, lines: RouteLines | null) {
   const source = map.getSource<GeoJSONSource>(SOURCE_ID);
-  if (source) source.setData(lines);
-  else addRouteLinesLayers(map, lines);
+  if (!source) {
+    if (lines) addRouteLinesLayers(map, lines);
+    return;
+  }
+  source.setData(lines ?? EMPTY_FEATURE_COLLECTION);
 }
 
 /** Picks out one route's line from the others (drawn darker and wider), or none for null. */
@@ -121,50 +137,71 @@ function lastPointerTypeOn(map: MapLibreMap): () => string {
 
 /**
  * Calls `onSelect` with the slug of a route line that's clicked or tapped, and how, and `onHover` with the slug of
- * the line a mouse is over (null once it leaves them).
+ * the line a mouse is over (null once it leaves them, or when empty map is clicked after a tap).
  */
 export function onRouteLineSelected(
   map: MapLibreMap,
   {
     onSelect,
     onHover,
-  }: { onSelect: (slug: string, pointer: RouteLinePointer) => void; onHover: (slug: string | null) => void },
+    isInteractive,
+    isOverOtherInteractive,
+  }: {
+    onSelect: (slug: string, pointer: RouteLinePointer) => void;
+    onHover: (slug: string | null) => void;
+    isInteractive: () => boolean;
+    isOverOtherInteractive: (point: PointLike) => boolean;
+  },
 ) {
   const lastPointerType = lastPointerTypeOn(map);
   map.on("click", TAP_TARGET_LAYER_ID, (event) => {
+    // A place marker sits above the route line and takes precedence over clicking the line underneath.
+    if (hasRenderedFeaturesAt(map, event.point, PLACE_LAYER_IDS)) return;
     const slug = slugOfRouteLineUnder(event);
     if (slug) onSelect(slug, lastPointerType() === "mouse" ? "mouse" : "touch");
+  });
+  map.on("click", (event) => {
+    if (hasRenderedFeaturesAt(map, event.point, [TAP_TARGET_LAYER_ID, ...PLACE_LAYER_IDS])) return;
+    onHover(null);
   });
   map.on("mousemove", TAP_TARGET_LAYER_ID, (event) => {
     if (lastPointerType() === "mouse") onHover(slugOfRouteLineUnder(event));
   });
   map.on("mouseenter", TAP_TARGET_LAYER_ID, () => {
-    map.getCanvas().style.cursor = "pointer";
+    if (isInteractive()) map.getCanvas().style.cursor = "pointer";
   });
-  map.on("mouseleave", TAP_TARGET_LAYER_ID, () => {
-    map.getCanvas().style.cursor = "";
-    onHover(null);
+  map.on("mouseleave", TAP_TARGET_LAYER_ID, (event) => {
+    if (!isOverOtherInteractive(event.point)) map.getCanvas().style.cursor = "";
+    if (lastPointerType() === "mouse") onHover(null);
   });
 }
 
-/** Calls `onPoint` with the position under the pointer while it's over a route line (or where a finger taps one), and null when it leaves. */
+/** Calls `onPoint` with the position under the pointer while it's over a route line (or where a finger taps one), and null when a mouse leaves. */
 export function onRouteLinePointed(map: MapLibreMap, onPoint: (position: Position | null) => void) {
-  const reportPosition = (event: { lngLat: { lng: number; lat: number } }) =>
+  const lastPointerType = lastPointerTypeOn(map);
+  const reportPosition = (event: MapLayerMouseEvent) => {
+    if (hasRenderedFeaturesAt(map, event.point, PLACE_LAYER_IDS)) return;
     onPoint([event.lngLat.lng, event.lngLat.lat]);
-  map.on("mousemove", TAP_TARGET_LAYER_ID, reportPosition);
+  };
+  map.on("mousemove", TAP_TARGET_LAYER_ID, (event) => {
+    if (lastPointerType() === "mouse") reportPosition(event);
+  });
   map.on("click", TAP_TARGET_LAYER_ID, reportPosition);
-  map.on("mouseleave", TAP_TARGET_LAYER_ID, () => onPoint(null));
+  map.on("mouseleave", TAP_TARGET_LAYER_ID, () => {
+    if (lastPointerType() === "mouse") onPoint(null);
+  });
 }
 
 /** Marks one point on the route, or clears the mark for null. */
 export function showHighlightedPoint(map: MapLibreMap, position: Position | null) {
+  const source = map.getSource<GeoJSONSource>(HIGHLIGHT_SOURCE_ID);
+  if (!source && !position) return;
   const data = {
     type: "FeatureCollection" as const,
     features: position
       ? [{ type: "Feature" as const, properties: {}, geometry: { type: "Point" as const, coordinates: position } }]
       : [],
   };
-  const source = map.getSource<GeoJSONSource>(HIGHLIGHT_SOURCE_ID);
   if (source) {
     source.setData(data);
     return;

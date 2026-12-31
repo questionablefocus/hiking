@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { data, Link, useLoaderData } from "react-router";
 
-import { AppHeader } from "~/components/AppHeader";
+import { SECONDARY_BUTTON_CLASS_NAME } from "~/components/button-styles";
 import { Fold } from "~/components/Fold";
 import { HikingMap } from "~/components/HikingMap";
-import { MAP_PAGE_BODY_CLASS_NAME, MAP_PAGE_CLASS_NAME, MAP_PANE_CLASS_NAME } from "~/components/map-page-layout";
+import { MapPageShell } from "~/components/MapPageShell";
 import { DataFreshness } from "~/components/route-page/DataFreshness";
 import { ElevationProfileChart } from "~/components/route-page/ElevationProfileChart";
 import { LengthShareBreakdown, shownBreakdownRows } from "~/components/route-page/LengthShareBreakdown";
@@ -14,7 +14,6 @@ import { RouteKeyFacts, RouteMoreFacts } from "~/components/route-page/RouteFact
 import { RouteLinks } from "~/components/route-page/RouteLinks";
 import { StageList } from "~/components/route-page/StageList";
 import { RouteList } from "~/components/RouteList";
-import { RoutePanel } from "~/components/RoutePanel";
 import { ROUTE_DATA_CACHE_CONTROL } from "~/lib/cache-control";
 import { formatDistance, formatHeight, formatMonths, formatWalkingTime } from "~/lib/format";
 import { latestImportRunForRoute } from "~/lib/import-runs.server";
@@ -25,8 +24,9 @@ import { redirectFromOldSlug } from "~/lib/route-not-found.server";
 import { routeSectionAttribute } from "~/lib/route-sections";
 import { findRouteBySlug } from "~/lib/routes.server";
 import { usePlacesAlongRoute } from "~/lib/use-places-along-route";
+import { usePointing } from "~/lib/use-pointing";
 import { useRouteLines } from "~/lib/use-route-lines";
-import { type RouteProfile, useRouteProfile } from "~/lib/use-route-profile";
+import { type RouteProfileState, useRouteProfile } from "~/lib/use-route-profile";
 import { walkingEffortOf } from "~/lib/walking-time";
 
 import type { Route } from "./+types/route";
@@ -131,14 +131,15 @@ function RouteHeading({ route }: { route: RouteDetail }) {
 }
 
 function ElevationProfileSection({
-  routeProfile,
+  routeProfileState,
   highlightDistanceM,
   onHighlight,
 }: {
-  routeProfile: RouteProfile | null;
+  routeProfileState: RouteProfileState;
   highlightDistanceM: number | null;
   onHighlight: (distanceM: number | null) => void;
 }) {
+  const { profile: routeProfile, status, retry } = routeProfileState;
   return (
     <section aria-label="Elevation profile" {...routeSectionAttribute("elevationProfile")} className="space-y-2">
       <h3 className="font-semibold text-stone-900">Elevation profile</h3>
@@ -148,6 +149,13 @@ function ElevationProfileSection({
           highlightDistanceM={highlightDistanceM}
           onHighlight={onHighlight}
         />
+      ) : status === "failed" ? (
+        <div role="alert" className="space-y-2 rounded-md bg-red-50 p-3 text-sm text-red-900">
+          <p>Couldn&apos;t load the elevation profile.</p>
+          <button type="button" onClick={retry} className={`${SECONDARY_BUTTON_CLASS_NAME} bg-white`}>
+            Try again
+          </button>
+        </div>
       ) : (
         <div className="h-40 animate-pulse rounded-md bg-stone-100" aria-label="Loading the elevation profile" />
       )}
@@ -164,88 +172,84 @@ export default function RoutePage() {
   const { route, routesImport } = useLoaderData<typeof loader>();
   const routesOnMap = useMemo(() => [route], [route]);
   const routeLines = useRouteLines(routesOnMap);
-  const routeProfile = useRouteProfile(route.slug);
-  const [highlight, setHighlight] = useState<{ slug: string; distanceM: number } | null>(null);
-  // A highlight belongs to one route, so it doesn't carry over when the page moves to a stage or variant.
-  const highlightDistanceM = highlight?.slug === route.slug ? highlight.distanceM : null;
-  const highlightAt = (distanceM: number | null) =>
-    setHighlight(distanceM === null ? null : { slug: route.slug, distanceM });
-  const locator = routeProfile?.locator ?? null;
+  const routeProfileState = useRouteProfile(route.slug);
+  const { pointedDistanceM: highlightDistanceM, pointAt: highlightAt } = usePointing(route.slug);
+  const locator = routeProfileState.profile?.locator ?? null;
   const placesStretches = useMemo(() => placesStretchesOf(route), [route]);
   const [placesStretchKey, setPlacesStretchKey] = useState(placesStretches?.[0].key ?? null);
   // Falls back to the first stretch when the key is another route's (after moving between routes on the client).
   const placesStretch =
     placesStretches?.find((stretch) => stretch.key === placesStretchKey) ?? placesStretches?.[0] ?? null;
   const placesAlongRoute = usePlacesAlongRoute(route.slug, placesStretch, route.countries);
-  const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
+  const [selectedPlace, setSelectedPlace] = useState<{ slug: string; placeId: string } | null>(null);
+  const selectedPlaceId = selectedPlace?.slug === route.slug ? selectedPlace.placeId : null;
+  const selectPlace = (placeId: string) => setSelectedPlace({ slug: route.slug, placeId });
   const stagesTitle = route.kind === "stage" ? "Sections" : "Stages";
 
   return (
-    <div className={MAP_PAGE_CLASS_NAME}>
-      <AppHeader />
-      <div className={MAP_PAGE_BODY_CLASS_NAME}>
-        <RoutePanel initialSheetPosition="half">
-          {/* Keyed by route, so moving to another route (a stage, say) starts with its folds closed. */}
-          <article key={route.slug} className="space-y-5 p-4">
-            <RouteHeading route={route} />
-            <RouteKeyFacts route={route} />
-            <RouteActions route={route} />
-            <ElevationProfileSection
-              routeProfile={routeProfile}
-              highlightDistanceM={highlightDistanceM}
-              onHighlight={highlightAt}
-            />
-            <div>
-              <Fold title="More about the route">
-                <RouteMoreFacts route={route} />
-              </Fold>
-              {hasTerrainBreakdown(route) && (
-                <Fold title="Difficulty and surface" section="terrain">
-                  <div className="space-y-4">
-                    <LengthShareBreakdown title="Difficulty" shares={route.sacScaleShare} labelFor={difficultyLabel} />
-                    <LengthShareBreakdown title="Surface" shares={route.surfaceShare} labelFor={surfaceLabel} />
-                  </div>
-                </Fold>
-              )}
-              {route.stages.length > 0 && (
-                <Fold title={stagesTitle} count={route.stages.length} section="stages">
-                  <StageList title={stagesTitle} stages={route.stages} />
-                </Fold>
-              )}
-              {route.variants.length > 0 && (
-                <Fold title="Alternatives and links" count={route.variants.length} section="alternatives">
-                  <div className="-mx-4">
-                    <RouteList routes={route.variants} label="Alternatives and links" walkingEstimate="days-or-hours" />
-                  </div>
-                </Fold>
-              )}
-            </div>
-            <PlacesAlongRouteSection
-              state={placesAlongRoute}
-              stretches={placesStretches}
-              stretch={placesStretch}
-              onStretchChange={setPlacesStretchKey}
-              selectedPlaceId={selectedPlaceId}
-              onSelectPlace={setSelectedPlaceId}
-            />
-            <Fold title="Links and data" section="linksAndData">
-              <RouteLinks route={route} />
-              <DataFreshness route={route} routesImport={routesImport} />
-            </Fold>
-          </article>
-        </RoutePanel>
-        <main className={MAP_PANE_CLASS_NAME}>
-          <HikingMap
-            focusBounds={route.bbox}
-            routeLines={routeLines}
-            highlightedPosition={locator && highlightDistanceM !== null ? locator.positionAt(highlightDistanceM) : null}
-            onRoutePointed={(position) => highlightAt(locator && position ? locator.distanceNearest(position) : null)}
-            places={placesAlongRoute.places}
-            selectedPlaceId={selectedPlaceId}
-            onPlaceSelect={setSelectedPlaceId}
+    <MapPageShell
+      initialSheetPosition="half"
+      panel={
+        /* Keyed by route, so moving to another route (a stage, say) starts with its folds closed. */
+        <article key={route.slug} className="space-y-5 p-4">
+          <RouteHeading route={route} />
+          <RouteKeyFacts route={route} />
+          <RouteActions route={route} />
+          <ElevationProfileSection
+            routeProfileState={routeProfileState}
+            highlightDistanceM={highlightDistanceM}
+            onHighlight={highlightAt}
           />
-        </main>
-      </div>
-    </div>
+          <div>
+            <Fold title="More about the route">
+              <RouteMoreFacts route={route} />
+            </Fold>
+            {hasTerrainBreakdown(route) && (
+              <Fold title="Difficulty and surface" section="terrain">
+                <div className="space-y-4">
+                  <LengthShareBreakdown title="Difficulty" shares={route.sacScaleShare} labelFor={difficultyLabel} />
+                  <LengthShareBreakdown title="Surface" shares={route.surfaceShare} labelFor={surfaceLabel} />
+                </div>
+              </Fold>
+            )}
+            {route.stages.length > 0 && (
+              <Fold title={stagesTitle} count={route.stages.length} section="stages">
+                <StageList title={stagesTitle} stages={route.stages} />
+              </Fold>
+            )}
+            {route.variants.length > 0 && (
+              <Fold title="Alternatives and links" count={route.variants.length} section="alternatives">
+                <div className="-mx-4">
+                  <RouteList routes={route.variants} label="Alternatives and links" walkingEstimate="days-or-hours" />
+                </div>
+              </Fold>
+            )}
+          </div>
+          <PlacesAlongRouteSection
+            state={placesAlongRoute}
+            stretches={placesStretches}
+            stretch={placesStretch}
+            onStretchChange={setPlacesStretchKey}
+            selectedPlaceId={selectedPlaceId}
+            onSelectPlace={selectPlace}
+          />
+          <Fold title="Links and data" section="linksAndData">
+            <RouteLinks route={route} />
+            <DataFreshness route={route} routesImport={routesImport} />
+          </Fold>
+        </article>
+      }
+      map={
+        <HikingMap
+          focusBounds={route.bbox}
+          routeLines={routeLines}
+          highlightedPosition={locator && highlightDistanceM !== null ? locator.positionAt(highlightDistanceM) : null}
+          onRoutePointed={(position) => highlightAt(locator && position ? locator.distanceNearest(position) : null)}
+          places={placesAlongRoute.places}
+          selectedPlaceId={selectedPlaceId}
+          onPlaceSelect={selectPlace}
+        />
+      }
+    />
   );
 }

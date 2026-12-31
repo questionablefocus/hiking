@@ -8,14 +8,18 @@ const GPX_FORMS: { form: TripGpxForm; label: string; fileSuffix: string }[] = [
   { form: "track-per-day", label: "GPX: a track for each day", fileSuffix: "trip-by-day" },
 ];
 
+const BLOB_REVOKE_DELAY_MS = 30_000;
+
 /** Saves text as a file, the way a link with `download` would. */
 function downloadFile(contents: string, fileName: string, type: string) {
   const url = URL.createObjectURL(new Blob([contents], { type }));
   const link = document.createElement("a");
   link.href = url;
   link.download = fileName;
+  document.body.appendChild(link);
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), BLOB_REVOKE_DELAY_MS);
 }
 
 const buttonClassName = `${SECONDARY_BUTTON_CLASS_NAME} w-full`;

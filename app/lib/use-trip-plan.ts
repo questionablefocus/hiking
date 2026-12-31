@@ -10,6 +10,7 @@ import {
   dayStatsOf,
   evenDays,
   nightKmsOf,
+  placeFromStarred,
   SHORTEST_DAY_KM,
   type StarredByNight,
   starredByNight,
@@ -53,7 +54,7 @@ export interface TripPlanState {
   placesNearNight: Map<number, StarredPlace[]>;
   /** Says a night's stop is in view (or nearly), so its places are looked up, or no longer is. */
   setNightInView: (night: number, isInView: boolean) => void;
-  /** The same places, each once, for the map. */
+  /** The same places plus any starred places, each once, for the map. */
   placesOnMap: PlaceAlongRoute[];
   hasFailedPlaces: boolean;
   starred: StarredPlace[];
@@ -114,12 +115,6 @@ function useNightsInView() {
 }
 
 /**
- * Each night's places-API paths (one per kind switched on) and the places they found, kept to those near the
- * night's exact stop: a lookup's window is centred on the stop rounded to 0.5 km, so it can reach a little further.
- * Only the nights in view are looked up, so a trip of 150 nights asks for a screenful at a time; places found for
- * other nights (scrolled past, or before the days changed) still show.
- */
-/**
  * The kinds of place to show near each night, and how far from the route: starting with those chosen for nights in
  * settings that the route can have; a change here is for this plan alone.
  */
@@ -129,16 +124,24 @@ function usePlacesShownNearNights(countries: readonly string[]) {
     () => new Set(placeCategoriesAlong(countries, nightPlaceCategories)),
   );
   const [radiusM, setRadiusM] = useState<number>(placesRadiusM);
-  function toggleCategory(category: PlaceCategory) {
-    const next = new Set(shownCategories);
-    if (next.has(category)) next.delete(category);
-    else next.add(category);
-    setShownCategories(next);
-  }
+  const toggleCategory = useCallback((category: PlaceCategory) => {
+    setShownCategories((current) => {
+      const next = new Set(current);
+      if (next.has(category)) next.delete(category);
+      else next.add(category);
+      return next;
+    });
+  }, []);
   return { shownCategories, toggleCategory, radiusM, setRadiusM };
 }
 
-function usePlacesNearNights(route: RouteDetail, inputs: TripInputs) {
+/**
+ * Each night's places-API paths (one per kind switched on) and the places they found, kept to those near the
+ * night's exact stop: a lookup's window is centred on the stop rounded to 0.5 km, so it can reach a little further.
+ * Only the nights in view are looked up, so a trip of 150 nights asks for a screenful at a time; places found for
+ * other nights (scrolled past, or before the days changed) still show.
+ */
+function usePlacesNearNights(route: RouteDetail, inputs: TripInputs, starred: StarredPlace[]) {
   const { slug } = route;
   const { shownCategories, toggleCategory, radiusM, setRadiusM } = usePlacesShownNearNights(route.countries);
   const { nightsInView, setNightInView } = useNightsInView();
@@ -172,10 +175,15 @@ function usePlacesNearNights(route: RouteDetail, inputs: TripInputs) {
       ),
     [foundByNight],
   );
-  const placesOnMap = useMemo(
-    () => [...new Map(foundByNight.flatMap((places) => places ?? []).map((place) => [place.id, place])).values()],
-    [foundByNight],
-  );
+  const placesOnMap = useMemo(() => {
+    const byId = new Map<string, PlaceAlongRoute>();
+    for (const place of starred) byId.set(place.id, placeFromStarred(place));
+    for (const places of foundByNight) {
+      if (!places) continue;
+      for (const place of places) byId.set(place.id, place);
+    }
+    return [...byId.values()];
+  }, [foundByNight, starred]);
   return {
     shownCategories,
     toggleCategory,
@@ -201,72 +209,143 @@ export function useTripPlan(
   // Taken once, as the plan opens: a setting changed meanwhile (in another tab) doesn't re-split it.
   const [settings] = useSettings();
   const [newPlanSettings] = useState(settings);
+  const defaultInputs = useMemo(
+    () => defaultInputsFor(route, routeProfile, newPlanSettings),
+    [route, routeProfile, newPlanSettings],
+  );
   const [changedInputs, setChangedInputs] = useState<TripInputs | null>(startingPlan?.inputs ?? null);
   const [starred, setStarred] = useState<StarredPlace[]>(startingPlan?.starred ?? []);
-  const inputs = useMemo(
-    () => changedInputs ?? defaultInputsFor(route, routeProfile, newPlanSettings),
-    [changedInputs, route, routeProfile, newPlanSettings],
-  );
+  const inputs = changedInputs ?? defaultInputs;
   const days = useMemo(() => dayStatsOf(routeProfile.profile, inputs), [routeProfile, inputs]);
-  const places = usePlacesNearNights(route, inputs);
+  const places = usePlacesNearNights(route, inputs, starred);
   const starredGroups = useMemo(() => starredByNight(inputs.days, starred), [inputs, starred]);
-  const starredIds = new Set(starred.map((place) => place.id));
+  const starredIds = useMemo(() => new Set(starred.map((place) => place.id)), [starred]);
 
-  const changeDays = (change: (stretch: TripStretch, days: TripDay[]) => TripDay[]) =>
-    setChangedInputs({ ...inputs, days: change(inputs, inputs.days) });
-  // The same stretch walked the other way keeps its number of days.
-  const changeDirection = (direction: Direction) => {
-    const stretch = { ...inputs, direction };
-    setChangedInputs({
-      ...stretch,
-      days: withWalkingDayCount(stretch, inputs.days, walkingDaysOf(inputs.days).length),
-    });
-  };
-  // A new stretch is planned as someone usually plans (settings), keeping its rest days where they still fit.
-  const changeStretch = (stretch: TripStretch) => {
-    const walkingDays = usualWalkingDaysFor(stretch, route, routeProfile, newPlanSettings);
-    setChangedInputs({ ...stretch, days: withWalkingDayCount(stretch, inputs.days, walkingDays) });
-  };
-
-  return {
-    inputs,
-    days,
-    setWalkingDays: (walkingDays) =>
-      changeDays((stretch, current) => withWalkingDayCount(stretch, current, walkingDays)),
-    setDistancePerDay: (km) =>
-      changeDays((stretch, current) => withWalkingDayCount(stretch, current, walkingDaysAt(stretch, km))),
-    setDayDistance: (day, km) => changeDays((stretch, current) => withDayDistance(stretch, current, day, km)),
-    toggleRestAfterNight: (night) => changeDays((_stretch, current) => withRestToggled(current, night)),
-    setDirection: changeDirection,
-    setStretch: (fromKm, toKm) => {
+  const changeDays = useCallback(
+    (change: (stretch: TripStretch, days: TripDay[]) => TripDay[]) =>
+      setChangedInputs((prev) => {
+        const current = prev ?? defaultInputs;
+        return { ...current, days: change(current, current.days) };
+      }),
+    [defaultInputs],
+  );
+  const setWalkingDays = useCallback(
+    (walkingDays: number) => changeDays((stretch, current) => withWalkingDayCount(stretch, current, walkingDays)),
+    [changeDays],
+  );
+  const setDistancePerDay = useCallback(
+    (km: number) => changeDays((stretch, current) => withWalkingDayCount(stretch, current, walkingDaysAt(stretch, km))),
+    [changeDays],
+  );
+  const setDayDistance = useCallback(
+    (day: number, km: number) => changeDays((stretch, current) => withDayDistance(stretch, current, day, km)),
+    [changeDays],
+  );
+  const toggleRestAfterNight = useCallback(
+    (night: number) => changeDays((_stretch, current) => withRestToggled(current, night)),
+    [changeDays],
+  );
+  const setDirection = useCallback(
+    (direction: Direction) =>
+      // The same stretch walked the other way keeps its number of days.
+      setChangedInputs((prev) => {
+        const current = prev ?? defaultInputs;
+        const stretch = { ...current, direction };
+        return {
+          ...stretch,
+          days: withWalkingDayCount(stretch, current.days, walkingDaysOf(current.days).length),
+        };
+      }),
+    [defaultInputs],
+  );
+  const setStretch = useCallback(
+    (fromKm: number, toKm: number) => {
       // A stretch needs some length to split; a start and finish picked at the same point are ignored.
       if (Math.abs(toKm - fromKm) < SHORTEST_DAY_KM) return;
-      changeStretch({ direction: inputs.direction, fromKm: Math.min(fromKm, toKm), toKm: Math.max(fromKm, toKm) });
+      // A new stretch is planned as someone usually plans (settings), keeping its rest days where they still fit.
+      setChangedInputs((prev) => {
+        const current = prev ?? defaultInputs;
+        const stretch: TripStretch = {
+          direction: current.direction,
+          fromKm: Math.min(fromKm, toKm),
+          toKm: Math.max(fromKm, toKm),
+        };
+        const walkingDays = usualWalkingDaysFor(stretch, route, routeProfile, newPlanSettings);
+        return { ...stretch, days: withWalkingDayCount(stretch, current.days, walkingDays) };
+      });
     },
-    shownCategories: places.shownCategories,
-    toggleCategory: places.toggleCategory,
-    radiusM: places.radiusM,
-    setRadiusM: places.setRadiusM,
-    placesNearNight: places.placesNearNight,
-    setNightInView: places.setNightInView,
-    placesOnMap: places.placesOnMap,
-    hasFailedPlaces: places.hasFailed,
-    starred,
-    starredGroups,
-    isStarred: (placeId) => starredIds.has(placeId),
-    toggleStar: (place) =>
+    [defaultInputs, route, routeProfile, newPlanSettings],
+  );
+  const isStarred = useCallback((placeId: string) => starredIds.has(placeId), [starredIds]);
+  const toggleStar = useCallback(
+    (place: StarredPlace) =>
       setStarred((current) =>
         current.some((starredPlace) => starredPlace.id === place.id)
           ? current.filter((starredPlace) => starredPlace.id !== place.id)
           : [...current, place],
       ),
-    applyEdit: (edit) => {
+    [],
+  );
+  const applyEdit = useCallback(
+    (edit: PlanEdit) => {
       if (edit.type === "inputs") setChangedInputs(edit.inputs);
       else setStarred((current) => withEdit({ inputs, starred: current }, edit).starred);
     },
-    replaceContent: (content) => {
-      setChangedInputs(content.inputs);
-      setStarred(content.starred);
-    },
-  };
+    [inputs],
+  );
+  const replaceContent = useCallback((content: PlanContent) => {
+    setChangedInputs(content.inputs);
+    setStarred(content.starred);
+  }, []);
+
+  return useMemo(
+    () => ({
+      inputs,
+      days,
+      setWalkingDays,
+      setDistancePerDay,
+      setDayDistance,
+      toggleRestAfterNight,
+      setDirection,
+      setStretch,
+      shownCategories: places.shownCategories,
+      toggleCategory: places.toggleCategory,
+      radiusM: places.radiusM,
+      setRadiusM: places.setRadiusM,
+      placesNearNight: places.placesNearNight,
+      setNightInView: places.setNightInView,
+      placesOnMap: places.placesOnMap,
+      hasFailedPlaces: places.hasFailed,
+      starred,
+      starredGroups,
+      isStarred,
+      toggleStar,
+      applyEdit,
+      replaceContent,
+    }),
+    [
+      inputs,
+      days,
+      setWalkingDays,
+      setDistancePerDay,
+      setDayDistance,
+      toggleRestAfterNight,
+      setDirection,
+      setStretch,
+      places.shownCategories,
+      places.toggleCategory,
+      places.radiusM,
+      places.setRadiusM,
+      places.placesNearNight,
+      places.setNightInView,
+      places.placesOnMap,
+      places.hasFailed,
+      starred,
+      starredGroups,
+      isStarred,
+      toggleStar,
+      applyEdit,
+      replaceContent,
+    ],
+  );
 }

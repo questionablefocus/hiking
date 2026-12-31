@@ -8,9 +8,9 @@ const geometryRequests = new Map<string, Promise<RouteGeometry>>();
 export function fetchRouteGeometry(slug: string): Promise<RouteGeometry> {
   let request = geometryRequests.get(slug);
   if (!request) {
-    request = fetch(`/api/routes/${encodeURIComponent(slug)}/geometry`).then((response) => {
+    request = fetch(`/api/routes/${encodeURIComponent(slug)}/geometry`).then(async (response) => {
       if (!response.ok) throw new Error(`Couldn't load the line for ${slug} (${response.status})`);
-      return response.json<RouteGeometry>();
+      return (await response.json()) as RouteGeometry;
     });
     request.catch(() => geometryRequests.delete(slug));
     geometryRequests.set(slug, request);

@@ -73,6 +73,7 @@ function NoteForm({ entry }: { entry: AdminBookEntry }) {
           Note
         </label>
         <input
+          key={entry.note ?? ""}
           id={inputId}
           name="note"
           type="text"
@@ -160,6 +161,7 @@ function AddRoutes({ book, search }: { book: AdminBook; search: RouteSearch }) {
               Add a route
             </label>
             <input
+              key={search.query}
               id="route-search"
               name="q"
               type="search"

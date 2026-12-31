@@ -121,12 +121,13 @@ export async function action({ context, params, request }: Route.ActionArgs) {
   requireAdmin(context);
   const bookId = bookIdFrom(params);
   const form = await request.formData();
-  const intent = String(form.get("intent"));
+  const intent = String(form.get("intent") ?? "");
   if (intent === "delete") return deleteBookIfConfirmed(bookId, form);
   if (Object.hasOwn(ROUTE_CHANGES, intent)) {
     return changeBookRoutes(bookId, ROUTE_CHANGES[intent], form, request);
   }
-  return saveBookFrom(bookId, form);
+  if (intent === "save") return saveBookFrom(bookId, form);
+  return data({ errors: { form: "Unknown action." } }, { status: 400 });
 }
 
 type ActionResult = { errors: Record<string, string | undefined>; fields?: Partial<AdminBook> };
@@ -184,7 +185,7 @@ function BookFieldsForm({ book, result }: { book: AdminBook; result?: ActionResu
         error={errors.intro}
       />
       <StatusChoice status={shown.status} />
-      <FormError error={errors.status} />
+      <FormError error={errors.status ?? errors.form} />
       <button type="submit" className={PRIMARY_BUTTON_CLASS_NAME}>
         Save
       </button>
@@ -224,7 +225,11 @@ export default function AdminRouteBook() {
         <TextLink href={`/admin/books/${book.id}/preview`}>Preview</TextLink>
         {book.status === "published" && <TextLink href={`/books/${book.slug}`}>Public page</TextLink>}
       </p>
-      <BookFieldsForm book={book} result={result} />
+      <BookFieldsForm
+        key={result ? "invalid" : `${book.id}:${book.title}:${book.slug}:${book.area}:${book.intro}:${book.status}`}
+        book={book}
+        result={result}
+      />
       <AdminBookRoutes book={book} search={search} error={result?.errors.routes} />
       <DeleteBookForm error={result?.errors.delete} />
     </AdminPage>

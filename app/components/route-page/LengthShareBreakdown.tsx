@@ -1,7 +1,8 @@
 import type { LengthShare } from "~/lib/route-data";
 
 const MOST_TAGGED_ROWS_SHOWN = 5;
-const OTHER = "Other";
+const OTHER_KEY = "\0other";
+const OTHER_LABEL = "Other";
 /** The share of the route with no value for the tag (`unknown` in the import's breakdowns). */
 const NOT_RECORDED = "unknown";
 /** A breakdown that leaves more than this share of the route unrecorded says too little to be worth showing. */
@@ -25,7 +26,10 @@ function breakdownRows(shares: LengthShare): ShareRow[] {
   if (taggedRows.length <= MOST_TAGGED_ROWS_SHOWN + 1) return largestFirst([...taggedRows, ...notRecordedRows]);
 
   const otherPercent = taggedRows.slice(MOST_TAGGED_ROWS_SHOWN).reduce((total, [, percent]) => total + percent, 0);
-  return [...largestFirst([...taggedRows.slice(0, MOST_TAGGED_ROWS_SHOWN), ...notRecordedRows]), [OTHER, otherPercent]];
+  return [
+    ...largestFirst([...taggedRows.slice(0, MOST_TAGGED_ROWS_SHOWN), ...notRecordedRows]),
+    [OTHER_KEY, otherPercent],
+  ];
 }
 
 /** The rows worth showing: none when the tag is missing from more than half of the route, or nothing's left. */
@@ -54,17 +58,20 @@ export function LengthShareBreakdown({
     <section aria-label={title} className="space-y-2">
       <h3 className="font-semibold text-stone-900">{title}</h3>
       <ul className="space-y-1.5">
-        {rows.map(([tagValue, percent]) => (
-          <li key={tagValue} className="text-sm">
-            <div className="flex justify-between gap-2 text-stone-800">
-              <span>{tagValue === OTHER ? OTHER : labelFor(tagValue)}</span>
-              <span className="font-semibold tabular-nums">{`${Math.round(percent)}%`}</span>
-            </div>
-            <div className="mt-0.5 h-2 rounded-full bg-stone-200" aria-hidden="true">
-              <div className="h-2 rounded-full bg-accent-600" style={{ width: `${percent}%` }} />
-            </div>
-          </li>
-        ))}
+        {rows.map(([tagValue, percent]) => {
+          const clampedPercent = Math.min(100, Math.max(0, percent));
+          return (
+            <li key={tagValue} className="text-sm">
+              <div className="flex justify-between gap-2 text-stone-800">
+                <span>{tagValue === OTHER_KEY ? OTHER_LABEL : labelFor(tagValue)}</span>
+                <span className="font-semibold tabular-nums">{`${Math.round(clampedPercent)}%`}</span>
+              </div>
+              <div className="mt-0.5 h-2 rounded-full bg-stone-200" aria-hidden="true">
+                <div className="h-2 rounded-full bg-accent-600" style={{ width: `${clampedPercent}%` }} />
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

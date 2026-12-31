@@ -1,4 +1,4 @@
-import { PLACE_CATEGORY_LABELS, placeName } from "./place-data";
+import { PLACE_CATEGORY_LABELS, type PlaceCategory, placeName } from "./place-data";
 import type { Position } from "./route-data";
 import { escapeXml, gpxDocument, track, trackSegment } from "./route-gpx";
 import { heightAt, type RouteLocator } from "./route-measure";
@@ -33,11 +33,28 @@ function stretchSegments(day: WalkingDayStats, profile: ElevationProfile, locato
   );
 }
 
+/** Garmin/GPX waypoint symbol names for each place category. */
+const GPX_SYMBOL_FOR_CATEGORY: Record<PlaceCategory, string> = {
+  campsite: "Campground",
+  bothy: "Shelter",
+  hut: "Shelter",
+  shelter: "Shelter",
+  hostel: "Lodging",
+  guesthouse: "Lodging",
+  hotel: "Lodging",
+  water: "Drinking Water",
+  shop: "Shopping Center",
+  pub: "Bar",
+  cafe: "Restaurant",
+  station: "Ground Transportation",
+  post_office: "Post Office",
+};
+
 function waypoint(position: Position, name: string, description: string, link: string | null, symbol: string): string {
   return `<wpt lat="${position[1]}" lon="${position[0]}">
 <name>${escapeXml(name)}</name>
 <desc>${escapeXml(description)}</desc>
-${link ? `<link href="${escapeXml(link)}"><text>${escapeXml(name)}</text></link>\n` : ""}<sym>${symbol}</sym>
+${link ? `<link href="${escapeXml(link)}"><text>${escapeXml(name)}</text></link>\n` : ""}<sym>${escapeXml(symbol)}</sym>
 </wpt>`;
 }
 
@@ -48,8 +65,8 @@ function starredWaypoint(label: string, place: StarredPlace): string {
     [place.lon, place.lat],
     `${label}: ${placeName(place, "km")}`,
     details.join(", "),
-    isWebLink(place.website) ? place.website : place.osmUrl,
-    place.category === "campsite" ? "Campground" : "Lodging",
+    isWebLink(place.website) ? place.website.trim() : place.osmUrl,
+    GPX_SYMBOL_FOR_CATEGORY[place.category],
   );
 }
 
