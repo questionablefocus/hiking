@@ -23,7 +23,7 @@
   },
   "dependencies": {
     "@protomaps/basemaps": "^5.7.2",
-    "@questionablefocus/auth-client": "^0.2.0",
+    "@questionablefocus/auth-client": "^0.3.0",
     "isbot": "^5.2.10",
     "maplibre-gl": "^6.23.1",
     "pmtiles": "^4.5.0",
