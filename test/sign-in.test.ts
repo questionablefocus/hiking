@@ -131,7 +131,7 @@ describe("as deployed", () => {
   });
 });
 
-describe("where sign-in isn't set up (PR previews)", () => {
+describe("where sign-in is off (PR previews, or settings that are wrong)", () => {
   it("turns sign-in off, rather than breaking pages, when its settings are wrong", async () => {
     const page = await withSettings(
       { AUTH_ISSUER: "https://auth.example/not-an-origin", HIKING_CLIENT_SECRET: "short" },
