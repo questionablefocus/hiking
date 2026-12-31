@@ -1,5 +1,6 @@
 import { type ReactNode, useMemo } from "react";
 
+import { FoldGroup } from "~/components/Fold";
 import { HikingMap } from "~/components/HikingMap";
 import { PlannedDays } from "~/components/planner/PlannedDays";
 import { PlanPage, PlanProfile, usePointing } from "~/components/planner/PlanPage";
@@ -69,21 +70,23 @@ function LoadedTripPlanner({
       </PlanProfile>
       <PlannedDays plan={plan} profile={profile} />
       {locator && (
-        <TripExports
-          slug={route.slug}
-          gpxFor={(form) =>
-            plannedTripGpx({
-              title: tripTitle(plan.days, route.name),
-              pageUrl,
-              days: plan.days,
-              starred: plan.starredGroups,
-              profile,
-              locator,
-              form,
-              generatedAt: new Date(),
-            })
-          }
-        />
+        <FoldGroup>
+          <TripExports
+            slug={route.slug}
+            gpxFor={(form) =>
+              plannedTripGpx({
+                title: tripTitle(plan.days, route.name),
+                pageUrl,
+                days: plan.days,
+                starred: plan.starredGroups,
+                profile,
+                locator,
+                form,
+                generatedAt: new Date(),
+              })
+            }
+          />
+        </FoldGroup>
       )}
     </PlanPage>
   );

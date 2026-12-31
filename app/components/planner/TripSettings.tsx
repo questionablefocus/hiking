@@ -7,7 +7,7 @@ import type { TripStretch } from "~/lib/trip-track";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 
 import { LINK_BUTTON_CLASS_NAME, SECONDARY_BUTTON_CLASS_NAME } from "../button-styles";
-import { Fold } from "../Fold";
+import { Fold, FoldGroup } from "../Fold";
 import { INPUT_CLASS_NAME } from "../form-styles";
 import { DistanceField, NumberField } from "../NumberField";
 import { PlaceKindChips, PlacesRadiusChoice } from "../PlaceKindChips";
@@ -212,7 +212,7 @@ export function TripSettings({
   return (
     <section aria-label="Trip settings" className="space-y-4 print:hidden">
       <DaysControl plan={plan} stretch={inputs} units={units} />
-      <div className="-mx-4 border-b border-stone-200 px-4">
+      <FoldGroup>
         <Fold title="Stretch and direction" detail={stretchDetail(route, inputs, units)}>
           <div className="space-y-4">
             <Segmented
@@ -246,7 +246,7 @@ export function TripSettings({
             <PlacesRadiusChoice radiusM={plan.radiusM} onChange={plan.setRadiusM} units={units} />
           </div>
         </Fold>
-      </div>
+      </FoldGroup>
     </section>
   );
 }

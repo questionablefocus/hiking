@@ -1,10 +1,16 @@
 import type { Page } from "@playwright/test";
 
-/** One of the planner's folds, by its title: "Stretch and direction", "Places near each night" or "Download GPX or print". */
-export type PlannerFold = "Stretch and direction" | "Places near each night" | "Download GPX or print";
+/** A fold of a plan's pages, by its title. */
+export type PlanFold =
+  | "Stretch and direction"
+  | "Places near each night"
+  | "Download GPX or print"
+  | "Invite people to edit"
+  | "Delete this plan"
+  | "Leave this plan";
 
-/** Opens a fold of the planner, as someone would by tapping its title; one already open stays open. */
-export async function openFold(page: Page, title: PlannerFold) {
+/** Opens a fold of the planner or a saved plan's page, as someone would by tapping its title; one already open stays open. */
+export async function openFold(page: Page, title: PlanFold) {
   const fold = page.locator("details", { has: page.getByRole("heading", { name: title, exact: true }) });
   if (await fold.evaluate((details: HTMLDetailsElement) => details.open)) return;
   await fold.locator("summary").click();

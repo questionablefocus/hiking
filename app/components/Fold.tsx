@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { Children, type ReactNode, useEffect, useRef } from "react";
 
 import { type RouteSection, routeSectionAttribute } from "~/lib/route-sections";
 
@@ -77,4 +77,13 @@ export function Fold({
       <div className="pb-4">{children}</div>
     </details>
   );
+}
+
+/**
+ * Folds of things to do (settings, downloads, deleting), one after another, edge to edge across the panel, with a line
+ * under the last. Nothing if none is shown. Not printed.
+ */
+export function FoldGroup({ children }: { children: ReactNode }) {
+  if (Children.toArray(children).length === 0) return null;
+  return <div className="-mx-4 border-b border-stone-200 px-4 print:hidden">{children}</div>;
 }
