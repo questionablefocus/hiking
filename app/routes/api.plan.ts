@@ -12,6 +12,10 @@ import type { Route } from "./+types/api.plan";
 const REFUSALS = {
   gone: [404, "This plan was deleted, or doesn't exist"],
   "not-editor": [403, "Only the plan's owner, and the people they've invited, can change it"],
+  shared: [
+    409,
+    "Someone has joined this plan, so it's edited together now. Reload to see it as they do; your last changes here aren't saved.",
+  ],
   "changed-elsewhere": [
     409,
     "Someone changed this plan meanwhile (or you did, in another tab). Reload to see the latest; your last changes here aren't saved.",

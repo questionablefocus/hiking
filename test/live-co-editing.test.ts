@@ -1,4 +1,4 @@
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { RoomMessage } from "~/lib/live-plan";
@@ -69,8 +69,8 @@ function liveRequest(jar: CookieJar, id: string, origin = SITE): Promise<Respons
   return fetchAs(jar, `/plans/${id}/live`, { headers: { Upgrade: "websocket", Origin: origin } });
 }
 
-async function connect(person: SignedIn, id: string): Promise<Editor> {
-  const response = await liveRequest(person.jar, id);
+async function connect(person: SignedIn | CookieJar, id: string): Promise<Editor> {
+  const response = await liveRequest(person instanceof CookieJar ? person : person.jar, id);
   expect(response.status).toBe(101);
   const socket = response.webSocket!;
   const received: RoomMessage[] = [];
@@ -108,11 +108,10 @@ describe("editing a shared plan live", () => {
 
     friendsEditor.send({ type: "inputs", inputs: daysOf(8) });
 
-    const edit = await ownersEditor.next("edit");
-    expect(edit.by).toBe("Someone");
-    expect(edit.edit).toEqual({ type: "inputs", inputs: daysOf(8) });
-    ownersEditor.send({ type: "save-now" });
-    await ownersEditor.next("saved");
+    expect((await ownersEditor.next("edit")).edit).toEqual({ type: "inputs", inputs: daysOf(8) });
+    expect((await friendsEditor.next("ack")).seq).toBe(1);
+    friendsEditor.send({ type: "save-now" });
+    expect((await friendsEditor.next("saved")).upTo).toBe(1);
     expect(await planHeading(id)).toBe("8-day trip on the South Downs Way");
 
     friendsEditor.socket.close(1000);
@@ -191,12 +190,42 @@ describe("connecting to a plan's room", () => {
     const { friend, id } = await sharedPlan("friend.checked@example.com");
     const stranger = await signIn({ email: "stranger.at.the.door@example.com" });
 
-    expect((await liveRequest(stranger.jar, id)).status).toBe(403);
-    expect((await liveRequest(new CookieJar(), id)).status).toBe(401);
+    // Refused as a connection that closes at once, saying why, so the editor stops trying.
+    expect(await (await connect(stranger, id)).closed).toBe(4003);
+    expect(await (await connect(new CookieJar(), id)).closed).toBe(4003);
     expect((await liveRequest(friend.jar, id, "https://elsewhere.example")).status).toBe(403);
     expect((await fetchAs(friend.jar, `/plans/${id}/live`)).status).toBe(426);
     await withSettings({ AUTH_ISSUER: "" }, async () => {
       expect((await liveRequest(friend.jar, id)).status).toBe(404);
     });
+  });
+
+  it("closes the connection of an editor sending changes faster than anyone could make them", async () => {
+    const { friend, id } = await sharedPlan("friend.flooding.room@example.com");
+    const friendsEditor = await connect(friend, id);
+    await friendsEditor.next("welcome");
+
+    for (let message = 0; message < 60; message++) friendsEditor.send({ type: "unstar", placeId: "osm:node:1" });
+
+    expect(await friendsEditor.closed).toBe(4008);
+  });
+});
+
+describe("a shared plan's editor that isn't live", () => {
+  it("can't save over the room's edits: it's told the plan is edited together now", async () => {
+    const { owner, friend, id } = await sharedPlan("friend.joined.meanwhile@example.com");
+    const basedOn = (await env.CORE_DB.prepare("SELECT updated_at FROM plans WHERE id = ?").bind(id).first<{
+      updated_at: string;
+    }>())!.updated_at;
+
+    const response = await fetchAs(owner.jar, `/api/plans/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Origin: SITE },
+      body: JSON.stringify({ inputs: daysOf(9), starred: [], basedOn }),
+    });
+
+    expect(response.status).toBe(409);
+    expect((await response.json<{ error: string }>()).error).toMatch(/edited together now/);
+    expect(friend).toBeDefined();
   });
 });

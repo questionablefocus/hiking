@@ -161,6 +161,11 @@ export function parseStarredPlace(value: unknown, name: string): StarredPlace {
 /** The route's length and its profile's can differ a little: a plan may reach this far past the route's end. */
 export const ROUTE_LENGTH_SLACK_KM = 1;
 
+/** Whether a plan's days and starred places fit in a saved plan (`MOST_PLAN_REQUEST_BYTES`, well within a D1 row). */
+export function isWithinPlanSize(content: PlanContent): boolean {
+  return JSON.stringify(content).length <= MOST_PLAN_REQUEST_BYTES;
+}
+
 /** Checks a plan's days and starred places from an untrusted source, keeping only those fields. Throws InvalidPlan. */
 export function parsePlanContent(value: unknown): PlanContent {
   const request = record(value, "request");

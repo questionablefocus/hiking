@@ -94,7 +94,10 @@ interface EditorHeadingProps {
   label: string | null;
 }
 
-/** The plan's title and facts, whether its changes are saved (`status`), and the way back to its page once done. */
+/**
+ * The plan's title and facts, whether its changes are saved (`status`), and the way back to its page once done (which
+ * waits for the changes to be saved: `useLeaveGuard`).
+ */
 function EditorHeadingFrame({
   planId,
   routeName,
@@ -102,8 +105,7 @@ function EditorHeadingFrame({
   viewer,
   label,
   status,
-  saveNow,
-}: EditorHeadingProps & { status: ReactNode; saveNow: () => Promise<boolean> }) {
+}: EditorHeadingProps & { status: ReactNode }) {
   const [units] = useDistanceUnits();
   const navigate = useNavigate();
   return (
@@ -117,9 +119,7 @@ function EditorHeadingFrame({
         </output>
         <button
           type="button"
-          onClick={async () => {
-            if (await saveNow()) navigate(`/plans/${planId}`);
-          }}
+          onClick={() => navigate(`/plans/${planId}`)}
           className="flex min-h-11 items-center justify-center rounded-lg bg-accent-700 px-4 font-semibold text-white hover:bg-accent-800"
         >
           Done
@@ -133,8 +133,8 @@ function EditorHeadingFrame({
 function SavingEditorHeading(props: EditorHeadingProps) {
   const { plan, planId, savedAt } = props;
   const content = useMemo(() => ({ inputs: plan.inputs, starred: plan.starred }), [plan.inputs, plan.starred]);
-  const { status, saveNow } = usePlanAutosave(planId, savedAt, content);
-  return <EditorHeadingFrame {...props} status={<SaveStatus status={status} planId={planId} />} saveNow={saveNow} />;
+  const { status } = usePlanAutosave(planId, savedAt, content);
+  return <EditorHeadingFrame {...props} status={<SaveStatus status={status} planId={planId} />} />;
 }
 
 /** "Alex", "Alex and Sam", "Alex, Sam and Kim". */
@@ -151,6 +151,7 @@ function liveStatusText(status: LiveStatus): string {
     case "ended":
       return status.message;
     case "live":
+      if (status.problem) return status.problem;
       return status.people.length === 0
         ? "Live: your changes are shared and saved as you make them. No one else is here just now."
         : `${namesOf(status.people)} ${status.people.length === 1 ? "is" : "are"} here too: you see each other's changes as you make them.`;
@@ -159,8 +160,8 @@ function liveStatusText(status: LiveStatus): string {
 
 /** A plan with others on it: edited live, together, and saved by its room (A10d). */
 function LiveEditorHeading(props: EditorHeadingProps) {
-  const { status, saveNow } = useLivePlan(props.planId, props.plan);
-  return <EditorHeadingFrame {...props} status={liveStatusText(status)} saveNow={saveNow} />;
+  const { status } = useLivePlan(props.planId, props.plan);
+  return <EditorHeadingFrame {...props} status={liveStatusText(status)} />;
 }
 
 export default function PlanEditor() {

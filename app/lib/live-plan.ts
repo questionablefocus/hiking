@@ -24,21 +24,38 @@ export type EditorMessage =
   /** Saves the plan to its link now, rather than a moment after the last edit: the editor is about to close. */
   | { type: "save-now" };
 
-/** From the room to an editor. */
+/**
+ * From the room to an editor. The room numbers the edits it takes in (from 1, for as long as it's awake: `run` names
+ * that stretch), so an editor knows which of its own are safely saved, and which to send again if the room restarted
+ * before saving them.
+ */
 export type RoomMessage =
-  /** On joining (and rejoining): the plan as it is, and who else is here. */
-  | { type: "welcome"; content: PlanContent; people: string[] }
+  /** On joining (and rejoining): the plan as it is, who else is here, and the room's run and edits so far. */
+  | { type: "welcome"; content: PlanContent; people: string[]; run: string; upTo: number }
+  /** The room took in this editor's edit, as edit number `seq` of `run`. */
+  | { type: "ack"; seq: number; run: string }
   /** Someone else's change. */
-  | { type: "edit"; edit: PlanEdit; by: string }
+  | { type: "edit"; edit: PlanEdit }
   /** Who else is here now, by name. */
   | { type: "people"; people: string[] }
-  /** Everything so far is saved to the plan's link. */
-  | { type: "saved"; updatedAt: string }
+  /** Every edit of `run` up to number `upTo` is saved to the plan's link. */
+  | { type: "saved"; updatedAt: string; upTo: number; run: string }
+  /** The plan couldn't be saved for a while: edits are kept in the room and the editors, but aren't saved yet. */
+  | { type: "save-failed"; message: string }
   /** An edit that wasn't taken, and why. */
   | { type: "refused"; message: string };
 
-/** The WebSocket close codes the room ends a connection with, so the editor stops reconnecting. */
-export const ROOM_CLOSE = { removed: 4001, deleted: 4002 } as const;
+/** The WebSocket close codes the room and the Worker end a connection with, so the editor knows whether to come back. */
+export const ROOM_CLOSE = {
+  /** Taken off the plan, or left it. */
+  removed: 4001,
+  /** The plan was deleted. */
+  deleted: 4002,
+  /** Not allowed in: signed out, or not on the plan. */
+  notAllowed: 4003,
+  /** Sent edits faster than anyone can make them: it may come back after a pause. */
+  tooFast: 4008,
+} as const;
 
 /** Applies an edit to a plan's content, as the room and every editor do. */
 export function withEdit(content: PlanContent, edit: PlanEdit): PlanContent {

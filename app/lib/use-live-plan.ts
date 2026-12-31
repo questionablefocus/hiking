@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useBlocker } from "react-router";
 
 import { type EditorMessage, editsBetween, type PlanEdit, ROOM_CLOSE, type RoomMessage, withEdit } from "./live-plan";
 import type { PlanContent } from "./saved-plan";
+import { useLeaveGuard } from "./use-leave-guard";
 import type { TripPlanState } from "./use-trip-plan";
 
 /** A trip being dragged changes many times a second; it's shared at most this often, and always as it ends up. */
@@ -11,54 +11,67 @@ const INPUTS_SEND_INTERVAL_MS = 150;
 const PING_INTERVAL_MS = 30_000;
 const FIRST_RECONNECT_DELAY_MS = 1000;
 const LONGEST_RECONNECT_DELAY_MS = 30_000;
-/** How long "save now" waits for the room to say it's saved. */
+/** How long "save now" waits for the room to say this editor's changes are saved. */
 const SAVE_NOW_TIMEOUT_MS = 5000;
 
 export type LiveStatus =
   | { state: "connecting" }
-  /** Connected: `people` are the others here now, by name. */
-  | { state: "live"; people: string[] }
+  /** Connected: `people` are the others here now, by name; `problem` says if saving isn't working just now. */
+  | { state: "live"; people: string[]; problem: string | null }
   | { state: "reconnecting" }
-  /** The connection is over for good: the person was taken off the plan, or it was deleted. */
+  /** The connection is over for good: the person was taken off the plan, signed out, or it was deleted. */
   | { state: "ended"; message: string };
 
-export interface LivePlan {
-  status: LiveStatus;
-  /** Asks the room to save the plan to its link now, and waits until it has. True once it's saved. */
-  saveNow: () => Promise<boolean>;
-  /** A change of someone else's that just arrived, to say who's editing. */
-  lastEditBy: string | null;
-}
+/** Why the room (or the Worker) ended the connection for good, if it did. */
+const ENDINGS: Partial<Record<number, string>> = {
+  [ROOM_CLOSE.removed]: "You're no longer on this plan, so your changes aren't shared.",
+  [ROOM_CLOSE.deleted]: "This plan was deleted.",
+  [ROOM_CLOSE.notAllowed]: "You can't edit this plan just now (you may have been signed out). Reload the page.",
+};
 
 /**
- * The browser's side of a plan's room (PLAN A10d, `live-plan.ts`): sends each change as it's made, takes in everyone
- * else's as they arrive, and keeps the connection up, reconnecting if it drops. Changes made while it's down are sent
- * once it's back. `plan` is the planner's state; this keeps it and the room in step.
+ * The browser's side of a plan's room (PLAN A10d, `live-plan.ts`). It sends each change as it's made and takes in
+ * everyone else's as they arrive, and keeps the connection up, reconnecting if it drops. It holds on to its own
+ * changes until the room says they're saved: changes made while connecting or disconnected are sent once it's back,
+ * and changes the room took in but lost (it restarted before saving them) are sent again.
  */
 class LiveConnection {
   private socket: WebSocket | null = null;
-  /**
-   * The plan as the room has it, as far as this editor knows: everything received, and everything this editor changed
-   * (sent, or waiting to be). Null until the room first says hello.
-   */
-  private shared: PlanContent | null = null;
-  /** Whether the room has said hello on this connection. */
+  /** The plan as the room has it, as far as this editor knows: everything received, and everything this editor sent. */
+  private shared: PlanContent;
   private isWelcomed = false;
-  /** Changes made while disconnected, sent once the room says hello again. */
+  /** The room's run this editor's edit numbers are from. */
+  private run: string | null = null;
+  /** This editor's changes: not sent yet, sent but not taken in, and taken in (numbered) but not saved. */
   private unsent: PlanEdit[] = [];
+  private inFlight: PlanEdit[] = [];
+  private unsaved: { seq: number; edit: PlanEdit }[] = [];
   private inputsTimer: ReturnType<typeof setTimeout> | undefined;
   private pingTimer: ReturnType<typeof setInterval> | undefined;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   private reconnectDelayMs = FIRST_RECONNECT_DELAY_MS;
-  private waitingForSave: ((isSaved: boolean) => void)[] = [];
+  private waitingForSave: (() => void)[] = [];
   private isClosed = false;
+  private people: string[] = [];
 
   constructor(
     private readonly planId: string,
+    openedWith: PlanContent,
     private readonly plan: { current: TripPlanState },
     private readonly onStatus: (status: LiveStatus) => void,
-    private readonly onEditBy: (name: string) => void,
-  ) {}
+  ) {
+    this.shared = openedWith;
+  }
+
+  /** Whether any of this editor's changes aren't saved yet. */
+  get hasUnsavedChanges(): boolean {
+    return this.unsent.length + this.inFlight.length + this.unsaved.length > 0 || this.inputsTimer !== undefined;
+  }
+
+  /** Whether closing the page now would lose changes: ones the room hasn't taken in. (It saves what it has.) */
+  get wouldLoseChangesOnUnload(): boolean {
+    return this.unsent.length + this.inFlight.length > 0 || this.inputsTimer !== undefined;
+  }
 
   open(): void {
     this.isClosed = false;
@@ -68,37 +81,32 @@ class LiveConnection {
   close(): void {
     this.isClosed = true;
     clearTimeout(this.inputsTimer);
+    this.inputsTimer = undefined;
     clearInterval(this.pingTimer);
     clearTimeout(this.reconnectTimer);
     this.socket?.close(1000, "Editor closed");
     this.socket = null;
-    this.settleSaves(false);
+    this.settleSaves();
   }
 
   /** The planner's state changed: shares what this editor changed (not what it took in from others). */
   noticeChanges(content: PlanContent): void {
-    if (!this.shared) return;
-    const edits = editsBetween(this.shared, content);
-    for (const edit of edits) {
+    for (const edit of editsBetween(this.shared, content)) {
       if (edit.type === "inputs") this.sendInputsSoon();
       else this.share(edit);
     }
   }
 
-  /** Whether there are changes the room hasn't been sent (the connection is down). */
-  get hasUnsentChanges(): boolean {
-    return this.unsent.length > 0 || this.inputsTimer !== undefined;
-  }
-
-  saveNow(): Promise<boolean> {
-    if (this.socket?.readyState !== WebSocket.OPEN || !this.isWelcomed) return Promise.resolve(false);
+  /** Asks the room to save this editor's changes now, and waits until it says they are (or gives up after a while). */
+  async saveNow(): Promise<boolean> {
     this.flushInputs();
-    const saved = new Promise<boolean>((resolve) => {
+    if (!this.hasUnsavedChanges) return true;
+    if (this.isWelcomed) this.send({ type: "save-now" });
+    await new Promise<void>((resolve) => {
       this.waitingForSave.push(resolve);
-      setTimeout(() => resolve(false), SAVE_NOW_TIMEOUT_MS);
+      setTimeout(resolve, SAVE_NOW_TIMEOUT_MS);
     });
-    this.send({ type: "save-now" });
-    return saved;
+    return !this.hasUnsavedChanges;
   }
 
   private connect(): void {
@@ -118,13 +126,14 @@ class LiveConnection {
     if (socket !== this.socket || this.isClosed) return;
     this.socket = null;
     this.isWelcomed = false;
-    this.settleSaves(false);
-    if (code === ROOM_CLOSE.removed) {
-      this.onStatus({ state: "ended", message: "You're no longer on this plan, so your changes aren't shared." });
-      return;
-    }
-    if (code === ROOM_CLOSE.deleted) {
-      this.onStatus({ state: "ended", message: "This plan was deleted." });
+    // Edits sent on that connection may not have arrived: they go again, after the next welcome.
+    this.unsent = [...this.inFlight, ...this.unsent];
+    this.inFlight = [];
+    const ending = ENDINGS[code];
+    if (ending) {
+      clearInterval(this.pingTimer);
+      this.settleSaves();
+      this.onStatus({ state: "ended", message: ending });
       return;
     }
     this.onStatus({ state: "reconnecting" });
@@ -132,36 +141,64 @@ class LiveConnection {
     this.reconnectDelayMs = Math.min(this.reconnectDelayMs * 2, LONGEST_RECONNECT_DELAY_MS);
   }
 
+  /** The room restarted (a new run) since it took in some of this editor's edits, without saving them: start over. */
+  private reconnectIfRoomRestarted(run: string): boolean {
+    if (run === this.run) return false;
+    this.socket?.close(4000, "The room restarted");
+    return true;
+  }
+
   private receive(message: RoomMessage): void {
     switch (message.type) {
-      case "welcome": {
-        this.reconnectDelayMs = FIRST_RECONNECT_DELAY_MS;
-        // The room's plan, with this editor's changes made while it was away on top.
-        const unsent = this.unsent;
-        this.unsent = [];
-        this.shared = message.content;
-        this.isWelcomed = true;
-        this.plan.current.replaceContent(unsent.reduce(withEdit, message.content));
-        for (const edit of unsent) this.share(edit);
-        this.onStatus({ state: "live", people: message.people });
+      case "welcome":
+        this.welcomed(message);
+        return;
+      case "ack": {
+        if (this.reconnectIfRoomRestarted(message.run)) return;
+        const edit = this.inFlight.shift();
+        if (edit) this.unsaved.push({ seq: message.seq, edit });
         return;
       }
       case "edit":
-        if (!this.shared) return;
         this.shared = withEdit(this.shared, message.edit);
         this.plan.current.applyEdit(message.edit);
-        this.onEditBy(message.by);
         return;
       case "people":
-        if (this.isWelcomed) this.onStatus({ state: "live", people: message.people });
+        this.people = message.people;
+        if (this.isWelcomed) this.onStatus({ state: "live", people: this.people, problem: null });
         return;
       case "saved":
-        this.settleSaves(true);
+        if (this.reconnectIfRoomRestarted(message.run)) return;
+        this.unsaved = this.unsaved.filter(({ seq }) => seq > message.upTo);
+        this.onStatus({ state: "live", people: this.people, problem: null });
+        if (!this.hasUnsavedChanges) this.settleSaves();
+        return;
+      case "save-failed":
+        this.onStatus({ state: "live", people: this.people, problem: message.message });
         return;
       case "refused":
         console.warn("The plan's room didn't take a change:", message.message);
         return;
     }
+  }
+
+  /**
+   * The room's plan, with this editor's changes it doesn't have on top: those it never got, and, if it restarted since,
+   * those it took in but didn't save.
+   */
+  private welcomed(message: Extract<RoomMessage, { type: "welcome" }>): void {
+    this.reconnectDelayMs = FIRST_RECONNECT_DELAY_MS;
+    const lost = message.run === this.run ? [] : this.unsaved.map(({ edit }) => edit);
+    if (message.run !== this.run) this.unsaved = [];
+    const toSend = [...lost, ...this.unsent];
+    this.unsent = [];
+    this.run = message.run;
+    this.shared = message.content;
+    this.isWelcomed = true;
+    this.people = message.people;
+    this.plan.current.replaceContent(toSend.reduce(withEdit, message.content));
+    for (const edit of toSend) this.share(edit);
+    this.onStatus({ state: "live", people: this.people, problem: null });
   }
 
   private sendInputsSoon(): void {
@@ -173,49 +210,34 @@ class LiveConnection {
     clearTimeout(this.inputsTimer);
     this.inputsTimer = undefined;
     const { inputs } = this.plan.current;
-    if (this.shared && inputs !== this.shared.inputs) this.share({ type: "inputs", inputs });
+    if (inputs !== this.shared.inputs) this.share({ type: "inputs", inputs });
   }
 
   private share(edit: PlanEdit): void {
-    if (!this.shared) return;
     this.shared = withEdit(this.shared, edit);
-    if (this.socket?.readyState === WebSocket.OPEN && this.isWelcomed) this.send(edit);
-    else this.unsent.push(edit);
+    if (this.socket?.readyState === WebSocket.OPEN && this.isWelcomed) {
+      this.inFlight.push(edit);
+      this.send(edit);
+    } else {
+      this.unsent.push(edit);
+    }
   }
 
   private send(message: EditorMessage): void {
     this.socket?.send(JSON.stringify(message));
   }
 
-  private settleSaves(isSaved: boolean): void {
+  private settleSaves(): void {
     const waiting = this.waitingForSave;
     this.waitingForSave = [];
-    for (const resolve of waiting) resolve(isSaved);
+    for (const resolve of waiting) resolve();
   }
 }
 
-/**
- * Leaving for another page of hiking waits until the room has saved, so the next page shows every change. If changes
- * couldn't be sent (the connection is down), it asks first; so does leaving hiking altogether.
- */
-function useSavedBeforeLeaving(connection: LiveConnection) {
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname);
-  useEffect(() => {
-    if (blocker.state !== "blocked") return;
-    void connection.saveNow().then(() => {
-      const isLosingChanges = connection.hasUnsentChanges;
-      if (!isLosingChanges || window.confirm("Your latest changes haven't been shared yet. Leave anyway?")) {
-        blocker.proceed();
-      } else {
-        blocker.reset();
-      }
-    });
-  }, [blocker, connection]);
-  useEffect(() => {
-    const askBeforeLeaving = (event: BeforeUnloadEvent) => connection.hasUnsentChanges && event.preventDefault();
-    window.addEventListener("beforeunload", askBeforeLeaving);
-    return () => window.removeEventListener("beforeunload", askBeforeLeaving);
-  }, [connection]);
+export interface LivePlan {
+  status: LiveStatus;
+  /** Asks the room to save this editor's changes now, and waits until it has. True once they're saved. */
+  saveNow: () => Promise<boolean>;
 }
 
 /**
@@ -224,20 +246,24 @@ function useSavedBeforeLeaving(connection: LiveConnection) {
  */
 export function useLivePlan(planId: string, plan: TripPlanState): LivePlan {
   const [status, setStatus] = useState<LiveStatus>({ state: "connecting" });
-  const [lastEditBy, setLastEditBy] = useState<string | null>(null);
   const planRef = useRef(plan);
   useLayoutEffect(() => {
     planRef.current = plan;
   });
-  const [connection] = useState(() => new LiveConnection(planId, planRef, setStatus, setLastEditBy));
   const content = useMemo(() => ({ inputs: plan.inputs, starred: plan.starred }), [plan.inputs, plan.starred]);
+  const [connection] = useState(() => new LiveConnection(planId, content, planRef, setStatus));
 
   useEffect(() => {
     connection.open();
     return () => connection.close();
   }, [connection]);
   useEffect(() => connection.noticeChanges(content), [connection, content]);
-  useSavedBeforeLeaving(connection);
+  useLeaveGuard({
+    hasUnsavedChanges: () => connection.hasUnsavedChanges,
+    saveNow: () => connection.saveNow(),
+    wouldLoseChanges: () => connection.hasUnsavedChanges,
+    wouldLoseChangesOnUnload: () => connection.wouldLoseChangesOnUnload,
+  });
 
-  return { status, saveNow: () => connection.saveNow(), lastEditBy };
+  return { status, saveNow: () => connection.saveNow() };
 }
