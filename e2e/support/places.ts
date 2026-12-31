@@ -1,5 +1,7 @@
 import type { Page } from "@playwright/test";
 
+import { haveChosenSettings } from "./settings.ts";
+
 /** The "Places along the route" section of a route page. */
 export function placesSection(page: Page) {
   return page.getByRole("region", { name: "Places along the route" });
@@ -10,6 +12,5 @@ export function placesSection(page: Page) {
  * device, before any page of the test opens. Kinds are `places.category` values ("hostel", "water" …).
  */
 export async function haveChosenPlaces(page: Page, placeCategories: string[], placesRadiusM?: number) {
-  const settings = JSON.stringify({ placeCategories, placesRadiusM });
-  await page.addInitScript((chosen) => localStorage.setItem("hiking:settings", chosen), settings);
+  await haveChosenSettings(page, { placeCategories, placesRadiusM });
 }

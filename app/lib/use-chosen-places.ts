@@ -12,7 +12,7 @@ export interface ChosenPlaces {
   radiusM: PlacesRadiusM;
 }
 
-/** The places chosen in settings, for a route through `countries`: shared by the route page and the planner. */
+/** The places chosen in settings, for a route through `countries`. */
 export function useChosenPlaces(countries: readonly string[]): ChosenPlaces {
   const [{ placeCategories, placesRadiusM }] = useSettings();
   const shownCategories = useMemo(

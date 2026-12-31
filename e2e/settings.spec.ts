@@ -1,8 +1,13 @@
 import { expect, test } from "@playwright/test";
 
 import { signInAs, signInAsNewAccount } from "./support/accounts.ts";
-import { haveChosenPlaces } from "./support/places.ts";
-import { chooseDistanceUnits, chooseDistanceUnitsHere } from "./support/settings.ts";
+import {
+  chooseDistanceUnits,
+  chooseDistanceUnitsHere,
+  haveChosenSettings,
+  placesSettings,
+  plannerSettings,
+} from "./support/settings.ts";
 
 test("settings open from the header, and miles chosen there are used everywhere and remembered", async ({ page }) => {
   await page.goto("/routes/south-downs-way");
@@ -92,8 +97,8 @@ test("what a device had chosen goes with the account when someone signs in, and 
 
 test("places chosen in settings are shown along every route, with a link back to change them", async ({ page }) => {
   await page.goto("/settings");
-  await page.getByRole("button", { name: "Campsites", exact: true }).click();
-  await page.getByRole("button", { name: "Water", exact: true }).click();
+  await placesSettings(page).getByRole("button", { name: "Campsites", exact: true }).click();
+  await placesSettings(page).getByRole("button", { name: "Water", exact: true }).click();
   await page.getByRole("group", { name: "Within" }).getByText("5 km", { exact: true }).click();
 
   await page.goto("/routes/south-downs-way");
@@ -104,15 +109,24 @@ test("places chosen in settings are shown along every route, with a link back to
   await expect(places).toContainText("Campsites, Water · within 5 km");
 
   await places.getByRole("link", { name: "Change the places shown" }).click();
-  await expect(page.getByRole("button", { name: "Campsites", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(placesSettings(page).getByRole("button", { name: "Campsites", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });
 
-test("the planner starts with the places chosen in settings that its route can have", async ({ page }) => {
+test("the planner starts with the places chosen for nights that its route can have, not those along routes", async ({
+  page,
+}) => {
   const placesRequests: string[] = [];
   page.on("request", (request) => {
     if (request.url().includes("/places?")) placesRequests.push(new URL(request.url()).searchParams.get("categories")!);
   });
-  await haveChosenPlaces(page, ["campsite", "shelter"], 5000);
+  await haveChosenSettings(page, {
+    placeCategories: ["hotel"],
+    placesRadiusM: 5000,
+    nightPlaceCategories: ["campsite", "shelter"],
+  });
   await signInAsNewAccount(page);
 
   await page.goto("/routes/south-downs-way/plan");
@@ -123,8 +137,61 @@ test("the planner starts with the places chosen in settings that its route can h
     "true",
     { timeout: 20_000 },
   );
+  await expect(tripSettings.getByRole("button", { name: "Hotels", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
   await expect(tripSettings.getByRole("radio", { name: "5 km" })).toBeChecked();
   await page.getByRole("region", { name: "Itinerary" }).getByText("Night 1", { exact: true }).scrollIntoViewIfNeeded();
   await expect.poll(() => placesRequests.length, { timeout: 20_000 }).toBeGreaterThan(0);
   expect(new Set(placesRequests)).toEqual(new Set(["campsite"]));
+});
+
+test("a new plan is split at the usual distance a day chosen in settings, or into the route's recommended days", async ({
+  page,
+}) => {
+  await signInAsNewAccount(page);
+  await page.goto("/settings");
+  const planner = plannerSettings(page);
+  await expect(planner.getByRole("radio", { name: "The route's recommended days" })).toBeChecked();
+
+  await planner.getByRole("radio", { name: "My usual distance a day" }).check();
+  const usualDistance = planner.getByRole("spinbutton", { name: "Usual distance a day (km)" });
+  await expect(usualDistance).toHaveValue("20");
+  const savedUsualDistance = page.waitForResponse("**/api/preferences/settings");
+  await usualDistance.fill("30");
+  await usualDistance.press("Enter");
+  await savedUsualDistance;
+  await page.goto("/routes/south-downs-way/plan");
+
+  const days = page.getByRole("region", { name: "Trip settings" }).getByRole("spinbutton", { name: "Days" });
+  await expect(days).toHaveValue("6", { timeout: 20_000 });
+
+  await page.goto("/settings");
+  const savedRecommended = page.waitForResponse("**/api/preferences/settings");
+  await planner.getByRole("radio", { name: "The route's recommended days" }).check();
+  await savedRecommended;
+  await page.goto("/routes/south-downs-way/plan");
+  await expect(days).toHaveValue("7", { timeout: 20_000 });
+});
+
+test("new plans keep to the route's recommended days once chosen, even where another device had a usual distance", async ({
+  page,
+}) => {
+  const anotherDevice = { newPlanDays: "usualDistance", usualDayDistanceM: 30000 };
+  await haveChosenSettings(page, anotherDevice);
+  // Signing in takes the device's choice to the account.
+  const keptWithAccount = page.waitForResponse("**/api/preferences/settings");
+  await signInAsNewAccount(page);
+  await page.goto("/settings");
+  await keptWithAccount;
+
+  const savedRecommended = page.waitForResponse("**/api/preferences/settings");
+  await plannerSettings(page).getByRole("radio", { name: "The route's recommended days" }).check();
+  await savedRecommended;
+  // This device now holds what another device of the same person would: the usual distance (set on every load).
+  await page.goto("/routes/south-downs-way/plan");
+
+  const days = page.getByRole("region", { name: "Trip settings" }).getByRole("spinbutton", { name: "Days" });
+  await expect(days).toHaveValue("7", { timeout: 20_000 });
 });

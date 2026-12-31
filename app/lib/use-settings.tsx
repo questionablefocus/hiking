@@ -16,7 +16,7 @@ import {
   readNoDeviceSettings,
   subscribeToDeviceSettings,
 } from "./device-settings";
-import { type ChosenSettings, DEFAULT_SETTINGS, type Settings } from "./settings";
+import { type ChosenSettings, DEFAULT_SETTINGS, type Settings, settingsIn } from "./settings";
 import { useIsHydrated } from "./use-is-hydrated";
 import { useSaveSoon } from "./use-save-soon";
 
@@ -100,8 +100,10 @@ export function useSettings(): [Settings, (change: ChosenSettings) => void] {
   const changeAccount = account.change;
   const change = useCallback(
     (changed: ChosenSettings) => {
-      changeDeviceSettings(changed);
-      changeAccount(changed);
+      // As they'll be read back (a distance typed in miles, to the nearest 100 m), so this visit uses the same.
+      const readable = settingsIn(changed) ?? {};
+      changeDeviceSettings(readable);
+      changeAccount(readable);
     },
     [changeAccount],
   );

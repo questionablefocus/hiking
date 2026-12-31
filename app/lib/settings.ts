@@ -14,6 +14,24 @@ export interface Settings {
   placeCategories: readonly PlaceCategory[];
   /** How far from a route to show them (shops and post offices are always looked for further: RESUPPLY_RADIUS_M). */
   placesRadiusM: PlacesRadiusM;
+  /** How a new plan is split into days: into each route's recommended days, or at the usual distance a day. */
+  newPlanDays: NewPlanDays;
+  /** How far someone usually walks in a day, used when `newPlanDays` says so. */
+  usualDayDistanceM: number;
+  /** The kinds of place the planner shows near each night to start with. */
+  nightPlaceCategories: readonly PlaceCategory[];
+}
+
+export const NEW_PLAN_DAYS = ["recommended", "usualDistance"] as const;
+export type NewPlanDays = (typeof NEW_PLAN_DAYS)[number];
+
+/** The usual distance a day someone can choose, in metres, kept to whole 100 m steps, and where it starts. */
+export const USUAL_DAY_DISTANCE_M = { shortest: 5000, longest: 60000, step: 100, first: 20000 } as const;
+
+function usualDayDistanceIn(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  const { shortest, longest, step } = USUAL_DAY_DISTANCE_M;
+  return value >= shortest && value <= longest ? Math.round(value / step) * step : undefined;
 }
 
 /** What's used where nothing has been chosen. */
@@ -21,6 +39,9 @@ export const DEFAULT_SETTINGS: Settings = {
   distanceUnits: DEFAULT_DISTANCE_UNITS,
   placeCategories: [],
   placesRadiusM: DEFAULT_PLACES_RADIUS_M,
+  newPlanDays: "recommended",
+  usualDayDistanceM: USUAL_DAY_DISTANCE_M.first,
+  nightPlaceCategories: [],
 };
 
 /**
@@ -35,6 +56,9 @@ const READERS: { [Name in keyof Settings]: (value: unknown) => Settings[Name] | 
   // Kinds of place that don't exist (or no longer do) are left out, keeping the rest.
   placeCategories: (value) => placeCategoriesIn(value) ?? undefined,
   placesRadiusM: (value) => (isPlacesRadiusM(value) ? value : undefined),
+  newPlanDays: (value) => NEW_PLAN_DAYS.find((choice) => choice === value),
+  usualDayDistanceM: usualDayDistanceIn,
+  nightPlaceCategories: (value) => placeCategoriesIn(value) ?? undefined,
 };
 
 function isSettingName(name: string): name is keyof Settings {
