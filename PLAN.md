@@ -513,7 +513,7 @@ Plans become something you make signed in, keep editing at one link, and can wor
   - [x] Mobile audit agreed (2026-12-31): three key facts, then "Plan a trip" with a small GPX button beside it, then the elevation profile; the other stats, difficulty and surface, stages, alternatives and links, and links and data fold into closed disclosures; the place chips move to settings; on mobile the map credits become the compact credits button. Desktop too.
   - [x] The calmer layout, with before and after screenshots on mobile and desktop: three facts, "Plan a trip" with a small GPX button (a day walk's "Download GPX" alone), the elevation profile (its hint only with a mouse), and the rest in closed folds; the map's credits in one or two short lines on a phone, every credit still on the map's face. *(PR #196)*
 - [ ] **A11c Follow-ups and a calmer planner** *(the user's brief, 2026-12-31)*: the planner (`/routes/:slug/plan` and the plan editor) gets the route page's declutter: one clear next step at a time, less scrolling on phones.
-  - [ ] Picking a stretch plans it at your usual distance a day (or in the route's recommended days for that stretch), instead of keeping the day count. Walking it the other way still keeps the days.
+  - [x] Picking a stretch plans it at your usual distance a day (or in the route's recommended days for that stretch), instead of keeping the day count. Walking it the other way still keeps the days. *(PR #199)*
   - [ ] The planner's save and editor buttons use the shared button styles.
   - [ ] A planner audit (long and short routes, a saved plan; mobile and desktop), agreed before building.
   - [ ] The agreed declutter.
