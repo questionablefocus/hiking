@@ -526,7 +526,7 @@ Plans become something you make signed in, keep editing at one link, and can wor
 **A12. Header polish** *(the user's brief, 2026-12-31)*
 - [x] **Sign-in return address:** a kept page's "Sign in" no longer sends people back to the address of whoever filled the cache (`?return_to=%2F%3Fcb%3D5112` on the home page). The server's HTML names the page by its path; the browser adds the visitor's own query once hydrated. *(PR #211)*
 - [x] **One set of header controls:** "Sign in", the settings icon, "Route books" and the signed-in avatar in one group, with the same height (44 px), spacing, hover, rounding and keyboard focus ring (a new quiet button style in `button-styles.ts`). *(PR #212)*
-- [ ] **A Route books icon:** a book icon in the header, with its name as a label and tooltip.
+- [x] **A Route books icon:** an open-book icon in the header (`RouteBooksIcon`, drawn like the settings gear), named "Route books" for screen readers and in its tooltip; the words stay beside it from 640 px wide, the icon alone on phones. *(PR #TBD)*
 
 ### Later
 - **Places filtering:** richer filters (price, facilities, opening times).
@@ -658,3 +658,4 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | **No units switch in the planner**: units live in settings. Leaving the planner unsaved loses the plan today (as "Route books" did); A10 keeps an unsaved draft per route. | 2026-12-31 |
 | — | **Cached pages carry no visitor's query** (A12): the header's "Sign in" comes back to the page's path in the server's HTML, and the browser adds the visitor's own query once hydrated, rather than leaving queries out or making pages uncacheable. Without JavaScript, signing in comes back to the page without its query. | 2026-12-31 |
 | — | **"Sign in" is a quiet header button** (A12), like "Route books" and the settings icon, not an outlined one: browsing needs no account, and "Plan a trip" already asks people to sign in when they need to, so the header stays calm and its controls read as one set. | 2026-12-31 |
+| — | **Route books is an icon on phones, an icon with its words on wider screens** (A12): a book alone could mean a guide or help, and wider screens have the room, so the words stay there. | 2026-12-31 |

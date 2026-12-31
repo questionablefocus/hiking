@@ -13,6 +13,7 @@ export const LINK_BUTTON_CLASS_NAME = `${BUTTON_CLASS_NAME} text-accent-700 unde
 export const DANGER_LINK_BUTTON_CLASS_NAME = `${BUTTON_CLASS_NAME} text-red-700 underline underline-offset-2 hover:text-red-800`;
 /** The header's quiet controls: no border or fill until hovered, so a row of them reads as one set. */
 const QUIET_BUTTON_BASE_CLASS_NAME = `${BUTTON_CLASS_NAME} text-sm text-accent-700 hover:bg-stone-100 hover:text-accent-800`;
-export const QUIET_BUTTON_CLASS_NAME = `${QUIET_BUTTON_BASE_CLASS_NAME} px-2`;
+/** Words, or an icon with words: at least 44 px wide, for when the words are hidden on a phone. */
+export const QUIET_BUTTON_CLASS_NAME = `${QUIET_BUTTON_BASE_CLASS_NAME} min-w-11 gap-1.5 px-2`;
 /** A square, 44 px each way, for an icon or a picture. */
 export const QUIET_ICON_BUTTON_CLASS_NAME = `${QUIET_BUTTON_BASE_CLASS_NAME} size-11`;
