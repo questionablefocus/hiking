@@ -140,7 +140,7 @@ export function SavePlan({
 
   return (
     <section aria-label="Save and share">
-      <output aria-live="polite" className="block text-sm text-stone-700 empty:hidden">
+      <output aria-live="polite" className="block pb-2 text-sm text-stone-700 empty:pb-0">
         {state.step === "checking" && "Checking you're not a robot…"}
         {state.step === "saving" && "Saving…"}
         {(state.step === "failed" || state.step === "signed-out") && state.message}
