@@ -10,6 +10,8 @@ test("the owner invites a friend by link, they edit the plan together, and the o
   page,
   browser,
 }) => {
+  // Two people signing in and opening the planner, then editing together.
+  test.setTimeout(90_000);
   await openPlannerSignedIn(page);
   await page.getByRole("button", { name: "Save and share this plan" }).click();
   await expect(page).toHaveURL(/\/plans\/[A-Za-z0-9_-]{22}$/, { timeout: 30_000 });
@@ -26,16 +28,15 @@ test("the owner invites a friend by link, they edit the plan together, and the o
   await friend.goto(inviteUrl);
   await expect(friend.getByRole("heading", { name: "Someone invited you to plan with them" })).toBeVisible();
   await friend.getByRole("button", { name: "Join and edit" }).click();
-
   await expect(friend).toHaveURL(new RegExp(`${planPath}/edit$`));
+
   await expect(friend.getByText("Shared with you by Someone: everyone on this plan sees your changes")).toBeVisible();
-  const saved = friend.waitForResponse(
-    (response) => response.request().method() === "PUT" && response.url().includes("/api/plans/"),
-  );
+  // A plan with others on it is edited live: "Done" waits for its room to save it.
+  await expect(friend.getByText(/No one else is here just now/)).toBeVisible({ timeout: 20_000 });
   await setDaysIn(friend).fill("9");
   await setDaysIn(friend).press("Enter");
-  expect((await saved).status()).toBe(200);
-  await expect(friend.getByText("All changes saved")).toBeVisible();
+  await friend.getByRole("button", { name: "Done" }).click();
+  await expect(friend).toHaveURL(new RegExp(`${planPath}$`));
 
   await page.reload();
   await expect(page.getByRole("heading", { level: 2, name: "9-day trip on the South Downs Way" })).toBeVisible();

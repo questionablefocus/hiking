@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { useBlocker } from "react-router";
 
 import type { PlanChanges, PlanContent } from "./saved-plan";
+import { useLeaveGuard } from "./use-leave-guard";
 
 /** Changes in quick succession (dragging a day's end, typing a distance) are saved once, this long after the last. */
 const SAVE_DELAY_MS = 2000;
@@ -82,7 +82,7 @@ class PlanSaver {
   /** Saves any changes now, after a save already under way. */
   saveNow(): Promise<void> {
     clearTimeout(this.timer);
-    this.saving = this.saving.then(() => this.sendUnsaved());
+    this.saving = this.saving.then(() => this.sendUnsaved()).catch(() => {});
     return this.saving;
   }
 
@@ -162,37 +162,17 @@ export interface PlanAutosave {
   saveNow: () => Promise<boolean>;
 }
 
-/**
- * Leaving for another page of hiking waits for the changes to be saved, so the next page shows them; if they can't be,
- * it asks first. Leaving hiking (closing the tab, a reload) sends them as the page goes, and asks first only if they'd
- * be lost.
- */
-function useSavedBeforeLeaving(saver: PlanSaver) {
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      saver.hasUnsavedChanges && currentLocation.pathname !== nextLocation.pathname,
-  );
-  useEffect(() => {
-    if (blocker.state !== "blocked") return;
-    void saver.saveNow().then(() => {
-      const isSaved = !saver.hasUnsavedChanges;
-      if (isSaved || window.confirm("Your latest changes aren't saved. Leave anyway?")) blocker.proceed();
-      else blocker.reset();
-    });
-  }, [blocker, saver]);
-
+/** Sends changes as the page goes away (or into the back-forward cache), and saves anything left if it comes back. */
+function useSentAsThePageGoes(saver: PlanSaver) {
   useEffect(() => {
     const sendAsThePageGoes = () => saver.sendAsThePageGoes();
     const resume = (event: PageTransitionEvent) => event.persisted && saver.resume();
-    const askBeforeLeaving = (event: BeforeUnloadEvent) => saver.wouldLoseChangesOnLeaving && event.preventDefault();
     saver.open();
     window.addEventListener("pagehide", sendAsThePageGoes);
     window.addEventListener("pageshow", resume);
-    window.addEventListener("beforeunload", askBeforeLeaving);
     return () => {
       window.removeEventListener("pagehide", sendAsThePageGoes);
       window.removeEventListener("pageshow", resume);
-      window.removeEventListener("beforeunload", askBeforeLeaving);
       saver.close();
     };
   }, [saver]);
@@ -211,7 +191,13 @@ export function usePlanAutosave(planId: string, savedAt: string, content: PlanCo
   useEffect(() => {
     if (content !== openedWith.current) saver.change(content);
   }, [content, saver]);
-  useSavedBeforeLeaving(saver);
+  useSentAsThePageGoes(saver);
+  useLeaveGuard({
+    hasUnsavedChanges: () => saver.hasUnsavedChanges,
+    saveNow: () => saver.saveNow(),
+    wouldLoseChanges: () => saver.hasUnsavedChanges,
+    wouldLoseChangesOnUnload: () => saver.wouldLoseChangesOnLeaving,
+  });
 
   return {
     status,

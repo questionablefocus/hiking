@@ -28,7 +28,7 @@ export interface SavePlanRequest extends PlanContent {
 export class InvalidPlan extends Error {}
 
 /** Five a night for a 200-night trip, such as a whole Pacific Crest Trail. */
-const MOST_STARRED = 1000;
+export const MOST_STARRED = 1000;
 /**
  * A save request with the most starred places (typically 300 to 500 bytes each) and a long trip's days (about 22 bytes
  * each: a 200-day plan's are under 5 KB), with room to spare. Stored as one row, far below D1's 2 MB.
@@ -160,6 +160,11 @@ export function parseStarredPlace(value: unknown, name: string): StarredPlace {
 
 /** The route's length and its profile's can differ a little: a plan may reach this far past the route's end. */
 export const ROUTE_LENGTH_SLACK_KM = 1;
+
+/** Whether a plan's days and starred places fit in a saved plan (`MOST_PLAN_REQUEST_BYTES`, well within a D1 row). */
+export function isWithinPlanSize(content: PlanContent): boolean {
+  return JSON.stringify(content).length <= MOST_PLAN_REQUEST_BYTES;
+}
 
 /** Checks a plan's days and starred places from an untrusted source, keeping only those fields. Throws InvalidPlan. */
 export function parsePlanContent(value: unknown): PlanContent {

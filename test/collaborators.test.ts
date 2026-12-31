@@ -88,9 +88,8 @@ describe("inviting people to edit a plan", () => {
     const joined = await joinBy(friend, invitePath);
 
     expect(joined.headers.get("Location")).toBe(`/plans/${id}/edit`);
+    // Their editor opens; a shared plan is edited live, together (test/live-co-editing.test.ts).
     expect((await fetchAs(friend.jar, `/plans/${id}/edit`)).status).toBe(200);
-    expect((await saveChanges(friend.jar, id, 8)).status).toBe(200);
-    expect(await textOf((await page(owner.jar, `/plans/${id}`)).html, "h2")).toBe("8-day trip on the South Downs Way");
     expect(await sharedWithMe(friend)).toEqual([expect.stringContaining("Shared with you by Test Person")]);
     expect((await page(friend.jar, "/my-plans")).html).not.toContain(`aria-label="My plans"`);
   });

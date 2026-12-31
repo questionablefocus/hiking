@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { data, redirect, useLoaderData, useNavigate } from "react-router";
 
 import { TripPlanner } from "~/components/planner/TripPlanner";
@@ -10,6 +10,7 @@ import { findRouteById } from "~/lib/routes.server";
 import { findStoredPlan } from "~/lib/saved-plans.server";
 import { requireSignInToPlan } from "~/lib/sign-in-to-plan.server";
 import { formatTripSummary, tripTitle } from "~/lib/trip-summary";
+import { type LiveStatus, useLivePlan } from "~/lib/use-live-plan";
 import { type AutosaveStatus, usePlanAutosave } from "~/lib/use-plan-autosave";
 import type { TripPlanState } from "~/lib/use-trip-plan";
 
@@ -34,6 +35,8 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
       route,
       startingPlan: { inputs: stored.plan.inputs, starred: stored.plan.starred },
       savedAt: stored.updatedAt,
+      // A plan with others on it is edited live, together (A10d); one of the owner's alone saves as they go (A10b).
+      isLive: viewer === "collaborator" || stored.collaboratorCount > 0,
       viewer,
       label: planLabel(viewer, stored, true),
       pageUrl: new URL(`/plans/${params.id}`, request.url).href,
@@ -82,27 +85,29 @@ function SaveStatus({ status, planId }: { status: AutosaveStatus; planId: string
   return status.isRetrying ? `${status.message} Trying again soon.` : status.message;
 }
 
-/** The plan's title and facts, whether its changes are saved, and the way back to its page once done. */
-function EditorHeading({
-  planId,
-  savedAt,
-  routeName,
-  plan,
-  viewer,
-  label,
-}: {
+interface EditorHeadingProps {
   planId: string;
   savedAt: string;
   routeName: string;
   plan: TripPlanState;
   viewer: Viewer;
   label: string | null;
-}) {
+}
+
+/**
+ * The plan's title and facts, whether its changes are saved (`status`), and the way back to its page once done (which
+ * waits for the changes to be saved: `useLeaveGuard`).
+ */
+function EditorHeadingFrame({
+  planId,
+  routeName,
+  plan,
+  viewer,
+  label,
+  status,
+}: EditorHeadingProps & { status: ReactNode }) {
   const [units] = useDistanceUnits();
   const navigate = useNavigate();
-  const content = useMemo(() => ({ inputs: plan.inputs, starred: plan.starred }), [plan.inputs, plan.starred]);
-  const { status, saveNow } = usePlanAutosave(planId, savedAt, content);
-
   return (
     <>
       <PlanLabel label={label} viewer={viewer} />
@@ -110,13 +115,11 @@ function EditorHeading({
       <p className="text-sm text-stone-700">{formatTripSummary(plan.days, units)}</p>
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <output aria-live="polite" className="text-sm text-stone-700">
-          <SaveStatus status={status} planId={planId} />
+          {status}
         </output>
         <button
           type="button"
-          onClick={async () => {
-            if (await saveNow()) navigate(`/plans/${planId}`);
-          }}
+          onClick={() => navigate(`/plans/${planId}`)}
           className="flex min-h-11 items-center justify-center rounded-lg bg-accent-700 px-4 font-semibold text-white hover:bg-accent-800"
         >
           Done
@@ -126,8 +129,44 @@ function EditorHeading({
   );
 }
 
+/** A plan of the owner's alone: each change saved to its link a moment after it's made. */
+function SavingEditorHeading(props: EditorHeadingProps) {
+  const { plan, planId, savedAt } = props;
+  const content = useMemo(() => ({ inputs: plan.inputs, starred: plan.starred }), [plan.inputs, plan.starred]);
+  const { status } = usePlanAutosave(planId, savedAt, content);
+  return <EditorHeadingFrame {...props} status={<SaveStatus status={status} planId={planId} />} />;
+}
+
+/** "Alex", "Alex and Sam", "Alex, Sam and Kim". */
+function namesOf(people: string[]): string {
+  return people.length <= 1 ? people.join("") : `${people.slice(0, -1).join(", ")} and ${people.at(-1)}`;
+}
+
+function liveStatusText(status: LiveStatus): string {
+  switch (status.state) {
+    case "connecting":
+      return "Connecting…";
+    case "reconnecting":
+      return "Reconnecting… your changes will be shared once it's back.";
+    case "ended":
+      return status.message;
+    case "live":
+      if (status.problem) return status.problem;
+      return status.people.length === 0
+        ? "Live: your changes are shared and saved as you make them. No one else is here just now."
+        : `${namesOf(status.people)} ${status.people.length === 1 ? "is" : "are"} here too: you see each other's changes as you make them.`;
+  }
+}
+
+/** A plan with others on it: edited live, together, and saved by its room (A10d). */
+function LiveEditorHeading(props: EditorHeadingProps) {
+  const { status } = useLivePlan(props.planId, props.plan);
+  return <EditorHeadingFrame {...props} status={liveStatusText(status)} />;
+}
+
 export default function PlanEditor() {
-  const { id, route, startingPlan, savedAt, viewer, label, pageUrl } = useLoaderData<typeof loader>();
+  const { id, route, startingPlan, savedAt, isLive, viewer, label, pageUrl } = useLoaderData<typeof loader>();
+  const EditorHeading = isLive ? LiveEditorHeading : SavingEditorHeading;
   return (
     <TripPlanner
       key={id}

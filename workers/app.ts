@@ -3,7 +3,10 @@ import type { RequestHandler, RouterContextProvider } from "react-router";
 import type { SignedInAdmin } from "../app/lib/admin.server";
 import { isAdminRequest, serveAdminRequest } from "./admin-gate";
 import { handleBasemapRequest } from "./basemap-tiles";
+import { connectToPlanRoom, livePlanIdOf } from "./live-plans";
 import { servePage } from "./page-cache";
+
+export { PlanRoom } from "./plan-room";
 
 const loadServerBuild = () => import("virtual:react-router/server-build");
 
@@ -34,6 +37,8 @@ async function renderForAdmin(request: Request, admin: SignedInAdmin): Promise<R
 export default {
   fetch(request, env, ctx) {
     if (isAdminRequest(request)) return serveAdminRequest(request, env, renderForAdmin);
+    const livePlanId = livePlanIdOf(request);
+    if (livePlanId) return connectToPlanRoom(request, env, livePlanId);
     return handleBasemapRequest(request, env, ctx) ?? servePage(request, env, ctx, render);
   },
 } satisfies ExportedHandler<Env>;
