@@ -174,3 +174,24 @@ test("a new plan is split at the usual distance a day chosen in settings, or int
   await page.goto("/routes/south-downs-way/plan");
   await expect(days).toHaveValue("7", { timeout: 20_000 });
 });
+
+test("new plans keep to the route's recommended days once chosen, even where another device had a usual distance", async ({
+  page,
+}) => {
+  const anotherDevice = { newPlanDays: "usualDistance", usualDayDistanceM: 30000 };
+  await haveChosenSettings(page, anotherDevice);
+  // Signing in takes the device's choice to the account.
+  const keptWithAccount = page.waitForResponse("**/api/preferences/settings");
+  await signInAsNewAccount(page);
+  await page.goto("/settings");
+  await keptWithAccount;
+
+  const savedRecommended = page.waitForResponse("**/api/preferences/settings");
+  await plannerSettings(page).getByRole("radio", { name: "The route's recommended days" }).check();
+  await savedRecommended;
+  // This device now holds what another device of the same person would: the usual distance (set on every load).
+  await page.goto("/routes/south-downs-way/plan");
+
+  const days = page.getByRole("region", { name: "Trip settings" }).getByRole("spinbutton", { name: "Days" });
+  await expect(days).toHaveValue("7", { timeout: 20_000 });
+});

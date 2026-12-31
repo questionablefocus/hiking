@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
 
-import { NEAR_POINT_WINDOW_M, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
+import { NEAR_POINT_WINDOW_M, placeCategoriesAlong, type PlaceAlongRoute, type PlaceCategory } from "./place-data";
 import type { RouteDetail } from "./route-data";
 import type { PlanContent } from "./saved-plan";
+import type { Settings } from "./settings";
 import {
   type DayStats,
   dayStatsOf,
@@ -22,7 +23,6 @@ import {
   withWalkingDayCount,
 } from "./trip-plan";
 import type { Direction, TripStretch } from "./trip-track";
-import { useChosenNightPlaces } from "./use-chosen-places";
 import { placesPath } from "./use-places-along-route";
 import { usePlacesLookups } from "./use-places-lookups";
 import type { RouteProfile } from "./use-route-profile";
@@ -70,11 +70,17 @@ function wholeRouteOf(route: RouteDetail, routeProfile: RouteProfile): TripStret
  * A new plan: the whole route, split into the days of someone's usual distance a day (settings), or else the route's
  * recommended days.
  */
-function defaultInputsFor(route: RouteDetail, routeProfile: RouteProfile, dayDistanceM: number | null): TripInputs {
+function defaultInputsFor(
+  route: RouteDetail,
+  routeProfile: RouteProfile,
+  { newPlanDays, usualDayDistanceM }: Pick<Settings, "newPlanDays" | "usualDayDistanceM">,
+): TripInputs {
   const stretch = wholeRouteOf(route, routeProfile);
   const walkingSeconds = route.walkingSeconds ?? estimateWalkingSeconds(routeProfile.profile);
   const walkingDays =
-    dayDistanceM === null ? recommendedDays(walkingSeconds) : walkingDaysAt(stretch, dayDistanceM / 1000);
+    newPlanDays === "usualDistance"
+      ? walkingDaysAt(stretch, usualDayDistanceM / 1000)
+      : recommendedDays(walkingSeconds);
   return { ...stretch, days: evenDays(stretch, walkingDays) };
 }
 
@@ -104,9 +110,11 @@ function useNightsInView() {
  * settings that the route can have; a change here is for this plan alone.
  */
 function usePlacesShownNearNights(countries: readonly string[]) {
-  const chosen = useChosenNightPlaces(countries);
-  const [shownCategories, setShownCategories] = useState(chosen.shownCategories);
-  const [radiusM, setRadiusM] = useState<number>(chosen.radiusM);
+  const [{ nightPlaceCategories, placesRadiusM }] = useSettings();
+  const [shownCategories, setShownCategories] = useState<ReadonlySet<PlaceCategory>>(
+    () => new Set(placeCategoriesAlong(countries, nightPlaceCategories)),
+  );
+  const [radiusM, setRadiusM] = useState<number>(placesRadiusM);
   function toggleCategory(category: PlaceCategory) {
     const next = new Set(shownCategories);
     if (next.has(category)) next.delete(category);
@@ -176,12 +184,14 @@ export function useTripPlan(
   /** A plan to start from: a saved plan being edited, in place or as a copy, or a kept draft. */
   startingPlan: PlanContent | null,
 ): TripPlanState {
-  const [{ dayDistanceM }] = useSettings();
+  // Taken once, as the plan opens: a setting changed meanwhile (in another tab) doesn't re-split it.
+  const [settings] = useSettings();
+  const [newPlanSettings] = useState(settings);
   const [changedInputs, setChangedInputs] = useState<TripInputs | null>(startingPlan?.inputs ?? null);
   const [starred, setStarred] = useState<StarredPlace[]>(startingPlan?.starred ?? []);
   const inputs = useMemo(
-    () => changedInputs ?? defaultInputsFor(route, routeProfile, dayDistanceM),
-    [changedInputs, route, routeProfile, dayDistanceM],
+    () => changedInputs ?? defaultInputsFor(route, routeProfile, newPlanSettings),
+    [changedInputs, route, routeProfile, newPlanSettings],
   );
   const days = useMemo(() => dayStatsOf(routeProfile.profile, inputs), [routeProfile, inputs]);
   const places = usePlacesNearNights(route, inputs);

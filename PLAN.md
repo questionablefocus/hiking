@@ -634,4 +634,5 @@ Answered questions have moved to the decisions log. Numbers are kept stable.
 | — | **Places along a route list the first 10**, with "Show all (N)": the map already shows every place. | 2026-12-31 |
 | — | **Route page sections are shown or hidden** in settings (no "open by default" choice). | 2026-12-31 |
 | — | **The place types shown are a setting** (A11), replacing A9c's remembered types: chosen on `/settings` for every route, signed in or not. The planner starts from them; switching kinds in the planner is for that plan alone. | 2026-12-31 |
+| — | **Planner defaults are their own settings**: the days a new plan starts with (each route's recommended days, or a usual distance a day, 5 to 60 km) and the places near each night, apart from the places along routes (none until chosen). They use the places' distance. A saved plan keeps its own. | 2026-12-31 |
 | — | **No units switch in the planner**: units live in settings. Leaving the planner unsaved loses the plan today (as "Route books" did); A10 keeps an unsaved draft per route. | 2026-12-31 |

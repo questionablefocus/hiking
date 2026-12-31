@@ -11,7 +11,7 @@ async function placesShownFor(jar: CookieJar, slug = "south-downs-way"): Promise
   return shown;
 }
 
-/** A signed-in person's usual distance a day, in km, as the settings page shows it, or that they have none. */
+/** A signed-in person's usual distance a day, in km, as the settings page shows it, or that new plans don't use one. */
 async function usualDayDistanceOn(jar: CookieJar): Promise<string> {
   const html = await (await fetchAs(jar, "/settings")).text();
   const [value] = await attributesOf(html, 'input[type="number"]', "value");
@@ -147,18 +147,30 @@ describe("settings", () => {
     expect(await checkedDistanceUnitsIn(signedIn)).toEqual(["mi"]);
   });
 
-  it("keeps a usual distance a day between 5 and 60 km, in 100 m steps, or none", async () => {
+  it("keeps a usual distance a day between 5 and 60 km, in 100 m steps, and whether new plans use it", async () => {
     const ada = await signIn({ email: "ada.day-distance@example.com" });
 
-    await keepSettings(ada.jar, { dayDistanceM: 24_960 });
+    await keepSettings(ada.jar, { newPlanDays: "usualDistance", usualDayDistanceM: 24_960 });
     expect(await usualDayDistanceOn(ada.jar)).toBe("25");
-    await keepSettings(ada.jar, { dayDistanceM: 100 });
-    await keepSettings(ada.jar, { dayDistanceM: 1_000_000 });
-    await keepSettings(ada.jar, { dayDistanceM: "far" });
+    await keepSettings(ada.jar, { usualDayDistanceM: 100 });
+    await keepSettings(ada.jar, { usualDayDistanceM: 1_000_000 });
+    await keepSettings(ada.jar, { usualDayDistanceM: "far", newPlanDays: "whenever" });
     expect(await usualDayDistanceOn(ada.jar)).toBe("25");
 
-    await keepSettings(ada.jar, { dayDistanceM: null });
+    await keepSettings(ada.jar, { newPlanDays: "recommended" });
     expect(await usualDayDistanceOn(ada.jar)).toBe("the route's recommended days");
+  });
+
+  it("keeps the kinds of place near each night apart from those along routes", async () => {
+    const ada = await signIn({ email: "ada.nights@example.com" });
+
+    await keepSettings(ada.jar, { placeCategories: ["hotel"], nightPlaceCategories: ["campsite", "unicorn-stable"] });
+
+    const html = await (await fetchAs(ada.jar, "/settings")).text();
+    expect(await textsOf(html, '[aria-labelledby="places-setting"] button[aria-pressed="true"]')).toEqual(["Hotels"]);
+    expect(await textsOf(html, '[aria-labelledby="planner-defaults-setting"] button[aria-pressed="true"]')).toEqual([
+      "Campsites",
+    ]);
   });
 
   it("says where settings are kept", async () => {

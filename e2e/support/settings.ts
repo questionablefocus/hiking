@@ -18,7 +18,7 @@ export async function chooseDistanceUnits(page: Page, units: "Kilometres" | "Mil
 
 /**
  * Someone who has chosen these settings on the settings page of this device, before any page of the test opens:
- * `{ placeCategories: ["hostel"], dayDistanceM: 30000 }` and so on, as /settings keeps them.
+ * `{ placeCategories: ["hostel"], newPlanDays: "usualDistance" }` and so on, as /settings keeps them.
  */
 export async function haveChosenSettings(page: Page, settings: Record<string, unknown>) {
   await page.addInitScript((chosen) => localStorage.setItem("hiking:settings", chosen), JSON.stringify(settings));
