@@ -23,7 +23,7 @@ import {
   withRestToggled,
   withWalkingDayCount,
 } from "./trip-plan";
-import type { Direction, TripStretch } from "./trip-track";
+import { type Direction, type TripStretch, tripTrack } from "./trip-track";
 import { placesPath } from "./use-places-along-route";
 import { usePlacesLookups } from "./use-places-lookups";
 import type { RouteProfile } from "./use-route-profile";
@@ -71,22 +71,31 @@ function wholeRouteOf(route: RouteDetail, routeProfile: RouteProfile): TripStret
   return { direction: "forward", fromKm: 0, toKm: lengthKm };
 }
 
+type NewPlanSettings = Pick<Settings, "newPlanDays" | "usualDayDistanceM">;
+
 /**
- * A new plan: the whole route, split into the days of someone's usual distance a day (settings), or else the route's
- * recommended days.
+ * How many walking days a stretch takes as someone usually plans (settings): at their usual distance a day, or else in
+ * the route's recommended days for that stretch. The whole route uses the route's own walking time.
  */
-function defaultInputsFor(
+function usualWalkingDaysFor(
+  stretch: TripStretch,
   route: RouteDetail,
   routeProfile: RouteProfile,
-  { newPlanDays, usualDayDistanceM }: Pick<Settings, "newPlanDays" | "usualDayDistanceM">,
-): TripInputs {
+  { newPlanDays, usualDayDistanceM }: NewPlanSettings,
+): number {
+  if (newPlanDays === "usualDistance") return walkingDaysAt(stretch, usualDayDistanceM / 1000);
+  const wholeRoute = wholeRouteOf(route, routeProfile);
+  const isWholeRoute = stretch.fromKm <= 0 && stretch.toKm >= wholeRoute.toKm;
+  const walkingSeconds = isWholeRoute
+    ? (route.walkingSeconds ?? estimateWalkingSeconds(routeProfile.profile))
+    : (tripTrack(routeProfile.profile, stretch).seconds.at(-1) ?? 0);
+  return recommendedDays(walkingSeconds);
+}
+
+/** A new plan: the whole route, split into as many days as someone usually plans (settings). */
+function defaultInputsFor(route: RouteDetail, routeProfile: RouteProfile, settings: NewPlanSettings): TripInputs {
   const stretch = wholeRouteOf(route, routeProfile);
-  const walkingSeconds = route.walkingSeconds ?? estimateWalkingSeconds(routeProfile.profile);
-  const walkingDays =
-    newPlanDays === "usualDistance"
-      ? walkingDaysAt(stretch, usualDayDistanceM / 1000)
-      : recommendedDays(walkingSeconds);
-  return { ...stretch, days: evenDays(stretch, walkingDays) };
+  return { ...stretch, days: evenDays(stretch, usualWalkingDaysFor(stretch, route, routeProfile, settings)) };
 }
 
 /** The nights whose stops are in view, or nearly: only their places are looked up. */
@@ -205,8 +214,17 @@ export function useTripPlan(
 
   const changeDays = (change: (stretch: TripStretch, days: TripDay[]) => TripDay[]) =>
     setChangedInputs({ ...inputs, days: change(inputs, inputs.days) });
+  // The same stretch walked the other way keeps its number of days.
+  const changeDirection = (direction: Direction) => {
+    const stretch = { ...inputs, direction };
+    setChangedInputs({
+      ...stretch,
+      days: withWalkingDayCount(stretch, inputs.days, walkingDaysOf(inputs.days).length),
+    });
+  };
+  // A new stretch is planned as someone usually plans (settings), keeping its rest days where they still fit.
   const changeStretch = (stretch: TripStretch) => {
-    const walkingDays = walkingDaysOf(inputs.days).length;
+    const walkingDays = usualWalkingDaysFor(stretch, route, routeProfile, newPlanSettings);
     setChangedInputs({ ...stretch, days: withWalkingDayCount(stretch, inputs.days, walkingDays) });
   };
 
@@ -219,7 +237,7 @@ export function useTripPlan(
       changeDays((stretch, current) => withWalkingDayCount(stretch, current, walkingDaysAt(stretch, km))),
     setDayDistance: (day, km) => changeDays((stretch, current) => withDayDistance(stretch, current, day, km)),
     toggleRestAfterNight: (night) => changeDays((_stretch, current) => withRestToggled(current, night)),
-    setDirection: (direction) => changeStretch({ ...inputs, direction }),
+    setDirection: changeDirection,
     setStretch: (fromKm, toKm) => {
       // A stretch needs some length to split; a start and finish picked at the same point are ignored.
       if (Math.abs(toKm - fromKm) < SHORTEST_DAY_KM) return;
